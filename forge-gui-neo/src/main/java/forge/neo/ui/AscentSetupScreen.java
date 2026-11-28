@@ -110,6 +110,15 @@ public class AscentSetupScreen extends StackPane {
         default void startDraft(final AscentSeed.Recipe recipe) {
         }
 
+        /**
+         * Empezar una run de Commander con un preconstruido
+         * ({@link forge.neo.ascent.AscentPrecons}); la receta lo lleva
+         * ({@link AscentSeed.Recipe#withPrecon}). Sube la Ascension como
+         * cualquier run nueva.
+         */
+        default void startPrecon(final AscentSeed.Recipe recipe) {
+        }
+
         /** Empezar la run de un codigo o del reto de la semana ({@link AscentSeed}). */
         default void startRecipe(final AscentSeed.Recipe recipe) {
         }
@@ -176,6 +185,27 @@ public class AscentSetupScreen extends StackPane {
     private boolean draftStart = forge.neo.NeoSettings.getBool(DRAFT_SETTING, false)
             || Boolean.getBoolean("neo.ascent.setupDraft");
     private PaperCard commander;
+    /** Donde se recuerda la pestanya del mazo de Commander. Sin {@code ascent.}: eso es la run. */
+    private static final String PRECON_SETTING = "ascentSetup.precon";
+
+    /**
+     * En Commander, empezar con un <b>preconstruido</b> en vez de elegir
+     * comandante (Ana, 28-11-2026): la segunda pestanya del mazo. Se recuerda.
+     * {@code -Dneo.ascent.setupPrecon=true} la abre, y con un nombre de mazo lo
+     * deja ademas elegido, para capturarlo.
+     */
+    private boolean preconTab = forge.neo.NeoSettings.getBool(PRECON_SETTING, false)
+            || !System.getProperty("neo.ascent.setupPrecon", "").isEmpty();
+    /** El preconstruido elegido, o {@code null} = uno al azar. */
+    private forge.deck.Deck precon = forge.neo.ascent.AscentPrecons.byName(
+            System.getProperty("neo.ascent.setupPrecon", ""));
+    /** Lo escrito en el buscador de preconstruidos. */
+    private String preconSearch = "";
+    /** Los preconstruidos, leidos una vez: son siempre los mismos. */
+    private List<forge.deck.Deck> preconsCache;
+    /** Cuantos preconstruidos se pintan de golpe (cada uno con su nombre debajo). */
+    private static final int PRECON_PAGE = 16;
+    private final FlowPane preconGrid = new FlowPane(10, 10);
     /**
      * Su companero de mando (Discord, 21-10-2026: <i>"is there a way to select a
      * partner/background on ascent?"</i>), o null. Se elige en la MISMA rejilla:
@@ -425,6 +455,8 @@ public class AscentSetupScreen extends StackPane {
                     : NeoText.get("ascent.seed.err.ascension", r.ascension, AscentUnlocks.maxAscension());
         } else if (r.pool.problem(r.mode) != null) {
             problem = NeoText.get(r.pool.problem(r.mode), forge.neo.ascent.AscentPool.MIN_CARDS);
+        } else if (!own && r.hasPrecon() && forge.neo.ascent.AscentPrecons.find(r) == null) {
+            problem = NeoText.get("ascent.seed.err.precon");
         } else if (!own && r.hasCommander() && (AscentSeedDeck.commanderFor(r) == null
                 || r.hasPartner() && AscentSeedDeck.partnerFor(r) == null)) {
             problem = NeoText.get("ascent.seed.err.commander");
@@ -439,6 +471,16 @@ public class AscentSetupScreen extends StackPane {
         if (seedSource == SeedSource.RANDOM && mode == AscentRun.Mode.STANDARD && draftStart) {
             actions.startDraft(AscentSeed.fresh(mode, ascension, AscentSeedDeck.NO_COLOURS, null, pool())
                     .withDraft(true).withWards(wards));
+        } else if (seedSource == SeedSource.RANDOM && showingPrecons()) {
+            forge.deck.Deck picked = precon;
+            final List<forge.deck.Deck> all = precons();
+            if (picked == null && !all.isEmpty()) {
+                picked = all.get(new java.util.Random().nextInt(all.size()));
+            }
+            if (picked != null) {
+                actions.startPrecon(AscentSeed.fresh(AscentRun.Mode.COMMANDER, ascension, AscentSeedDeck.NO_COLOURS,
+                        null, null, pool(), melee).withCopies(copies).withWards(wards).withPrecon(picked.getName()));
+            }
         } else if (seedSource == SeedSource.RANDOM) {
             // "Que elija el juego" con filtros de color: uno de los que dejan
             // (Discord, 12-11-2026). Sin filtros, como siempre: lo sortea la run.
@@ -464,7 +506,7 @@ public class AscentSetupScreen extends StackPane {
     /** Se puede pulsar Empezar. */
     private boolean canStart() {
         return seedSource == SeedSource.RANDOM
-                ? pool().problem(mode) == null
+                ? pool().problem(mode) == null && (!showingPrecons() || !precons().isEmpty())
                 : recipe() != null && seedProblem() == null;
     }
 
@@ -593,6 +635,10 @@ public class AscentSetupScreen extends StackPane {
         }
         if (seedSource == SeedSource.CODE && ownDeck) {
             // El mazo lo eliges debajo: aqui no se dice el del codigo.
+        } else if (r.mode == AscentRun.Mode.COMMANDER && r.hasPrecon()) {
+            final forge.deck.Deck d = forge.neo.ascent.AscentPrecons.find(r);
+            box.getChildren().add(line(d == null ? NeoText.get("ascent.seed.err.precon")
+                    : NeoText.get("ascent.seed.sum.precon", d.getName())));
         } else if (r.mode == AscentRun.Mode.COMMANDER) {
             final PaperCard cmd = r.hasCommander() ? AscentSeedDeck.commanderFor(r) : null;
             final PaperCard mate = r.hasPartner() ? AscentSeedDeck.partnerFor(r) : null;
@@ -843,7 +889,10 @@ public class AscentSetupScreen extends StackPane {
         content.getChildren().addAll(label("ascent.pool.title"), poolBox());
 
         if (mode == AscentRun.Mode.COMMANDER) {
-            content.getChildren().addAll(label("ascent.setup.commander"), commanderBox());
+            // Elegir comandante o empezar con un preconstruido (Ana, 28-11-2026):
+            // dos pestanyas en el mismo sitio, la pregunta es la misma (con que mazo).
+            content.getChildren().addAll(label("ascent.setup.deckStart"), deckTabs(),
+                    preconTab ? preconBox() : commanderBox());
             // Las mesas de cuatro, debajo del comandante: es una pregunta de
             // Commander, y despues de elegir con quien se juega.
             content.getChildren().addAll(label("ascent.setup.melee"), meleeRow());
@@ -1025,6 +1074,7 @@ public class AscentSetupScreen extends StackPane {
                 commander = null;
                 partner = null;
                 pickingPartner = false;
+                precon = null;
                 page = 0;
                 seedSource = SeedSource.RANDOM;
                 rebuild();
@@ -1045,7 +1095,8 @@ public class AscentSetupScreen extends StackPane {
         row.getChildren().add(retos);
         final Label what = new Label(NeoText.get(challenges ? "ascent.setup.mode.challenges.desc"
                 : mode == AscentRun.Mode.COMMANDER
-                ? "ascent.setup.mode.commander.desc" : "ascent.setup.mode.standard.desc"));
+                ? preconTab ? "ascent.setup.mode.commander.precon.desc" : "ascent.setup.mode.commander.desc"
+                : "ascent.setup.mode.standard.desc"));
         what.getStyleClass().add("ascent-info-text");
         what.setWrapText(true);
         what.setMaxWidth(UiScale.px(620));
@@ -1333,12 +1384,12 @@ public class AscentSetupScreen extends StackPane {
         nextPage.getStyleClass().add("ascent-button");
         prevPage.setOnAction(e -> {
             page--;
-            refreshCommanders();
+            refreshGrid();
             syncPager();
         });
         nextPage.setOnAction(e -> {
             page++;
-            refreshCommanders();
+            refreshGrid();
             syncPager();
         });
         pageLabel.getStyleClass().add("ascent-hint");
@@ -1377,12 +1428,163 @@ public class AscentSetupScreen extends StackPane {
      * la ultima que existe, no un hueco vacio.
      */
     private void syncPager() {
-        final int total = matches().size();
-        final int pages = Math.max(1, (total + PAGE - 1) / PAGE);
+        final boolean pc = showingPrecons();
+        final int per = pc ? PRECON_PAGE : PAGE;
+        final int total = pc ? preconMatches().size() : matches().size();
+        final int pages = Math.max(1, (total + per - 1) / per);
         page = Math.max(0, Math.min(page, pages - 1));
         prevPage.setDisable(page <= 0);
         nextPage.setDisable(page >= pages - 1);
-        pageLabel.setText(NeoText.get("ascent.setup.page", page + 1, pages, total));
+        pageLabel.setText(NeoText.get(pc ? "ascent.setup.precon.page" : "ascent.setup.page", page + 1, pages, total));
+    }
+
+    /** La rejilla que se esta ensenyando: comandantes o preconstruidos. */
+    private void refreshGrid() {
+        if (showingPrecons()) {
+            refreshPrecons();
+        } else {
+            refreshCommanders();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    //  Empezar con un preconstruido (Ana, 28-11-2026)
+    // ------------------------------------------------------------------
+
+    /** La pestanya de los preconstruidos esta a la vista (Commander, run nueva). */
+    private boolean showingPrecons() {
+        return preconTab && mode == AscentRun.Mode.COMMANDER && seedSource == SeedSource.RANDOM;
+    }
+
+    private List<forge.deck.Deck> precons() {
+        if (preconsCache == null) {
+            preconsCache = forge.neo.ascent.AscentPrecons.all();
+        }
+        return preconsCache;
+    }
+
+    /** Elegir comandante · Preconstruido. */
+    private Region deckTabs() {
+        final HBox row = new HBox(12);
+        row.setAlignment(Pos.CENTER);
+        final Button pick = choice(NeoText.get("ascent.setup.deckTab.commander"), !preconTab);
+        pick.setOnAction(e -> setPreconTab(false));
+        final Button pc = choice(NeoText.get("ascent.setup.deckTab.precon"), preconTab);
+        pc.setId("ascent-precon-tab");
+        pc.setOnAction(e -> setPreconTab(true));
+        row.getChildren().addAll(pick, pc);
+        return row;
+    }
+
+    private void setPreconTab(final boolean on) {
+        if (on == preconTab) {
+            return;
+        }
+        preconTab = on;
+        pickingPartner = false;
+        page = 0;
+        forge.neo.NeoSettings.setBool(PRECON_SETTING, on);
+        forge.neo.NeoSettings.save();
+        rebuild();
+    }
+
+    /**
+     * Los preconstruidos de Commander de Forge: buscar, uno al azar, y la
+     * rejilla con su pagina. Debajo, que se empieza con sus cien cartas.
+     */
+    private Region preconBox() {
+        final TextField field = new TextField(preconSearch);
+        field.setPromptText(NeoText.get("ascent.setup.precon.search"));
+        field.setPrefWidth(UiScale.px(360));
+        field.setMaxWidth(UiScale.px(360));
+        field.setMinWidth(UiScale.px(150));
+        field.textProperty().addListener((o, a, b) -> {
+            preconSearch = b == null ? "" : b;
+            page = 0;
+            refreshPrecons();
+            syncPager();
+        });
+        final Button random = choice(NeoText.get("ascent.setup.precon.random"), precon == null);
+        random.setMinWidth(Region.USE_PREF_SIZE);
+        random.setOnAction(e -> {
+            precon = null;
+            rebuild();
+        });
+        final HBox tools = new HBox(12, field, random);
+        tools.setAlignment(Pos.CENTER);
+
+        final Label chosen = new Label(precon == null ? NeoText.get("ascent.setup.precon.chosenRandom")
+                : NeoText.get("ascent.setup.chosen", precon.getName()));
+        chosen.setId("ascent-precon-chosen");
+        chosen.getStyleClass().add("ascent-info-title");
+        chosen.setWrapText(true);
+        chosen.setMaxWidth(UiScale.px(620));
+        chosen.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        chosen.setAlignment(Pos.CENTER);
+        // Sin esto, con la rejilla debajo, la linea larga se cortaba en "..."
+        // en vez de partirse en dos.
+        chosen.setMinHeight(Region.USE_PREF_SIZE);
+        final Label desc = line(NeoText.get("ascent.setup.precon.desc"));
+        desc.setMinHeight(Region.USE_PREF_SIZE);
+
+        final VBox box = new VBox(10, tools, chosen, desc);
+        if (pool().kind != forge.neo.ascent.AscentPool.Kind.ALL) {
+            // Un pozo puesto no recorta el precon: solo lo que se gana.
+            final Label poolNote = line(NeoText.get("ascent.setup.precon.pool"));
+            poolNote.setMinHeight(Region.USE_PREF_SIZE);
+            box.getChildren().add(poolNote);
+        }
+        preconGrid.setAlignment(Pos.CENTER);
+        refreshPrecons();
+        box.getChildren().addAll(preconGrid, pager());
+        box.setAlignment(Pos.CENTER);
+        return box;
+    }
+
+    /** Los preconstruidos que casan con lo escrito: por su nombre o el de su comandante. */
+    private List<forge.deck.Deck> preconMatches() {
+        final String q = preconSearch == null ? "" : preconSearch.trim().toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) {
+            return precons();
+        }
+        final List<forge.deck.Deck> out = new ArrayList<>();
+        for (final forge.deck.Deck d : precons()) {
+            boolean hit = d.getName().toLowerCase(java.util.Locale.ROOT).contains(q);
+            for (final PaperCard c : d.getCommanders()) {
+                hit = hit || c.getName().toLowerCase(java.util.Locale.ROOT).contains(q)
+                        || forge.neo.card.CardText.nameOf(c).toLowerCase(java.util.Locale.ROOT).contains(q);
+            }
+            if (hit) {
+                out.add(d);
+            }
+        }
+        return out;
+    }
+
+    /** Pinta la pagina actual de preconstruidos. */
+    private void refreshPrecons() {
+        preconGrid.getChildren().clear();
+        final List<forge.deck.Deck> hits = preconMatches();
+        final int from = Math.min(page * PRECON_PAGE, Math.max(0, hits.size() - 1));
+        final int to = Math.min(hits.size(), from + PRECON_PAGE);
+        for (int i = from; i < to; i++) {
+            final forge.deck.Deck d = hits.get(i);
+            final DeckTile tile = new DeckTile(d, cardWidth * 0.7);
+            tile.getStyleClass().add("ascent-deck-tile");
+            final boolean chosen = precon != null && precon.getName().equals(d.getName());
+            tile.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("picked"), chosen);
+            tile.setOpacity(precon == null || chosen ? 1 : 0.55);
+            // Solo el izquierdo elige: el derecho es para leer la carta.
+            tile.setOnMouseClicked(e -> {
+                if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+                    return;
+                }
+                // Un segundo clic sobre el elegido lo suelta y vuelve al azar.
+                precon = chosen ? null : d;
+                rebuild();
+            });
+            preconGrid.getChildren().add(tile);
+        }
     }
 
     /** El nivel de Ascension, hasta el que lleves desbloqueado. */

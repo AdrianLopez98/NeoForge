@@ -2169,6 +2169,7 @@ et}) y no se tocan.
                             resizeTeams();
                             showArchenemyChoice();
                             showTwoHeadedChoice();
+                            showDuelChoice();
                             rebuildOpponentRow();
                             updateSummary();
                         }),
@@ -2914,7 +2915,8 @@ et}) y no se tocan.
     private Region variantChoice() {
         final Label label = new Label(NeoText.get("home.variant"));
         label.getStyleClass().add("caption");
-        final VBox box = new VBox(4, label, planechaseChoice(), archenemyChoice(), twoHeadedChoice());
+        final VBox box = new VBox(4, label, planechaseChoice(), archenemyChoice(), twoHeadedChoice(),
+                duelChoice());
         box.setAlignment(Pos.CENTER_LEFT);
         final boolean applies = forge.neo.match.Planechase.appliesTo(format.getGameType());
         box.setVisible(applies);
@@ -3007,6 +3009,43 @@ et}) y no se tocan.
         twoHeadedRow = row;
         showTwoHeadedChoice();
         return row;
+    }
+
+    /**
+     * <b>Duel Commander</b> (GitHub #5): un boton que se enciende y se apaga,
+     * solo en Commander con un rival. 20 vidas cada uno; lo demas, el Commander
+     * de siempre. Ver {@code forge.neo.match.DuelCommander}.
+     */
+    private Region duelChoice() {
+        final Button b = new Button(NeoText.get("home.duelCommander"));
+        b.setId("home-duel-commander");
+        b.getStyleClass().add("segment");
+        b.setMinWidth(Region.USE_PREF_SIZE);
+        b.pseudoClassStateChanged(SELECTED, NeoSettings.duelCommander());
+        b.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("home.duelCommander.tip")));
+        b.setOnAction(e -> {
+            final boolean on = !NeoSettings.duelCommander();
+            NeoSettings.setBool(NeoSettings.DUEL_COMMANDER, on);
+            NeoSettings.save();
+            b.pseudoClassStateChanged(SELECTED, on);
+            updateSummary();
+        });
+        final HBox row = new HBox(4, b);
+        row.setAlignment(Pos.CENTER_LEFT);
+        duelRow = row;
+        showDuelChoice();
+        return row;
+    }
+
+    private Region duelRow;
+
+    /** Duel Commander solo en Commander con un rival. */
+    private void showDuelChoice() {
+        if (duelRow != null) {
+            final boolean show = opponents == 1 && format.getGameType() == forge.game.GameType.Commander;
+            duelRow.setVisible(show);
+            duelRow.setManaged(show);
+        }
     }
 
     private Button twoHeadedButton;

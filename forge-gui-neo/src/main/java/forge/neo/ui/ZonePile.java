@@ -164,7 +164,17 @@ public class ZonePile extends VBox {
         top.setVisible(true);
         top.setManaged(true);
         top.setCardWidth(cardWidth);
-        top.setCard(card);
+        // LA MISMA CARTA SE REFRESCA, NO SE VUELVE A PONER (GitHub #1,
+        // 28-11-2026: con Courser of Kruphix la de arriba del mazo "y el dorso
+        // se pelean"). La mesa llama aqui en cada refresco, varias veces por
+        // segundo, y setCard borra la imagen que ya habia y la vuelve a pedir:
+        // entre tanto se veia el dorso o el arte sin afinar. Como la mano
+        // (TableScreen.showInHand).
+        if (top.getCard() == card) {
+            top.refresh();
+        } else {
+            top.setCard(card);
+        }
         // La funda se esconde: con la carta encima no se ve, y dejarla pintando
         // debajo es trabajo de balde en cada refresco.
         back.setVisible(false);

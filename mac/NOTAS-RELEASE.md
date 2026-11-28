@@ -1,9 +1,11 @@
-**NeoForge para macOS 1.0.69 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.70 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Rogue Commander: lo que nombra cada opción se puede mirar antes de elegirla.** Los rasgos, las cartas y las palabras del modo (Wound, Fellow, Item…) salen como pastillas: tócalas para ver la carta o qué significa la palabra, sin elegir la opción.
-- **Ascenso: las Un-sets (borde plateado).** Unglued, Unstable, Unfinity, Unknown Event y las demás se pueden elegir una a una en un bloque a medida; el desde/hasta solo las mete con la casilla nueva, y avisa si el bloque solo lleva Un-sets.
-- **Importar de Archidekt en texto plano** encuentra el comandante en la última línea y deja las hojas de pegatinas, Attractions y Contraptions en su sección.
+- **Varios modos de un hechizo en una sola ventana**: «elige uno, o los dos si controlas un comandante» (Will of the Temur y su ciclo) y los «elige uno o más» se preguntan una vez.
+- **Quest de Commander: «Rivales clásicos de Forge»**, una casilla al crearla que devuelve los mazos al azar de Forge.
+- **Ascenso: empezar una run de Commander con un preconstruido**, y **Duel Commander** (20 vidas, un rival) en el inicio.
+- **Tamaño de las cartas de la mano** (hasta el doble) y **coste de maná en grande** opcional, en Ajustes.
+- **Ocultar fundas y tapetes de fábrica**, sobres de **Unknown Event** en la tienda de la Quest, y elecciones a cuatro (Tragic Arrogance) que ya no esconden lo elegible.
 - Forge al día: cartas nuevas y arreglos del motor y de la IA.
 
 Descarga el `.dmg` de tu Mac:

@@ -991,6 +991,20 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (gv == null || gv.getPhase() != PhaseType.COMBAT_DECLARE_ATTACKERS) {
             return false;
         }
+        // DECLARAR ES EL InputAttack, NO LA FASE (GitHub #7, 28-11-2026). Con
+        // los atacantes ya declarados, la prioridad de ese mismo paso (para
+        // responder a un Despark, p. ej.) sigue siendo COMBAT_DECLARE_ATTACKERS:
+        // mirando solo la fase, un clic en tu Giver of Runes se tomaba por "esta
+        // ataca al rival elegido", el motor lo ignoraba y no pasaba nada. En
+        // local se pregunta al motor; el invitado de red no tiene InputQueue,
+        // y para el, con algo en la pila ya no se esta declarando.
+        final IGameController gc = getGameController();
+        if (gc instanceof forge.player.PlayerControllerHuman) {
+            return pendingInput(gc) instanceof forge.gamemodes.match.input.InputAttack;
+        }
+        if (gv.getStack() != null && !gv.getStack().isEmpty()) {
+            return false;
+        }
         return !payingMana && !isSelecting() && getSelectionMax() <= 0 && isMyTurn(gv);
     }
 
@@ -7740,6 +7754,42 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // Un maximo de 0 es "solo resaltar": quien llama ensenya lo suyo.
         if (max > 0 && showSelectionZone(list)) {
             selectionZoneShown.set(true);
+        } else if (max > 0) {
+            focusOpponentWithAllPicks(list);
+        }
+    }
+
+    /**
+     * Si TODO lo que se puede elegir esta en la mesa de UN rival, esa mesa a la
+     * vista (GitHub #4, 28-11-2026: Tragic Arrogance a cuatro, "Choose an
+     * Artifact" y en pantalla no habia ninguna carta elegible: eran del rival
+     * de otra pestanya). Si hay algo tuyo o de varios, no se mueve nada.
+     */
+    private void focusOpponentWithAllPicks(final List<CardView> list) {
+        if (!interactive() || list.isEmpty()) {
+            return;
+        }
+        final PlayerView me = localPlayerView();
+        PlayerView only = null;
+        for (final CardView c : list) {
+            if (c == null || c.getZone() != ZoneType.Battlefield || c.getController() == null) {
+                return;
+            }
+            final PlayerView who = c.getController();
+            if (me != null && who.getId() == me.getId()) {
+                return;
+            }
+            if (only == null) {
+                only = who;
+            } else if (only.getId() != who.getId()) {
+                return;
+            }
+        }
+        final PlayerView target = only;
+        final TableBinder b = binder;
+        final UiDispatcher ui = uiDispatcher();
+        if (target != null && b != null && ui != null) {
+            ui.runLater(() -> b.focusOpponent(target));
         }
     }
 

@@ -229,7 +229,8 @@ public class SettingsPanel extends VBox {
         // asi que se pregunta en vez de subirlo para todos. El tope (150 %) es
         // a proposito: mas alla el hover se come al clic derecho, y entonces
         // son dos gestos para lo mismo.
-        final int[] hoverPcts = {100, 108, 120, 135, 150};
+        // 175 y 200 desde GitHub #2 (28-11-2026), para pantallas muy anchas.
+        final int[] hoverPcts = {100, 108, 120, 135, 150, 175, 200};
         final String[] hoverLabels = new String[hoverPcts.length];
         for (int i = 0; i < hoverPcts.length; i++) {
             hoverLabels[i] = hoverPcts[i] == 100
@@ -240,6 +241,34 @@ public class SettingsPanel extends VBox {
                 hoverNow == 100 ? NeoText.get("settings.hoverZoom.off") : hoverNow + "%",
                 v -> applyHoverZoom(getScene() == null ? null : getScene().getRoot(),
                         v.endsWith("%") ? Integer.parseInt(v.replace("%", "")) : 100)));
+
+        // --- el tamanyo de la mano (GitHub #2, 28-11-2026) ---
+        final int[] handPcts = {100, 125, 150, 175, 200};
+        final String[] handLabels = new String[handPcts.length];
+        for (int i = 0; i < handPcts.length; i++) {
+            handLabels[i] = handPcts[i] + "%";
+        }
+        getChildren().add(choiceRow(NeoText.get("settings.handScale"), handLabels,
+                (int) Math.round(NeoSettings.handScale() * 100) + "%",
+                v -> {
+                    NeoSettings.setInt(NeoSettings.HAND_SCALE, Integer.parseInt(v.replace("%", "")));
+                    NeoSettings.save();
+                    // Con la partida detras: que se note ya, no en el siguiente aviso.
+                    if (getScene() != null && getScene().getRoot() != null) {
+                        HandFan.rescaleAllIn(getScene().getRoot());
+                    }
+                }));
+
+        // --- el coste en grande en la mano (GitHub #3, 28-11-2026) ---
+        getChildren().add(toggleRow(NeoText.get("settings.handCost"),
+                NeoSettings.handCost(),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.HAND_COST, on);
+                    NeoSettings.save();
+                    if (getScene() != null && getScene().getRoot() != null) {
+                        TableScreen.reorderHandsIn(getScene().getRoot());
+                    }
+                }));
 
         // --- la mano en abanico ---
         //

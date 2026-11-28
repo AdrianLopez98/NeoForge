@@ -238,7 +238,7 @@ public final class NeoLook {
     public static LookItem currentSleeve() {
         if (isRandom(SLEEVE)) {
             if (randomSleeve == null) {
-                randomSleeve = drawFrom(sleeves());
+                randomSleeve = drawFrom(visible(SLEEVE, sleeves()));
             }
             return randomSleeve;
         }
@@ -271,6 +271,95 @@ public final class NeoLook {
     public static void newGameDraw() {
         randomSleeve = null;
         randomPlaymat = null;
+    }
+
+    // ---------------------------------------------------------------
+    // OCULTAR LAS DE FABRICA (Discord, 28-11-2026: "Can unwanted preset
+    // sleeves be deleted ... random can pick from only the ones you do want")
+    // ---------------------------------------------------------------
+    //
+    // Las de Forge no se pueden borrar: salen de su hoja de sprites y de su
+    // skin, y volverian con cada actualizacion. Se OCULTAN: una lista de ids
+    // en los ajustes, reversible. Una oculta solo deja de salir en "Al azar";
+    // si la tienes elegida, o la lleva un mazo, o se la da el motor a un rival
+    // (builtInSleeve), se sigue usando. Y si se ocultan todas, el sorteo usa
+    // todas, que un "al azar" sin nada que sortear no tiene sentido.
+
+    /** Donde se guardan las fundas de fabrica ocultas (ids separados por |). */
+    public static final String HIDDEN_SLEEVES = "hiddenSleeves";
+    /** Igual, los tapetes. */
+    public static final String HIDDEN_PLAYMATS = "hiddenPlaymats";
+
+    /** Se puede ocultar: es de Forge (las tuyas se borran) y no es "ninguno". */
+    public static boolean canHide(final LookItem item) {
+        return item != null && !item.isNone() && !item.isImported();
+    }
+
+    /** Lo mismo por id (Android tiene su propia lista de fundas, con los mismos ids). */
+    public static boolean canHideId(final String id) {
+        return id != null && !id.isEmpty() && !id.startsWith("file:") && !NO_PLAYMAT.equals(id);
+    }
+
+    /** Si esa funda (key SLEEVE) o tapete (PLAYMAT) esta oculto. */
+    public static boolean isHidden(final String key, final LookItem item) {
+        return canHide(item) && isHiddenId(key, item.getId());
+    }
+
+    /** Lo mismo por id. */
+    public static boolean isHiddenId(final String key, final String id) {
+        final String list = hiddenKey(key);
+        return list != null && canHideId(id) && hiddenIds(list).contains(id);
+    }
+
+    /** Lo oculta o lo vuelve a ensenyar, y lo guarda. */
+    public static void setHidden(final String key, final LookItem item, final boolean hidden) {
+        if (canHide(item)) {
+            setHiddenId(key, item.getId(), hidden);
+        }
+    }
+
+    /** Lo mismo por id. */
+    public static void setHiddenId(final String key, final String id, final boolean hidden) {
+        final String list = hiddenKey(key);
+        if (list == null || !canHideId(id)) {
+            return;
+        }
+        final java.util.Set<String> ids = hiddenIds(list);
+        if (hidden ? ids.add(id) : ids.remove(id)) {
+            NeoSettings.set(list, ids.isEmpty() ? null : String.join("|", ids));
+            NeoSettings.save();
+            newGameDraw();
+        }
+    }
+
+    private static String hiddenKey(final String key) {
+        return SLEEVE.equals(key) ? HIDDEN_SLEEVES : PLAYMAT.equals(key) ? HIDDEN_PLAYMATS : null;
+    }
+
+    private static java.util.Set<String> hiddenIds(final String list) {
+        final java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        final String raw = NeoSettings.get(list, null);
+        if (raw != null) {
+            for (final String id : raw.split("\\|")) {
+                if (!id.isEmpty()) {
+                    out.add(id);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Lo que puede salir en "Al azar": sin las ocultas, o todo si no queda ninguna. */
+    private static List<LookItem> visible(final String key, final List<LookItem> all) {
+        final List<LookItem> out = new ArrayList<>();
+        boolean any = false;
+        for (final LookItem item : all) {
+            if (!isHidden(key, item)) {
+                out.add(item);
+                any |= !item.isNone();
+            }
+        }
+        return any ? out : all;
     }
 
     /** Uno cualquiera, sin contar "ninguno" (al azar es querer uno). */
@@ -369,7 +458,7 @@ public final class NeoLook {
     public static LookItem currentPlaymat() {
         if (isRandom(PLAYMAT)) {
             if (randomPlaymat == null) {
-                randomPlaymat = drawFrom(playmats());
+                randomPlaymat = drawFrom(visible(PLAYMAT, playmats()));
             }
             return randomPlaymat;
         }

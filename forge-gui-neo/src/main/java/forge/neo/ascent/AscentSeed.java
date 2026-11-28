@@ -127,6 +127,16 @@ public final class AscentSeed {
          * Los retos no la llevan. Los dos modos.
          */
         public final boolean wards;
+        /**
+         * <b>Empezar con un preconstruido de Commander</b> (Ana, 28-11-2026):
+         * el nombre del mazo ({@link AscentPrecons}), o {@code null}. Va en el
+         * codigo como {@code P.<huella>}: sin la marca, el mismo codigo daria un
+         * mazo generado y no seria la misma run. Con precon la receta no lleva
+         * comandante: es el del mazo.
+         */
+        public final String precon;
+        /** La huella del precon leida de un codigo, como {@link #commanderHash}. */
+        final String preconHash;
 
         public Recipe(final AscentRun.Mode mode, final int ascension, final byte colours,
                       final String commander, final AscentPool pool, final long seed,
@@ -146,11 +156,24 @@ public final class AscentSeed {
                final String partnerHash, final AscentPool pool, final long seed, final String version,
                final boolean melee, final boolean draft, final boolean copies,
                final boolean wards) {
+            this(mode, ascension, colours, commander, commanderHash, partner, partnerHash, pool, seed, version,
+                    melee, draft, copies, wards, null, null);
+        }
+
+        Recipe(final AscentRun.Mode mode, final int ascension, final byte colours,
+               final String commander, final String commanderHash, final String partner,
+               final String partnerHash, final AscentPool pool, final long seed, final String version,
+               final boolean melee, final boolean draft, final boolean copies,
+               final boolean wards, final String precon, final String preconHash) {
             this.mode = mode == null ? AscentRun.Mode.STANDARD : mode;
             this.ascension = Math.max(0, ascension);
             this.colours = this.mode == AscentRun.Mode.STANDARD ? colours : AscentSeedDeck.NO_COLOURS;
-            this.commander = this.mode == AscentRun.Mode.COMMANDER ? commander : null;
-            this.commanderHash = this.mode == AscentRun.Mode.COMMANDER ? commanderHash : null;
+            // El precon es de Commander, y trae su comandante: no se pide otro.
+            final boolean pc = this.mode == AscentRun.Mode.COMMANDER && (precon != null || preconHash != null);
+            this.precon = pc ? precon : null;
+            this.preconHash = pc ? preconHash : null;
+            this.commander = this.mode == AscentRun.Mode.COMMANDER && !pc ? commander : null;
+            this.commanderHash = this.mode == AscentRun.Mode.COMMANDER && !pc ? commanderHash : null;
             // Sin comandante no hay companero: lo decide la semilla, solo.
             final boolean cmd = this.commander != null || this.commanderHash != null;
             this.partner = cmd ? partner : null;
@@ -170,25 +193,36 @@ public final class AscentSeed {
         /** La misma receta, con o sin mesas de cuatro. */
         public Recipe withMelee(final boolean on) {
             return new Recipe(mode, ascension, colours, commander, commanderHash, partner, partnerHash,
-                    pool, seed, version, on, draft, copies, wards);
+                    pool, seed, version, on, draft, copies, wards, precon, preconHash);
         }
 
         /** La misma receta, con o sin escudos ({@link #wards}). */
         public Recipe withWards(final boolean on) {
             return new Recipe(mode, ascension, colours, commander, commanderHash, partner, partnerHash,
-                    pool, seed, version, melee, draft, copies, on);
+                    pool, seed, version, melee, draft, copies, on, precon, preconHash);
         }
 
         /** La misma receta, con o sin copias (solo Commander). */
         public Recipe withCopies(final boolean on) {
             return new Recipe(mode, ascension, colours, commander, commanderHash, partner, partnerHash,
-                    pool, seed, version, melee, draft, on, wards);
+                    pool, seed, version, melee, draft, on, wards, precon, preconHash);
         }
 
         /** La misma receta, con el mazo de salida drafteado o generado (solo Estandar). */
         public Recipe withDraft(final boolean on) {
             return new Recipe(mode, ascension, on ? AscentSeedDeck.NO_COLOURS : colours, commander, commanderHash,
-                    partner, partnerHash, pool, seed, version, melee, on, copies, wards);
+                    partner, partnerHash, pool, seed, version, melee, on, copies, wards, precon, preconHash);
+        }
+
+        /** La misma receta, empezando con ese preconstruido de Commander ({@link AscentPrecons}). */
+        public Recipe withPrecon(final String name) {
+            return new Recipe(mode, ascension, colours, null, null, null, null, pool, seed, version,
+                    melee, draft, copies, wards, name, null);
+        }
+
+        /** Empieza con un preconstruido ({@link #precon}). */
+        public boolean hasPrecon() {
+            return precon != null || preconHash != null;
         }
 
         /** El comandante va en el codigo (el jugador lo eligio, no lo sorteo la semilla). */
@@ -447,6 +481,10 @@ public final class AscentSeed {
             parts.add("@" + (r.commander != null ? commanderHash(r.commander) : r.commanderHash)
                     + (r.hasPartner() ? "+" + (r.partner != null ? commanderHash(r.partner) : r.partnerHash) : ""));
         }
+        if (r.hasPrecon()) {
+            // Con prefijo, como el pozo: parse() no lo confunde con media semilla.
+            parts.add("P." + (r.precon != null ? commanderHash(r.precon) : r.preconHash));
+        }
         switch (r.pool.kind) {
             case RANGE:
                 parts.add("R." + r.pool.from + "." + r.pool.to);
@@ -505,6 +543,7 @@ public final class AscentSeed {
         boolean draft = false;
         boolean copies = false;
         boolean wards = false;
+        String preconHash = null;
         final StringBuilder halves = new StringBuilder();
         for (final String token : text.split("-")) {
             if (token.isEmpty()) {
@@ -538,6 +577,8 @@ public final class AscentSeed {
                 pool = AscentPool.range(p[0], p[1]);
             } else if (up.startsWith("X.")) {
                 pool = AscentPool.sets(java.util.Arrays.asList(token.substring(2).split("\\.")));
+            } else if (up.startsWith("P.") && up.length() > 2) {
+                preconHash = up.substring(2);
             } else if (up.startsWith("V") && up.contains(".")) {
                 version = token.substring(1);
             } else if (up.matches("[WUBRG]{1,2}")) {
@@ -569,7 +610,7 @@ public final class AscentSeed {
             return new Parsed(null, "ascent.seed.err.bad");
         }
         return new Parsed(new Recipe(mode, ascension, colours, null, hash, null, partnerHash, pool, seed, version,
-                melee, draft, copies, wards), null);
+                melee, draft, copies, wards, null, preconHash), null);
     }
 
     /** Ocho letras de base 32. */

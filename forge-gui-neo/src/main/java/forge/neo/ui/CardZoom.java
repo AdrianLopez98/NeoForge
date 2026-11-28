@@ -628,8 +628,12 @@ public final class CardZoom {
      * prefiera ponerla a mano.
      */
     private static Node ownImageButton(final CardView card) {
-        final String key = card == null || card.getCurrentState() == null ? null
-                : card.getCurrentState().getImageKey(null);
+        return ownImageButton(card == null || card.getCurrentState() == null ? null
+                : card.getCurrentState().getImageKey(null));
+    }
+
+    /** Lo mismo para una clave de imagen: tambien la de la otra cara (Discord, 28-11-2026). */
+    private static Node ownImageButton(final String key) {
         final String where = forge.neo.card.OwnImage.shownPath(key);
         if (where == null || forge.neo.card.CardImages.hasImageOnDisk(key)) {
             return null;
@@ -1320,6 +1324,13 @@ public final class CardZoom {
         name.setMaxWidth(width);
 
         box.getChildren().addAll(title, node, name);
+        // La otra cara sin imagen (Discord, 28-11-2026: A-Kumano Faces Kakkazan
+        // con la suya puesta y A-Etching of Kumano dibujada): poner la propia
+        // tambien aqui. OwnImage ya sabe donde va la de una cara trasera.
+        final Node own = ownImageButton(face.getImageKey(null));
+        if (own != null) {
+            box.getChildren().add(own);
+        }
         box.setAlignment(Pos.TOP_LEFT);
         return box;
     }

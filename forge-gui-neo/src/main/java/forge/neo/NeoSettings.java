@@ -161,11 +161,53 @@ public final class NeoSettings {
         } else {
             pct = getInt(HOVER_ZOOM, HOVER_ZOOM_DEFAULT);
         }
-        // Suelo en 100 (sin ampliar) y techo en 150: por debajo la carta
-        // encogeria al pasar el raton, que no lo quiere nadie, y por encima
-        // pisa al clic derecho.
-        pct = Math.max(100, Math.min(150, pct));
+        // Suelo en 100 (sin ampliar) y techo en 200: por debajo la carta
+        // encogeria al pasar el raton, que no lo quiere nadie. El techo era 150
+        // (mas alla pisa al clic derecho), y se subio a 200 por GitHub #2
+        // (28-11-2026: "Would also be nice if the on hover setting went to more
+        // than 150%"): en pantallas muy anchas la mano se ve diminuta.
+        pct = Math.max(100, Math.min(200, pct));
         return pct / 100.0;
+    }
+
+    /**
+     * <b>El tamanyo de las cartas de la mano</b>, como factor (GitHub #2,
+     * 28-11-2026: <i>"a setting to scale the cards in my hand"</i>, y otro
+     * jugador: <i>"On ultra wide screens the hand looks actually tiny"</i>).
+     * 100 % es lo de siempre; hasta 200 %. La fila de la mano crece con ella
+     * (con techo, ver {@code TableScreen}), y la mesa cede el sitio.
+     * {@code -Dneo.handScale=N} lo fuerza.
+     */
+    public static final String HAND_SCALE = "handScale";
+
+    /**
+     * El coste de mana en grande sobre las cartas de la mano (GitHub #3,
+     * 28-11-2026), como el overlay del Forge de siempre. Apagado de fabrica.
+     * {@code -Dneo.handCost=true} lo fuerza.
+     */
+    public static final String HAND_COST = "handCostOverlay";
+
+    public static boolean handCost() {
+        final String forced = System.getProperty("neo.handCost");
+        if (forced != null && !forced.isEmpty()) {
+            return Boolean.parseBoolean(forced);
+        }
+        return getBool(HAND_COST, false);
+    }
+
+    public static double handScale() {
+        final String forced = System.getProperty("neo.handScale");
+        int pct;
+        if (forced != null && !forced.isEmpty()) {
+            try {
+                pct = Integer.parseInt(forced.trim());
+            } catch (final NumberFormatException e) {
+                pct = 100;
+            }
+        } else {
+            pct = getInt(HAND_SCALE, 100);
+        }
+        return Math.max(100, Math.min(200, pct)) / 100.0;
     }
 
     /**
@@ -274,6 +316,21 @@ public final class NeoSettings {
      * {@code forge.neo.match.TwoHeadedGiant}.
      */
     public static final String TWO_HEADED_GIANT = "twoHeadedGiant";
+
+    /**
+     * Duel Commander (GitHub #5): Commander a uno contra uno con 20 vidas. En
+     * el pie del inicio, recordado y apagado de fabrica. {@code -Dneo.duelCommander=true}
+     * lo fuerza. Ver {@code forge.neo.match.DuelCommander}.
+     */
+    public static final String DUEL_COMMANDER = "duelCommander";
+
+    public static boolean duelCommander() {
+        final String forced = System.getProperty("neo.duelCommander");
+        if (forced != null && !forced.isEmpty()) {
+            return Boolean.parseBoolean(forced);
+        }
+        return getBool(DUEL_COMMANDER, false);
+    }
 
     public static boolean twoHeadedGiant() {
         final String forced = System.getProperty("neo.2hg");

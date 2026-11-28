@@ -194,6 +194,89 @@ public final class AscentTableProbe {
         }
     }
 
+    /**
+     * <b>Que una run empezada con un preconstruido se juega, y cuanto se
+     * estira el rival</b> (Ana, 28-11-2026, {@link AscentPrecons}): el primer
+     * combate de una run con el precon dado (o el primero de la lista), con
+     * sus cien cartas, jugado entero por la IA. Antes imprime la vida del
+     * rival de ese nodo con el precon y con el mazo de salida de siempre: los
+     * rivales se ajustan a la fuerza de tu mazo ({@link AscentBattle#playerEdge}).
+     */
+    public static boolean precon(final String name) {
+        AscentRelics.install();
+        final AscentCheckGuard prestado = new AscentCheckGuard();
+        AscentRun run = null;
+        AscentRun plain = null;
+        try {
+            final List<Deck> all = AscentPrecons.all();
+            Deck chosen = name == null || name.isEmpty() ? null : AscentPrecons.byName(name);
+            if (chosen == null && !all.isEmpty()) {
+                chosen = all.get(0);
+            }
+            if (chosen == null) {
+                System.out.println("  [MAL] no hay preconstruidos");
+                return false;
+            }
+            final AscentSeed.Recipe recipe = AscentSeed.fresh(AscentRun.Mode.COMMANDER, 0,
+                    AscentSeedDeck.NO_COLOURS, null, null, AscentPool.ALL, false).withPrecon(chosen.getName());
+            run = AscentRun.beginPrecon(recipe);
+            final Deck deck = AscentDecks.load(run);
+            AscentNode node = null;
+            for (final AscentNode n : run.available()) {
+                if (n.getKind() == AscentNode.Kind.COMBAT) {
+                    node = n;
+                    break;
+                }
+            }
+            if (node == null) {
+                node = run.available().get(0);
+            }
+            final AscentBattle.Plan plan = AscentBattle.plan(run, node);
+            final double edge = AscentBattle.playerEdge(run);
+            final int life = plan.rivals.get(0).life;
+            run.discard();
+            run = null;
+            // La misma semilla con el mazo de salida de siempre (sin precon), para comparar.
+            plain = AscentRun.begin(new AscentSeed.Recipe(AscentRun.Mode.COMMANDER, 0, AscentSeedDeck.NO_COLOURS,
+                    null, AscentPool.ALL, recipe.seed, recipe.version));
+            AscentNode plainNode = plain.available().get(0);
+            for (final AscentNode n : plain.available()) {
+                if (n.getKind() == node.getKind()) {
+                    plainNode = n;
+                    break;
+                }
+            }
+            final AscentBattle.Plan plainPlan = AscentBattle.plan(plain, plainNode);
+            System.out.println("  " + chosen.getName() + ": " + deck.getMain().countAll() + " cartas + "
+                    + deck.getCommanders().size() + " comandante(s). Ventaja " + String.format("%.2f", edge)
+                    + " -> rival del primer combate con " + life + " vidas; con el mazo de siempre, "
+                    + String.format("%.2f", AscentBattle.playerEdge(plain)) + " -> "
+                    + plainPlan.rivals.get(0).life + " vidas");
+            plain.discard();
+            plain = null;
+            run = AscentRun.beginPrecon(recipe);
+            AscentNode again = run.available().get(0);
+            for (final AscentNode n : run.available()) {
+                if (n.getKind() == node.getKind()) {
+                    again = n;
+                    break;
+                }
+            }
+            final Stats st = measure("con precon", AscentBattle.plan(run, again), AscentDecks.load(run), 1);
+            final boolean ok = st.played == 1 && st.turnsSum > 0;
+            System.out.println("  [" + (ok ? "ok" : "MAL") + "]   la partida con el precon se ha jugado: " + st);
+            return ok;
+        } finally {
+            if (run != null) {
+                run.discard();
+            }
+            if (plain != null) {
+                plain.discard();
+            }
+            prestado.restore();
+        }
+    }
+
     public static void run(final int games, final boolean finalTable) {
         AscentRelics.install();
         final AscentCheckGuard prestado = new AscentCheckGuard();

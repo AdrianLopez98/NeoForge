@@ -259,6 +259,15 @@ final class NeoAppAscent {
                     }
 
                     @Override
+                    public void startPrecon(final forge.neo.ascent.AscentSeed.Recipe recipe) {
+                        final AscentRun previous = AscentRun.current();
+                        if (previous != null) {
+                            previous.discard();
+                        }
+                        showMap(AscentRun.beginPrecon(recipe));
+                    }
+
+                    @Override
                     public void startDraft(final forge.neo.ascent.AscentSeed.Recipe recipe) {
                         showDraft(recipe, false);
                     }

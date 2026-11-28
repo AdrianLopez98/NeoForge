@@ -275,6 +275,15 @@ public class CardNode extends StackPane {
      */
     private final Label hintTag = new Label();
     /**
+     * <b>El coste de mana en grande</b> en una carta de la mano (GitHub #3,
+     * 28-11-2026: el overlay del Forge de siempre, <i>"enlarged mana cost
+     * symbols near the bottom of miniature cards in hand"</i>). Abajo a la
+     * izquierda: es lo que se sigue viendo cuando el abanico se solapa.
+     * Ver {@link #setBigCost} y {@code NeoSettings.handCost()}.
+     */
+    private final HBox bigCost = new HBox(1);
+    private String bigCostShown;
+    /**
      * Provocada (Discord, 29-10-2026). Solo el icono, abajo a la izquierda: la
      * esquina que en la mesa esta libre (el rating solo sale en el draft), y
      * pequeno, para no tapar ni la P/T ni el nombre. QUIEN la provoco va al
@@ -545,7 +554,12 @@ public class CardNode extends StackPane {
 
         getChildren().addAll(fallback, relicFace, art, foilTint, foilShine, border,
                 counters, markers, keywords, ptRow, rankBadge, taxBadge, originTag, goadTag, hintTag,
-                actionTint);
+                bigCost, actionTint);
+        bigCost.getStyleClass().add("card-big-cost");
+        bigCost.setMouseTransparent(true);
+        bigCost.setVisible(false);
+        bigCost.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(bigCost, Pos.BOTTOM_LEFT);
         setClip(clip);
 
         setCardWidth(width);
@@ -834,6 +848,13 @@ public class CardNode extends StackPane {
         hintTag.setStyle("-fx-font-size:" + (fs * 0.9) + "px;");
         hintTag.setMaxWidth(w * 0.86);
         StackPane.setMargin(hintTag, new javafx.geometry.Insets(0, 0, w * 0.2, 0));
+        StackPane.setMargin(bigCost, new javafx.geometry.Insets(0, 0, w * 0.05, w * 0.04));
+        for (final javafx.scene.Node n : bigCost.getChildren()) {
+            if (n instanceof javafx.scene.image.ImageView iv) {
+                iv.setFitWidth(w * BIG_COST_SIZE);
+                iv.setFitHeight(w * BIG_COST_SIZE);
+            }
+        }
         StackPane.setMargin(goadTag, new javafx.geometry.Insets(0, 0, w * 0.035, w * 0.035));
         counterFontPx = fs * 0.95;
         for (final javafx.scene.Node n : counters.getChildren()) {
@@ -2235,6 +2256,36 @@ public class CardNode extends StackPane {
             hintTag.setText(text);
         }
         hintTag.setVisible(on);
+    }
+
+    /** Lo que mide cada simbolo del coste grande, en anchos de carta. */
+    private static final double BIG_COST_SIZE = 0.2;
+
+    /**
+     * El coste en grande ({@code "{2}{U}{U}"}), o null para quitarlo. Solo se
+     * rehace si cambia: la mano se repinta en cada aviso del motor.
+     */
+    public void setBigCost(final String cost) {
+        final String want = cost == null || cost.isEmpty() ? null : cost;
+        if (java.util.Objects.equals(want, bigCostShown)) {
+            return;
+        }
+        bigCostShown = want;
+        bigCost.getChildren().clear();
+        if (want != null) {
+            final double size = getCardWidth() * BIG_COST_SIZE;
+            for (final ManaSymbols.Piece p : ManaSymbols.split(want)) {
+                final javafx.scene.image.Image icon = p.symbol == null ? null : forge.neo.ui.ManaIcons.icon(p.symbol);
+                if (icon != null) {
+                    final javafx.scene.image.ImageView iv = new javafx.scene.image.ImageView(icon);
+                    iv.setFitWidth(size);
+                    iv.setFitHeight(size);
+                    iv.setSmooth(true);
+                    bigCost.getChildren().add(iv);
+                }
+            }
+        }
+        bigCost.setVisible(!bigCost.getChildren().isEmpty());
     }
 
     public void setOrigin(final String zone) {

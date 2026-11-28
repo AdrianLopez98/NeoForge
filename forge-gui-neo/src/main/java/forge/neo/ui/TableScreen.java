@@ -887,7 +887,9 @@ public class TableScreen extends Pane {
         final double cardH = barBesideHand ? selfBar.prefHeight(cardW) : 0;
         final double selfBarH = barBesideHand ? 0
                 : steadySelfBarH.of(Math.max(selfBar.prefHeight(contentW), abH), contentW * 10 + (folded ? 1 : 0));
-        double handH = Math.min(hand.prefHeight(contentW), h * 0.205);
+        // El techo crece con el tamanyo de la mano (GitHub #2), hasta el 40 %.
+        double handH = Math.min(hand.prefHeight(contentW),
+                h * Math.min(0.40, 0.205 * forge.neo.NeoSettings.handScale()));
         // La ficha cabe entera en la fila de la mano: si es mas alta, la fila crece.
         handH = Math.max(handH, cardH);
 
@@ -1693,6 +1695,18 @@ public class TableScreen extends Pane {
             n.setCard(cv);
         }
         n.setOrigin(originLabel(cv));
+        n.setBigCost(forge.neo.NeoSettings.handCost() ? bigCostOf(cv) : null);
+    }
+
+    /** El coste de la cara de arriba para el coste grande (GitHub #3); null sin coste (tierras). */
+    private static String bigCostOf(final CardView cv) {
+        try {
+            final forge.card.mana.ManaCost cost = cv == null || cv.getCurrentState() == null
+                    ? null : cv.getCurrentState().getManaCost();
+            return cost == null || cost.isNoCost() ? null : cost.getSimpleString();
+        } catch (final RuntimeException e) {
+            return null;
+        }
     }
 
     /** "Cementerio" o "Exilio" para una carta que no es de la mano; null si lo es. */
@@ -4356,13 +4370,28 @@ public class TableScreen extends Pane {
         for (final PlayerField f : oppFields) {
             f.setSelectableTest(this.selectable);
         }
+        final Predicate<Object> picked = this.highlighted;
         for (final CardNode n : everyNode()) {
             final CardView cv = n.getCard();
             n.setSelectable(cv != null && test != null && test.test(cv));
+            // Y lo ya elegido: reagrupar puede haber fabricado este nodo, y
+            // sin esto se quedaria sin su marca (ver setHighlighted).
+            n.setHighlighted(cv != null && picked != null && picked.test(cv));
         }
         // Y la pestanya del rival que no se esta viendo, si lo que hay que
         // elegir esta en SU mesa. Ver OpponentTabs.setPickable.
         opponentTabs.refreshPickable();
+    }
+
+    /**
+     * Vuelve a repartir lo ELEGIBLE por los nodos que acaban de nacer. Lo
+     * llama {@code TableBinder} tras cada repintado, como el resaltado del
+     * motor (GitHub #4, 28-11-2026): al cambiar a la pestanya de otro rival a
+     * mitad de una eleccion (Tragic Arrogance a cuatro), sus cartas salian sin
+     * el borde azul y no habia forma de saber cuales elegir.
+     */
+    public void reapplySelectable() {
+        setSelectable(selectable);
     }
 
     /** Las zonas en las que se mira si un rival tiene algo que elegir. */
@@ -6232,9 +6261,13 @@ public class TableScreen extends Pane {
         for (final PlayerField f : oppFields) {
             f.setPickedTest(picked);
         }
+        final Predicate<CardView> canPick = this.selectable;
         for (final CardNode n : everyNode()) {
             final CardView cv = n.getCard();
             n.setHighlighted(cv != null && test != null && test.test(cv));
+            // Y lo elegible: reagrupar puede haber fabricado este nodo, y se
+            // quedaria sin su borde azul (GitHub #4; ver setSelectable).
+            n.setSelectable(cv != null && canPick != null && canPick.test(cv));
         }
         for (final PlayerBar b : allBars()) {
             b.setHighlighted(test != null && b.getPlayer() != null

@@ -118,6 +118,8 @@ public class QuestSetupScreen extends BorderPane {
      * 15 en Estandar y 30 en Commander. Ver {@code QuestLowLife}.
      */
     private final javafx.scene.control.CheckBox lowLife = new javafx.scene.control.CheckBox();
+    private final javafx.scene.control.CheckBox classicRivals = new javafx.scene.control.CheckBox();
+    private Region classicRow;
     /** Los rivales con las expansiones de la Quest (QuestRivalSets). */
     private final javafx.scene.control.CheckBox rivalSets = new javafx.scene.control.CheckBox();
     private final Pager pager;
@@ -167,7 +169,7 @@ public class QuestSetupScreen extends BorderPane {
         content.getChildren().addAll(
                 section(NeoText.get("questNew.step1"), modeRow),
                 section(NeoText.get("questNew.step2"), deckStep),
-                section(NeoText.get("questNew.step3"), new javafx.scene.layout.VBox(10, diffRow, lowLifeRow())),
+                section(NeoText.get("questNew.step3"), new javafx.scene.layout.VBox(10, diffRow, lowLifeRow(), classicRivalsRow())),
                 // Las expansiones, opcional como el mundo y por lo mismo: de
                 // fabrica se juega con todo.
                 section(NeoText.get("questNew.stepCards"), new javafx.scene.layout.VBox(10,
@@ -558,6 +560,38 @@ public class QuestSetupScreen extends BorderPane {
         return row;
     }
 
+    /**
+     * Rivales clasicos de Forge, solo en Commander (en las otras modalidades
+     * ya son los de Forge). Ver {@code QuestClassicRivals}.
+     */
+    private Region classicRivalsRow() {
+        classicRivals.setText(NeoText.get("questNew.classicRivals"));
+        classicRivals.getStyleClass().add("shop-filter");
+        classicRivals.setMinWidth(Region.USE_PREF_SIZE);
+        classicRivals.setSelected(Boolean.getBoolean("neo.questNew.classicRivals"));
+        final Label hint = new Label(NeoText.get("questNew.classicRivals.hint"));
+        hint.getStyleClass().add("home-subtitle");
+        hint.setWrapText(true);
+        final HBox row = new HBox(12, classicRivals, hint);
+        row.setAlignment(Pos.CENTER_LEFT);
+        classicRow = row;
+        showClassicRow();
+        return row;
+    }
+
+    private void showClassicRow() {
+        if (classicRow != null) {
+            final boolean show = modalidad == NeoQuest.Modalidad.COMMANDER;
+            classicRow.setVisible(show);
+            classicRow.setManaged(show);
+        }
+    }
+
+    /** Si los rivales son los de Forge, mazos al azar (solo en Commander). */
+    public boolean isClassicRivals() {
+        return modalidad == NeoQuest.Modalidad.COMMANDER && classicRivals.isSelected();
+    }
+
     /** Si los rivales usan solo las expansiones de la Quest. */
     public boolean isRivalSets() {
         return rivalSets.isSelected();
@@ -788,6 +822,7 @@ public class QuestSetupScreen extends BorderPane {
         if (modalidad != NeoQuest.Modalidad.COMMANDER) {
             fromCommander = false;
         }
+        showClassicRow();
         deckStep.getChildren().clear();
         buildTabs();
         deckStep.getChildren().add(tabRow);

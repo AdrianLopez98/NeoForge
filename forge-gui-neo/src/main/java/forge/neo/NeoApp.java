@@ -5118,6 +5118,12 @@ public class NeoApp extends Application implements SettingsPanel.Host {
      * planos encima.
      */
     private NeoGame.Seating seatingFor(final NeoFormat format, final int opponents) {
+        // Duel Commander (GitHub #5): las 20 vidas van encima de todo lo demas.
+        return forge.neo.match.DuelCommander.wrap(format, seatingWithoutDuel(format, opponents),
+                NeoSettings.duelCommander(), opponents);
+    }
+
+    private NeoGame.Seating seatingWithoutDuel(final NeoFormat format, final int opponents) {
         if (forge.neo.match.TwoHeadedGiant.applies(NeoSettings.twoHeadedGiant(),
                 format.getGameType(), opponents)) {
             return forge.neo.match.TwoHeadedGiant.wrap(format, null, true, opponents);

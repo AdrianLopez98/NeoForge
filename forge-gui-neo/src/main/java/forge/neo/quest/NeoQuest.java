@@ -251,6 +251,7 @@ public final class NeoQuest {
         QuestAcquired.deleteSaved(name);
         QuestLowLife.deleteSaved(name);
         QuestRivalSets.deleteSaved(name);
+        QuestClassicRivals.deleteSaved(name);
         NeoQuestTrophies.deleteSaved(name);
         NeoQuestJumpstart.deleteSaved(name);
         QuestUpgradeLevels.deleteSaved(name);
@@ -646,6 +647,7 @@ public final class NeoQuest {
         NeoDailyPack.deleteSaved(name);
         QuestAcquired.deleteSaved(name);
         QuestLowLife.deleteSaved(name);
+        QuestClassicRivals.deleteSaved(name);
         NeoQuestTrophies.deleteSaved(name);
         NeoQuestJumpstart.deleteSaved(name);
         QuestUpgradeLevels.deleteSaved(name);
@@ -658,7 +660,7 @@ public final class NeoQuest {
     }
 
     /** Lo que se le cuelga al nombre de una Quest, aparte de su .dat y su .dat.bak. */
-    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX};
+    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX, QuestClassicRivals.SUFFIX};
 
     /** Lo que no puede llevar un nombre de fichero en Windows (y una Quest es un fichero). */
     private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]");
@@ -1739,7 +1741,8 @@ public final class NeoQuest {
      */
     public static List<QuestEventDuel> generateDuels(final QuestController q) {
         if (q.getDuelsManager() instanceof forge.gamemodes.quest.QuestEventCommanderDuelManager cmd) {
-            return NeoCommanderDuels.generate(cmd);
+            // Rivales clasicos, marcado al crear la Quest: los de Forge tal cual.
+            return QuestClassicRivals.isOn() ? cmd.generateDuels() : NeoCommanderDuels.generate(cmd);
         }
         final List<QuestEventDuel> out = q.getDuelsManager().generateDuels();
         // EL SORPRESA PAGA EL DOBLE, como dice (Discord, 04-11-2026: "does the

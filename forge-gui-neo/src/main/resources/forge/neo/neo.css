@@ -4132,6 +4132,28 @@
     -fx-font-size: 0.95em;
 }
 
+/* Los preconstruidos de Ascenso (28-11-2026): la casilla de mazo de las
+   pantallas oscuras, sobre el pergamino. Su texto es claro (-neo-text) y aqui
+   no se leeria; y lo elegido, con el marron de los botones marcados. */
+.ascent-deck-tile .deck-tile-name {
+    -fx-text-fill: #3B2E1C;
+}
+
+.ascent-deck-tile .deck-tile-sub {
+    -fx-text-fill: #5A4A32;
+}
+
+.ascent-deck-tile:hover {
+    -fx-background-color: rgba(59,46,28,0.08);
+    -fx-border-color: rgba(59,46,28,0.35);
+}
+
+.ascent-deck-tile:picked {
+    -fx-background-color: rgba(59,46,28,0.12);
+    -fx-border-color: #3B2E1C;
+    -fx-border-width: 2;
+}
+
 /* El mazo de la run dentro del descanso. Un ScrollPane pinta fondo propio
    (blanco) y ahi parte el pergamino en dos: hay que vaciar el control Y su
    viewport, que son dos reglas distintas y hacen falta las dos. */
@@ -4929,3 +4951,21 @@
     -fx-pref-height: 0; -fx-pref-width: 0; -fx-opacity: 0;
 }
 .rogue-carousel > .corner, .rogue-scroll > .corner, .rogue-map-scroll > .corner { -fx-background-color: transparent; }
+
+/* Una funda o un tapete de Forge oculto en Personalizar (28-11-2026): la
+   casilla va atenuada y esto dice por que. */
+.look-hidden-badge {
+    -fx-background-color: rgba(18,22,28,0.92);
+    -fx-text-fill: -neo-text;
+    -fx-font-size: 0.8em;
+    -fx-font-weight: bold;
+    -fx-padding: 2 8 2 8;
+    -fx-background-radius: 4;
+}
+
+/* El coste en grande en la mano (GitHub #3, 28-11-2026): una sombra para que
+   se lea encima de cualquier arte. */
+.card-big-cost {
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.85), 6, 0.4, 0, 1);
+}
+

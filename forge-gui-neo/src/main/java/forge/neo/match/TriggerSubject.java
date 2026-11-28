@@ -198,7 +198,8 @@ public final class TriggerSubject {
                 new Class<?>[] {forge.gui.interfaces.IGuiGame.class},
                 (proxy, method, args) -> {
                     final String name = method.getName();
-                    if (("one".equals(name) || "oneOrNone".equals(name))
+                    // getChoices: los modos en una ventana (ModesAtOnce).
+                    if (("one".equals(name) || "oneOrNone".equals(name) || "getChoices".equals(name))
                             && args != null && args.length >= 2 && args[0] instanceof String title) {
                         args[0] = title + WIRE_MARK + detail;
                     }
@@ -361,6 +362,11 @@ public final class TriggerSubject {
                 setGui(wire(gui, now.detail()));
             }
             try {
+                // "Elige uno o los dos": en una sola ventana. Ver ModesAtOnce.
+                final List<AbilitySub> together = ModesAtOnce.ask(this, sa, possible, min, num, allowRepeat);
+                if (together != null) {
+                    return together;
+                }
                 return super.chooseModeForAbility(sa, possible, min, num, allowRepeat);
             } finally {
                 if (wired) {

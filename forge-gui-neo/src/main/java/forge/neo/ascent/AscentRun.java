@@ -446,8 +446,27 @@ public final class AscentRun {
         return begin(recipe, recipe.mode == Mode.COMMANDER ? 40 : 20, fromCode, deck);
     }
 
+    /**
+     * <b>Una run de Commander que empieza con un preconstruido</b>
+     * ({@link AscentPrecons}), elegido en la pantalla de montar: sube la
+     * Ascension como cualquier run nueva. La receta lleva el precon
+     * ({@link AscentSeed.Recipe#withPrecon}).
+     */
+    public static AscentRun beginPrecon(final AscentSeed.Recipe recipe) {
+        return begin(recipe, 40, false, null);
+    }
+
     private static AscentRun begin(final AscentSeed.Recipe recipe, final int maxLife, final boolean fromCode,
                                    final forge.deck.Deck drafted) {
+        if (recipe.hasPrecon()) {
+            final forge.deck.Deck precon = AscentPrecons.find(recipe);
+            if (precon == null) {
+                throw new IllegalStateException("el precon del codigo no esta: " + recipe.code());
+            }
+            final String name = deckNameFor(recipe.mode);
+            AscentDecks.save(AscentPrecons.starting(precon, name, recipe.ascension, recipe.pool));
+            return started(recipe, maxLife, fromCode, name);
+        }
         if (drafted != null) {
             final String name = deckNameFor(recipe.mode);
             final forge.deck.Deck named = new forge.deck.Deck(name);

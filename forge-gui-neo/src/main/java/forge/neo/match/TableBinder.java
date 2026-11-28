@@ -178,6 +178,25 @@ public class TableBinder {
     }
 
     /** Marca que hay que repintar. Se puede llamar desde cualquier hilo. */
+    /**
+     * Pone a la vista la mesa de ese rival, como clicar su pestanya pero SIN
+     * cambiar a quien atacas (GitHub #4, 28-11-2026): lo usa una eleccion
+     * cuyas cartas estan todas en la mesa de un rival que no se esta viendo.
+     * Con todas las mesas a la vista no cambia nada.
+     */
+    public void focusOpponent(final PlayerView p) {
+        if (p == null || p.equals(viewedOpponent)) {
+            return;
+        }
+        viewedOpponent = p;
+        requestRefresh();
+    }
+
+    /** El rival que se esta mirando en la vista de pestanyas (o null). */
+    public PlayerView viewedOpponent() {
+        return viewedOpponent;
+    }
+
     public void requestRefresh() {
         if (pending.compareAndSet(false, true)) {
             try {
@@ -385,7 +404,10 @@ public class TableBinder {
                     RevealedHand.visible(p, forTabs::mayView),
                     RevealedHand.castable(p, forTabs::isPlayableOutside)});
         }
-        // Y el del motor (lo ya elegido al convocar o improvisar), por lo mismo.
+        // Y lo elegible (GitHub #4: al cambiar de pestanya de rival a mitad de
+        // una eleccion, sus cartas salian sin borde), y el del motor (lo ya
+        // elegido al convocar o improvisar), por lo mismo.
+        table.reapplySelectable();
         table.reapplyHighlighted();
     }
 

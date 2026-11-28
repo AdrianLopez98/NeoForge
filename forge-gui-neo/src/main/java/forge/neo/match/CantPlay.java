@@ -72,6 +72,19 @@ public final class CantPlay {
         if (me == null) {
             return null;
         }
+        // SOLO CON PRIORIDAD (GitHub #4, 28-11-2026). Si el motor esta pidiendo
+        // otra cosa —elegir cartas para Tragic Arrogance, un objetivo—, un clic
+        // que no vale no es "esa habilidad no se puede usar ahora": decir eso de
+        // tu Equipo, en medio de una eleccion, mandaba a buscar el fallo donde
+        // no estaba. Fuera de la prioridad no se da motivo (sale el generico).
+        try {
+            final Object input = human.getInputQueue().getInput();
+            if (input != null && !(input instanceof forge.gamemodes.match.input.InputPassPriority)) {
+                return null;
+            }
+        } catch (final RuntimeException e) {
+            return null;
+        }
         final Card card = inHand(me, clicked);
         if (card == null) {
             // De la mesa, solo las habilidades activadas de lo TUYO, y solo

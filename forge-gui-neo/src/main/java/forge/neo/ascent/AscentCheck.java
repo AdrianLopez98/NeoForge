@@ -113,6 +113,7 @@ public final class AscentCheck {
             tienda();
             escudo();
             escudosDeSalida();
+            preconDeSalida();
             eventos();
             planos();
             resumen();
@@ -4560,6 +4561,82 @@ public final class AscentCheck {
                 check(countShields(plain) == 0, "escudos: sin la casilla, el acto 2 tampoco da uno");
             } finally {
                 plain.discard();
+            }
+        }
+    }
+
+    /**
+     * <b>Empezar con un preconstruido</b> (Ana, 28-11-2026,
+     * {@link AscentPrecons}): la lista, el codigo que lo lleva y se lee igual,
+     * y la run que empieza con sus cien cartas, su zona de mando y la carta
+     * maldita desde la Ascension 3. Tambien uno de dos comandantes.
+     */
+    private static void preconDeSalida() {
+        final java.util.List<forge.deck.Deck> all = AscentPrecons.all();
+        final java.util.Set<String> hashes = new java.util.HashSet<>();
+        for (final forge.deck.Deck d : all) {
+            hashes.add(AscentSeed.commanderHash(d.getName()));
+        }
+        check(all.size() > 100 && hashes.size() == all.size(),
+                "precon: " + all.size() + " preconstruidos con comandante, cada uno con su huella");
+        if (all.isEmpty()) {
+            return;
+        }
+        forge.deck.Deck pair = null;
+        for (final forge.deck.Deck d : all) {
+            if (d.getCommanders().size() > 1) {
+                pair = d;
+                break;
+            }
+        }
+        final forge.deck.Deck one = all.get(all.size() / 2);
+        final AscentSeed.Recipe r = AscentSeed.fresh(AscentRun.Mode.COMMANDER, 3, AscentSeedDeck.NO_COLOURS,
+                null, null, AscentPool.ALL, true).withCopies(true).withWards(true).withPrecon(one.getName());
+        final AscentSeed.Parsed leido = AscentSeed.parse(r.code());
+        check(r.code().contains("-P.") && leido.ok() && leido.recipe.hasPrecon()
+                        && AscentPrecons.find(leido.recipe) != null
+                        && AscentPrecons.find(leido.recipe).getName().equals(one.getName())
+                        && leido.recipe.melee && leido.recipe.copies && leido.recipe.wards
+                        && !leido.recipe.hasCommander() && leido.recipe.code().equals(r.code())
+                        && leido.recipe.withWards(false).hasPrecon() && leido.recipe.withMelee(false).hasPrecon(),
+                "precon: el codigo lo lleva (" + r.code() + ") y se lee con el mismo mazo");
+        check(!r.withDeck(AscentSeedDeck.NO_COLOURS, null).hasPrecon()
+                        && !AscentSeed.fresh(AscentRun.Mode.STANDARD, 0, AscentSeedDeck.NO_COLOURS, null, AscentPool.ALL)
+                        .withPrecon(one.getName()).hasPrecon(),
+                "precon: elegir el mio lo quita, y en Estandar no hay");
+
+        for (final forge.deck.Deck d : pair == null ? java.util.List.of(one) : java.util.List.of(one, pair)) {
+            final AscentRun run;
+            try {
+                run = AscentRun.beginPrecon(r.withPrecon(d.getName()));
+            } catch (final RuntimeException e) {
+                fail("precon: no se ha podido empezar la run con " + d.getName() + ": " + e);
+                continue;
+            }
+            try {
+                final forge.deck.Deck mine = AscentDecks.load(run);
+                final int expected = d.getMain().countAll();
+                boolean sameCommanders = mine != null && mine.getCommanders().size() == d.getCommanders().size();
+                if (sameCommanders) {
+                    for (final forge.item.PaperCard c : d.getCommanders()) {
+                        boolean found = false;
+                        for (final forge.item.PaperCard m : mine.getCommanders()) {
+                            found |= m.getName().equals(c.getName());
+                        }
+                        sameCommanders &= found;
+                    }
+                }
+                check(run.getMode() == AscentRun.Mode.COMMANDER && !run.isFromCode() && run.isMelee()
+                                && run.allowsCopies() && run.hasWards() && run.getCode().contains("-P."),
+                        "precon: " + d.getName() + ": run de Commander nueva (sube la Ascension) con sus casillas");
+                check(mine != null && sameCommanders && mine.getMain().countAll() == expected
+                                && mine.getMain().contains(
+                                        forge.model.FModel.getMagicDb().getCommonCards().getCard("Millstone")),
+                        "precon: " + d.getName() + ": " + d.getCommanders().size() + " comandante(s), "
+                                + (mine == null ? "sin mazo" : mine.getMain().countAll()) + " de " + expected
+                                + " cartas, con la maldita de la Ascension 3");
+            } finally {
+                run.discard();
             }
         }
     }

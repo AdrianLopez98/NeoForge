@@ -373,7 +373,12 @@ public final class NeoQuestShop {
             // Mystery Booster Commander Edition (Forge, 19-10-2026): sus comandantes
             // nuevos (Worzel, Thomil...).  Discord, 24-10-2026: "Are the last
             // mystery box commanders on quest?"
-            "MBC", 20);
+            "MBC", 20,
+            // Unknown Event (Discord, 28-11-2026: "Add the UNK event cards that
+            // are available in Forge to Quest"): las cartas de playtest del
+            // evento, sin sobre en Forge. Como MB2. Es "Funny": si quitas las
+            // Un-sets en Expansiones excluidas, no sale (editions()).
+            "UNK", 12);
 
     /** Si la tienda le monta un sobre propio: un set de Commander o uno de {@link #BUILT_PACKS}. */
     public static boolean hasBuiltPack(final CardEdition e) {

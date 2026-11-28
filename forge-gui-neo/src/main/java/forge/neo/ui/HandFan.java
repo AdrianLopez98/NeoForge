@@ -111,7 +111,9 @@ public class HandFan extends Pane {
         return button;
     }
 
-    private final double cardWidth;
+    /** El ancho de carta de la mesa; el de la mano es este por el ajuste (NeoSettings.handScale). */
+    private final double baseWidth;
+    private double cardWidth;
     private final List<CardNode> cards = new ArrayList<>();
 
     /**
@@ -125,7 +127,7 @@ public class HandFan extends Pane {
     public HandFan(final double cardWidth) {
         // Arabe (de derecha a izquierda): esto se dibuja como siempre. Ver Rtl.
         Rtl.keepLtr(this);
-        this.cardWidth = cardWidth;
+        this.baseWidth = cardWidth;
         setPickOnBounds(false);
         setClip(clip);
         getChildren().addAll(previous, next);
@@ -137,11 +139,40 @@ public class HandFan extends Pane {
                 e.consume();
             }
         });
-        // Altura fija: la carta entera mas holgura para el arco y el hover.
+        applyHandScale();
+    }
+
+    /**
+     * Pone el tamanyo de la mano del ajuste (GitHub #2). Altura fija: la carta
+     * entera mas holgura para el arco y el hover.
+     */
+    private void applyHandScale() {
+        cardWidth = baseWidth * forge.neo.NeoSettings.handScale();
         final double h = cardWidth * CardNode.ASPECT + cardWidth * 0.22;
         setPrefHeight(h);
         setMinHeight(h);
         setMaxHeight(h);
+        for (final CardNode node : cards) {
+            node.setCardWidth(cardWidth);
+        }
+        appliedWidth = 0;
+    }
+
+    /** El ajuste del tamanyo de la mano ha cambiado: se aplica a las manos de debajo de {@code root}. */
+    public static void rescaleAllIn(final javafx.scene.Node root) {
+        if (root instanceof HandFan fan) {
+            fan.applyHandScale();
+            fan.requestLayout();
+            if (fan.getParent() != null) {
+                fan.getParent().requestLayout();
+            }
+            return;
+        }
+        if (root instanceof javafx.scene.Parent parent) {
+            for (final javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+                rescaleAllIn(child);
+            }
+        }
     }
 
     public void add(final CardNode node) {

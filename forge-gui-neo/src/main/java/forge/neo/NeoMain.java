@@ -922,6 +922,11 @@ public final class NeoMain {
                     if (!forge.neo.ascent.AscentTableProbe.fall()) {
                         throw new IllegalStateException("la mesa no se cierra al caer");
                     }
+                } else if (has(args, "--precon") || !opt(args, "--precon", "").isEmpty()) {
+                    // Que una run empezada con un preconstruido se juega, y cuanto sube el rival.
+                    if (!forge.neo.ascent.AscentTableProbe.precon(opt(args, "--precon", ""))) {
+                        throw new IllegalStateException("la run con precon no se ha jugado");
+                    }
                 } else if (has(args, "--copies")) {
                     // Que un mazo de Commander con copias se juega (la casilla de copias).
                     if (!forge.neo.ascent.AscentTableProbe.copies()) {
