@@ -118,8 +118,8 @@ public final class LookCheck {
                             > forge.neo.card.CardNode.hoverLiftFor(1.08, w));
 
             System.setProperty("neo.hoverZoom", "400");
-            check("hover: el tope se aplica (400 pedido -> 150)",
-                    Math.abs(forge.neo.NeoSettings.hoverZoom() - 1.50) < 1e-9);
+            check("hover: el tope se aplica (400 pedido -> 200, GitHub #2)",
+                    Math.abs(forge.neo.NeoSettings.hoverZoom() - 2.00) < 1e-9);
             System.setProperty("neo.hoverZoom", "10");
             check("hover: el suelo se aplica (10 pedido -> 100, la carta nunca encoge)",
                     Math.abs(forge.neo.NeoSettings.hoverZoom() - 1.00) < 1e-9);
