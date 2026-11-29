@@ -229,11 +229,14 @@ public final class RogueCheck {
             session.enterForTest(sanctum);
             // Lo que toque: si se puede descansar, cura; si un efecto lo impide,
             // se reflexiona (+3 creditos). El contenido de la run es aleatorio.
-            final boolean healed = script.lastRestEnabled && alive.getCurrentLife() > lifeBefore;
+            // Con Descenso 6 descansar solo cura heridas: la vida no sube.
+            final boolean healed = script.lastRestEnabled
+                    && (alive.getCurrentLife() > lifeBefore || script.lastRestNoLife);
             final boolean reflected = !script.lastRestEnabled && alive.getRemovalCredits() == creditsBefore + 3;
             check(sanctum.isCompleted() && (healed || reflected),
-                "santuario: " + (script.lastRestEnabled ? "descansar cura (" + lifeBefore + " -> "
-                    + alive.getCurrentLife() + ")" : "sin descanso posible, reflexionar da 3 creditos"),
+                "santuario: " + (script.lastRestEnabled ? (script.lastRestNoLife
+                        ? "descansar solo cura heridas (Descenso 6)" : "descansar cura (" + lifeBefore + " -> "
+                    + alive.getCurrentLife() + ")") : "sin descanso posible, reflexionar da 3 creditos"),
                 "el santuario no hace lo elegido (descanso=" + script.lastRestEnabled + ", vida " + lifeBefore
                     + " -> " + alive.getCurrentLife() + ", creditos " + creditsBefore + " -> " + alive.getRemovalCredits() + ")");
             final NodeEvent event = new NodeEvent();

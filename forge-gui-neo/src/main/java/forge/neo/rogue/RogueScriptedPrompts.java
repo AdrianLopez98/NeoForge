@@ -25,6 +25,12 @@ public final class RogueScriptedPrompts implements RoguePrompts {
     public int lastBazaarItems;
     public int lastChestChoices;
     public boolean lastRestEnabled;
+    /**
+     * Si descansar NO da vida en ese santuario (Descenso 6, «Crisis»: solo cura
+     * heridas). La run es aleatoria y a veces toca: sin esto roguecheck daba
+     * rojo en el Mac Intel de GitHub el 29-11-2026 (vida 15 -> 15).
+     */
+    public boolean lastRestNoLife;
     /** Lo que se va ensenyando, en orden (para mirar que el duelo de un evento va despues). */
     public final List<String> trace = new ArrayList<>();
 
@@ -103,6 +109,7 @@ public final class RogueScriptedPrompts implements RoguePrompts {
     @Override
     public SanctumAnswer sanctum(final SanctumOffer offer, final RogueRun run) {
         lastRestEnabled = offer.restEnabled();
+        lastRestNoLife = run != null && run.getDescensionLevel() >= 6;
         return new SanctumAnswer(offer.restEnabled() ? SanctumPick.HEAL : SanctumPick.REFLECT, null);
     }
 
