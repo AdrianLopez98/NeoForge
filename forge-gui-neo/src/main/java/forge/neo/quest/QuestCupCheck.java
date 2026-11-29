@@ -214,17 +214,16 @@ public final class QuestCupCheck {
         NeoQuestCup.record(false);
         NeoQuestCup.dismiss();
         NeoQuestCup.pay();
-        // Cerrar el juego a mitad de una ronda (Ana, 28-10-2026): al volver
-        // cuenta como perdida; acabarla o que el motor reviente, no.
+        // Cerrar el juego a mitad de una ronda: desde el 29-11-2026 se repite,
+        // como en Slay the Spire (antes contaba como perdida).
         NeoQuestCup.startPlaying();
         NeoQuestCup.crashed();
         ok &= check(!NeoQuestCup.settleInterrupted() && NeoQuestCup.stage() == NeoQuestCup.Stage.PLAYING,
                 "si el motor revienta, la ronda se puede repetir");
         NeoQuestCup.startPlaying();
-        ok &= check(NeoQuestCup.settleInterrupted() && NeoQuestCup.stage() == NeoQuestCup.Stage.ELIMINATED
-                && NeoQuestCup.takeInterruptedNotice() && !NeoQuestCup.takeInterruptedNotice()
-                && !NeoQuestCup.settleInterrupted(),
-                "cerrar el juego a mitad de una ronda la da por perdida, y se avisa una vez");
+        ok &= check(!NeoQuestCup.settleInterrupted() && NeoQuestCup.stage() == NeoQuestCup.Stage.PLAYING
+                && !NeoQuestCup.takeInterruptedNotice() && !NeoQuestCup.settleInterrupted(),
+                "cerrar el juego a mitad de una ronda: la ronda se repite, sin aviso de perdida");
         NeoQuestCup.dismiss();
         NeoQuestCup.pay();
         NeoQuest.delete(NAME);

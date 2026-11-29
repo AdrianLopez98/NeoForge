@@ -128,6 +128,27 @@ public final class TournamentCheck {
             }
         }
 
+        System.out.println();
+        System.out.println("  -- Pauper --");
+        final java.util.List<Deck> pauperDecks = NeoFormat.PAUPER.decks();
+        final Deck pauperMine = pauperDecks.isEmpty()
+                ? forge.deck.DeckgenUtil.buildCardGenDeck(NeoFormat.PAUPER.poolFormat(), false)
+                : pauperDecks.get(0);
+        final NeoTournament pau = NeoTournament.start(pauperMine, 4, NeoFormat.PAUPER);
+        if (pau == null) {
+            System.out.println("  FALLO: el cuadro de Pauper no se ha podido montar.");
+        } else {
+            boolean allLegal = true;
+            for (int i = 1; i < 4; i++) {
+                final Deck d = pau.deckOf(i);
+                allLegal &= d != null && NeoFormat.PAUPER.poolFormat().isDeckLegal(d);
+            }
+            System.out.println(allLegal
+                    ? "  OK - Pauper: los tres rivales llevan mazos legales de Pauper"
+                    : "  FALLO - Pauper: algun rival no es legal en Pauper");
+            pau.abandon();
+        }
+
         System.out.printf(Locale.ROOT, "%n  %ds%n", (System.currentTimeMillis() - t0) / 1000);
     }
 }

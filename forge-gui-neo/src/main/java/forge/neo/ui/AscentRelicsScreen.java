@@ -112,6 +112,7 @@ public class AscentRelicsScreen extends StackPane {
         }
         final Label name = new Label(relic.getCardName());
         name.getStyleClass().add("ascent-info-title");
+        RelicColors.decorate(name, relic);
         name.setWrapText(true);
         name.setMaxWidth(width);
         cell.getChildren().add(name);

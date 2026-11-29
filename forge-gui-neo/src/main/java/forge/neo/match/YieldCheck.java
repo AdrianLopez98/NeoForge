@@ -181,6 +181,7 @@ public final class YieldCheck {
                 "al encender el ajuste no vuelven los cortes");
 
         rememberAcrossMatches();
+        passAfterCast();
 
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
@@ -442,6 +443,38 @@ public final class YieldCheck {
             forge.neo.NeoSettings.setInt(forge.neo.NeoSettings.AUTO_DECISION, before);
             NeoGame.applyEnginePrefs();
         }
+    }
+
+    /**
+     * "Pasar tras lanzar", como Arena (Discord, 29-11-2026): la regla, caso
+     * por caso ({@code SafeActions.passesAfterCast}). En partida se prueba con
+     * el puzzle ZZ_tras_lanzar (la guía de pruebas).
+     */
+    private static void passAfterCast() {
+        // top, prevTop, trigger, mine, autoPass, ajuste, macro, invitado
+        check(SafeActions.passesAfterCast(7, 6, false, true, true, true, false, false),
+                "tras lanzar algo tuyo, con el ajuste puesto, se pasa sola",
+                "lo que acabas de lanzar no pasa la prioridad");
+        check(!SafeActions.passesAfterCast(-1, 6, false, true, true, true, false, false),
+                "con la pila vacia, nunca (seria cambiar de fase)",
+                "con la pila vacia pasaria: te cambiaria de fase");
+        check(!SafeActions.passesAfterCast(7, 7, false, true, true, true, false, false),
+                "si vuelve a ti con lo mismo arriba (un rival respondio), te paras",
+                "volveria a pasar con lo mismo arriba: no podrias responder a la respuesta");
+        check(!SafeActions.passesAfterCast(7, 6, true, true, true, true, false, false)
+                        && !SafeActions.passesAfterCast(7, 6, false, false, true, true, false, false),
+                "ni tus disparos ni lo que lanza un rival",
+                "pasa con un disparo o con algo del rival");
+        check(!SafeActions.passesAfterCast(7, 6, false, true, false, true, false, false),
+                "con \"Control total\" (el pase apagado), no",
+                "pasa con \"Control total\": no habria forma de quedarse la prioridad");
+        check(!SafeActions.passesAfterCast(7, 6, false, true, true, false, false, false),
+                "con el ajuste apagado (de fabrica), no cambia nada",
+                "pasa con el ajuste apagado");
+        check(!SafeActions.passesAfterCast(7, 6, false, true, true, true, true, false)
+                        && !SafeActions.passesAfterCast(7, 6, false, true, true, true, false, true),
+                "ni con una macro ni en el asiento de un invitado en red",
+                "pasa con una macro o en el asiento de un invitado");
     }
 
     private static void check(final boolean ok, final String good, final String bad) {

@@ -269,6 +269,21 @@ public final class SafeActions {
         }
     }
 
+    /**
+     * La regla de "pasar tras lanzar", sin partida, para poder comprobarla
+     * ({@code YieldCheck}). Ver {@code Guarded.justCast}.
+     *
+     * @param top      id de lo alto de la pila ahora (-1: vacia)
+     * @param prevTop  id de lo alto de la pila en tu prioridad anterior
+     */
+    public static boolean passesAfterCast(final int top, final int prevTop, final boolean trigger,
+                                          final boolean mine, final boolean autoPassOn,
+                                          final boolean settingOn, final boolean macro,
+                                          final boolean remoteSeat) {
+        return top >= 0 && top != prevTop && !trigger && mine
+                && autoPassOn && settingOn && !macro && !remoteSeat;
+    }
+
     public static class Guarded extends PlayerControllerHuman {
 
         /** El controlador al que se releva: el que tiene la interfaz en la mano. */
@@ -517,6 +532,7 @@ public final class SafeActions {
                         || (tap != null && tap.holds())
                         || !filtered.isEmpty()
                         || !anyType.isEmpty());
+            passAfterCast = justCast(autoPass);
             try {
                 return super.chooseSpellAbilityToPlay();
             } catch (final RuntimeException e) {
@@ -526,10 +542,56 @@ public final class SafeActions {
         }
 
         /**
+         * Si esta prioridad llega justo despues de que TU pusieras algo en la
+         * pila (un hechizo o una habilidad activada): entonces se pasa sola,
+         * como en Arena (Discord, 29-11-2026). Estrecho a proposito:
+         * <ul>
+         *   <li>con la pila vacia nunca: eso seria cambiar de fase, que no se
+         *       deshace (principio 6b);</li>
+         *   <li>tus disparos no: no lo has lanzado tu;</li>
+         *   <li>una vez por objeto: lo alto de la pila tiene que ser NUEVO
+         *       desde tu prioridad anterior. Si vuelve a ti con lo mismo
+         *       arriba (un rival respondio y ya se resolvio), te paras;</li>
+         *   <li>solo con el pase automatico encendido: "Control total" lo
+         *       apaga, y una macro tambien;</li>
+         *   <li>no en los asientos de los invitados de una partida en red (el
+         *       anfitrion les sienta este controlador, y el ajuste es suyo).</li>
+         * </ul>
+         * Se recalcula en CADA prioridad, asi que nunca se queda puesto.
+         */
+        private boolean justCast(final String autoPass) {
+            final forge.game.spellability.SpellAbilityStackInstance top;
+            try {
+                top = getGame().getStack().peek();
+            } catch (final RuntimeException e) {
+                return false;
+            }
+            final int prev = lastTopSeen;
+            lastTopSeen = top == null ? -1 : top.getId();
+            return top != null && passesAfterCast(top.getId(), prev, top.isTrigger(),
+                    top.getActivatingPlayer() == getPlayer(),
+                    "true".equalsIgnoreCase(autoPass),
+                    forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.PASS_AFTER_CAST, false)
+                            || Boolean.getBoolean("neo.passAfterCast"),
+                    isMacroActive(),
+                    isRemoteClient() || getGui() instanceof forge.gamemodes.net.server.RemoteClientGuiGame);
+        }
+
+        /**
          * Hay algo que hacer que el motor no ha visto: pagable con maná que no
          * cuenta ({@link HiddenMana}) o con objetivo en X ({@link XTargets}).
          */
         private volatile boolean hiddenMana;
+
+        /**
+         * "Pasar tras lanzar" ({@code NeoSettings.PASS_AFTER_CAST}): el
+         * veredicto de ESTA prioridad, calculado en el hilo de la partida
+         * ({@link #justCast}); {@link #mayAutoPass} solo lo lee.
+         */
+        private volatile boolean passAfterCast;
+
+        /** Lo que habia en lo alto de la pila la prioridad anterior (su id, o -1). */
+        private int lastTopSeen = -1;
 
         /** Lo que se puede lanzar girando y el motor no ha iluminado ({@link TapToPay}). */
         private volatile List<CardView> overlooked = List.of();
@@ -542,6 +604,9 @@ public final class SafeActions {
         @Override
         public boolean mayAutoPass() {
             noteEndTurn();
+            if (passAfterCast && !isMacroActive()) {
+                return true;
+            }
             if (!super.mayAutoPass()) {
                 return cannotRespond();
             }

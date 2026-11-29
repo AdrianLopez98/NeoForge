@@ -1323,6 +1323,20 @@ public final class NeoSettings {
     public static final String AUTO_PASS = "autoPass";
 
     /**
+     * Pasar la prioridad sola en cuanto lanzas un hechizo o activas una
+     * habilidad, como en Arena: se resuelve salvo que un rival responda.
+     *
+     * <p>Discord, 29-11-2026: <i>"is there a way to pass priority after using
+     * the stack? like in arena, when you cast one spell, it automatically
+     * passes priority unless an opponent reacts"</i>. <b>Apagado</b> de fabrica
+     * (AUDITORIA §1). Solo vale con {@link #AUTO_PASS} encendido, asi que
+     * "Control total" (que lo apaga) es la forma de quedarse la prioridad —
+     * el "mantener Ctrl" de Arena. Lo decide {@code SafeActions.Guarded}, en
+     * el hilo de la partida. Solo PC: Android no tiene "Control total" a mano.
+     */
+    public static final String PASS_AFTER_CAST = "passAfterCast";
+
+    /**
      * Que los disparos de TUS reliquias de Ascenso se resuelvan solos.
      *
      * <p>Discord (Tommy, 10-10-2026), con una veintena de reliquias: <i>"I'm

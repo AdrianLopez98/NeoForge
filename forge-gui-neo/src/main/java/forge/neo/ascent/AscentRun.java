@@ -61,10 +61,9 @@ public final class AscentRun {
      * El nodo cuya partida esta EN CURSO, o null (Ana, 28-10-2026). Se apunta
      * en disco justo antes de jugarla y se borra al acabar. Si al volver al
      * modo sigue puesto, el juego se cerro a mitad — a lo bruto, que salir
-     * por Escape ya cuenta como perder — y la partida cuenta como perdida: si
-     * no, cerrar el juego cuando vas perdiendo seria repetir el nodo. Que el
-     * motor reviente con el juego abierto si deja repetirlo: eso el jugador
-     * no lo puede provocar.
+     * por Escape ya cuenta como perder. Hasta el 29-11-2026 eso costaba la
+     * run; desde entonces el combate se repite, como en Slay the Spire (Ana:
+     * Android cierra el juego en segundo plano y se perdian runs).
      */
     private String fighting;
     private final Set<String> clearedNodes = new LinkedHashSet<>();

@@ -168,7 +168,7 @@ public final class NeoTournament {
      * {@link #recordMatch}/{@link #recordRandom}/{@link #record}.
      *
      * @param size   4 u 8 (potencia de dos, ver {@link #SIZES})
-     * @param format {@link NeoFormat#COMMANDER} o {@link NeoFormat#ESTANDAR} —
+     * @param format {@link NeoFormat#COMMANDER}, {@link NeoFormat#ESTANDAR} o {@link NeoFormat#PAUPER} —
      *               es lo único que decide qué generador de rivales se usa y
      *               con qué reglas se juega cada partida
      * @return el torneo, o null si el motor no ha podido generar los rivales
@@ -211,11 +211,37 @@ public final class NeoTournament {
             // el Gauntlet y las quest de Forge para rivales de construido —
             // no hay equivalente de "Generame uno" propio para este formato
             // (la auditoría del motor, apartado B6 solo cubre los de comandante).
-            return DeckgenUtil.buildCardGenDeck(forge.model.FModel.getFormats().getStandard(), true);
+            if (format != NeoFormat.PAUPER) {
+                return DeckgenUtil.buildCardGenDeck(forge.model.FModel.getFormats().getStandard(), true);
+            }
+            return pauperOpponent();
         } catch (final RuntimeException e) {
             System.err.println("[neo] no se ha podido generar un participante de torneo: " + e);
             return null;
         }
+    }
+
+    /**
+     * Un rival de Pauper (Discord, 29-11-2026: "a tournament against the AI,
+     * restricted to Pauper decks"). El mismo generador de arquetipos, con las
+     * tablas de Pauper que trae Forge. Se mira antes que esten cargadas:
+     * sin ellas {@code buildCardGenDeck} se llama a si mismo sin fin. Si sale
+     * algo que no es legal, otro intento; y si no, uno de tus mazos de Pauper.
+     */
+    private static Deck pauperOpponent() {
+        final forge.game.GameFormat pauper = NeoFormat.PAUPER.poolFormat();
+        if (pauper != null
+                && forge.deck.CardArchetypeLDAGenerator.ldaPools.containsKey(pauper.getName())) {
+            for (int i = 0; i < 5; i++) {
+                final Deck d = DeckgenUtil.buildCardGenDeck(pauper, true);
+                if (d != null && pauper.isDeckLegal(d)) {
+                    return d;
+                }
+            }
+        }
+        final List<Deck> legal = NeoFormat.PAUPER.decks();
+        return legal.isEmpty() ? null
+                : legal.get(forge.util.MyRandom.getRandom().nextInt(legal.size()));
     }
 
     private static String nextName() {

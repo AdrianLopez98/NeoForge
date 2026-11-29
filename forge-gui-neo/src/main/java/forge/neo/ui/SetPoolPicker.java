@@ -37,6 +37,13 @@ public final class SetPoolPicker extends VBox {
     /** Cuantas pone el boton de "N al azar" (itch.io, 14-11-2026). */
     private int randomCount = 5;
     private static final int RANDOM_MAX = 30;
+    /**
+     * Con las expansiones de Alchemy (itch.io, 29-11-2026: <i>"I don't think
+     * there's an option to add Alchemy sets to Quest?"</i>). Apagada de
+     * fabrica, como estaba. Solo se ve con un pozo que no es "todas": con
+     * todas, los sobres de Alchemy ya salen (o no) por Ajustes -> Modos.
+     */
+    private boolean alchemy;
 
     private final Consumer<AscentPool> onChange;
     private final Function<AscentPool, String[]> describe;
@@ -59,7 +66,7 @@ public final class SetPoolPicker extends VBox {
     public AscentPool pool() {
         switch (kind) {
             case RANGE:
-                return AscentPool.range(from, to);
+                return AscentPool.range(from, to, false, alchemy);
             case SET:
                 return AscentPool.sets(sets);
             default:
@@ -73,9 +80,11 @@ public final class SetPoolPicker extends VBox {
         if (p.kind == AscentPool.Kind.RANGE) {
             from = p.from;
             to = p.to;
+            alchemy = p.withAlchemy;
         } else if (p.kind == AscentPool.Kind.SET) {
             sets.clear();
             sets.addAll(p.sets);
+            alchemy = p.sets.stream().anyMatch(c -> AscentPool.isAlchemy(c));
         }
         rebuild();
     }
@@ -142,17 +151,17 @@ public final class SetPoolPicker extends VBox {
             final Label b = new Label(NeoText.get("ascent.pool.to"));
             a.getStyleClass().add("caption");
             b.getStyleClass().add("caption");
-            final HBox pick = new HBox(10, a, editionBox(from, c -> {
+            final HBox pick = new HBox(10, a, editionBox(AscentPool.editions(), from, c -> {
                 from = c;
                 changed();
-            }), b, editionBox(to, c -> {
+            }), b, editionBox(AscentPool.editions(), to, c -> {
                 to = c;
                 changed();
             }));
             pick.setAlignment(Pos.CENTER_LEFT);
             getChildren().add(pick);
         } else if (kind == AscentPool.Kind.SET) {
-            final ComboBox<CardEdition> adder = editionBox(null, c -> {
+            final ComboBox<CardEdition> adder = editionBox(AscentPool.editions(false, alchemy), null, c -> {
                 if (!sets.contains(c)) {
                     sets.add(c);
                     changed();
@@ -202,6 +211,10 @@ public final class SetPoolPicker extends VBox {
             }
         }
 
+        if (kind != AscentPool.Kind.ALL) {
+            getChildren().add(alchemyRow());
+        }
+
         final AscentPool p = pool();
         if (!p.isAll()) {
             final String[] text = describe.apply(p);
@@ -211,6 +224,32 @@ public final class SetPoolPicker extends VBox {
             info.setMaxWidth(UiScale.px(760));
             getChildren().add(info);
         }
+    }
+
+    /**
+     * La casilla de Alchemy. En "desde / hasta" mete las de esas fechas; en
+     * "elegir" las pone en el desplegable. Al quitarla se van las elegidas: si
+     * no, la casilla diria "sin Alchemy" con Alchemy dentro.
+     */
+    private HBox alchemyRow() {
+        final javafx.scene.control.CheckBox box = new javafx.scene.control.CheckBox(
+                NeoText.get("questNew.alchemy"));
+        box.getStyleClass().add("shop-filter");
+        box.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        box.setSelected(alchemy);
+        box.setOnAction(e -> {
+            alchemy = box.isSelected();
+            if (!alchemy) {
+                sets.removeIf(c -> AscentPool.isAlchemy(c));
+            }
+            changed();
+        });
+        final Label hint = new Label(NeoText.get("questNew.alchemy.hint"));
+        hint.getStyleClass().add("home-subtitle");
+        hint.setWrapText(true);
+        final HBox row = new HBox(12, box, hint);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     /** "Zendikar (ZEN)", o el codigo si el motor no la conoce. */
@@ -224,10 +263,11 @@ public final class SetPoolPicker extends VBox {
     }
 
     /** Un desplegable de expansiones, de la mas vieja a la mas nueva, con su anyo. */
-    private static ComboBox<CardEdition> editionBox(final String selected, final Consumer<String> onPick) {
+    private static ComboBox<CardEdition> editionBox(final List<CardEdition> editions, final String selected,
+                                                    final Consumer<String> onPick) {
         final ComboBox<CardEdition> box = new ComboBox<>();
         box.getStyleClass().add("team-combo");
-        box.getItems().addAll(AscentPool.editions());
+        box.getItems().addAll(editions);
         box.setVisibleRowCount(16);
         box.setPrefWidth(UiScale.px(320));
         box.setConverter(new javafx.util.StringConverter<>() {

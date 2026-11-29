@@ -170,6 +170,13 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
     private Function<T, String> searchDisplay;
     private double searchCardWidth;
     /**
+     * "Nombra una carta" con las de la partida primero ({@link #narrowTo}):
+     * cuales lo son, por posicion, y la casilla "Ver todas". Null si no se
+     * filtra.
+     */
+    private boolean[] inGame;
+    private javafx.scene.control.CheckBox showAll;
+    /**
      * A partir de cuantas CARTAS sale el buscador de cartas (Discord,
      * 07-10-2026: <i>"add the option to type for the name of the card when
      * looking inside the library instead of having to find among all of the
@@ -759,7 +766,7 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
      * <p>Solo cuando el motor lo ofrece ({@code rememberOption} de
      * {@code IGuiGame.order}, que hoy es ordenar disparos simultaneos): la
      * memoria es suya ({@code PlayerControllerHuman.orderedSALookup}) y dura la
-     * partida. Marcada de fabrica, como en Forge. Se olvida desde el menu de
+     * partida. La marca quien llama (desmarcada desde el 29-11-2026). Se olvida desde el menu de
      * Escape.
      */
     public void offerRemember(final boolean initial) {
@@ -785,6 +792,54 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
      * del visor con barra a proposito: si hubiera que desplazarse para verlo,
      * se elegiria sin verlo.
      */
+    /**
+     * <b>Solo las opciones que cumplan, con una casilla "Ver todas"</b>
+     * (Discord, 29-11-2026: Conundrum Sphinx, <i>"only display card names that
+     * are actually in your library ... a 'show all' tickbox"</i>). De fabrica
+     * filtrado; lo escrito en el buscador tambien. Solo en modo buscador, y
+     * si alguna cumple: si no, no se pone nada y la lista sale entera.
+     * Lo pide {@code NeoMatchUI} con {@code NamesInGame}.
+     */
+    public void narrowTo(final java.util.function.Predicate<T> keep) {
+        if (!searchMode || keep == null || allOptions == null) {
+            return;
+        }
+        final boolean[] flags = new boolean[allOptions.size()];
+        int any = 0;
+        for (int i = 0; i < flags.length; i++) {
+            flags[i] = keep.test(allOptions.get(i));
+            if (flags[i]) {
+                any++;
+            }
+        }
+        if (any == 0) {
+            return;
+        }
+        inGame = flags;
+        showAll = new javafx.scene.control.CheckBox(NeoText.get("choice.search.showAll"));
+        showAll.setId("choice-show-all");
+        showAll.getStyleClass().add("shop-filter");
+        showAll.setMinWidth(Region.USE_PREF_SIZE);
+        // -Dneo.choice.showAll=true: marcada, para la captura.
+        showAll.setSelected(Boolean.getBoolean("neo.choice.showAll"));
+        showAll.selectedProperty().addListener((obs, was, now) -> {
+            pageQuery = null;
+            refilter();
+        });
+        final int at = getChildren().indexOf(searchNote);
+        getChildren().remove(searchNote);
+        final HBox row = new HBox(14, showAll, searchNote);
+        row.setAlignment(Pos.CENTER_LEFT);
+        getChildren().add(at, row);
+        pageQuery = null;
+        refilter();
+    }
+
+    /** Si ahora mismo se ensenyan solo las de la partida. */
+    private boolean narrowed() {
+        return inGame != null && showAll != null && !showAll.isSelected();
+    }
+
     public void setContext(final Region content) {
         if (context != null) {
             getChildren().remove(context);
@@ -865,6 +920,9 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
                 if (hit && hideChosen && nodeCache[i] != null && selected.containsKey(nodeCache[i])) {
                     continue;
                 }
+                if (hit && narrowed() && !inGame[i]) {
+                    continue;
+                }
                 if (hit) {
                     if (shown.size() < cap) {
                         shown.add(searchNode(i));
@@ -888,8 +946,9 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
             shown.add(more);
         }
         items.getChildren().setAll(shown);
-        searchNote.setText(matches == 0 ? NeoText.get("choice.search.none")
+        searchNote.setText(matches == 0 ? NeoText.get(narrowed() ? "choice.search.noneInGame" : "choice.search.none")
                 : left > 0 ? NeoText.get("choice.search.more", matches - left, matches)
+                : narrowed() ? NeoText.get("choice.search.inGame", matches)
                 : "");
         searchNote.setVisible(!searchNote.getText().isEmpty());
         searchNote.setManaged(searchNote.isVisible());

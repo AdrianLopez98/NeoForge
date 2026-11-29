@@ -434,6 +434,7 @@ public class AscentRewardScreen extends StackPane {
             }
             final Label name = new Label(relic.getCardName());
             name.getStyleClass().add("ascent-info-title");
+            RelicColors.decorate(name, relic);
             cell.getChildren().add(name);
 
             // ⚠️ QUE HACE la reliquia, debajo y siempre. Sin esto se elige a

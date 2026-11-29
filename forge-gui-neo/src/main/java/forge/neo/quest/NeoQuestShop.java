@@ -88,8 +88,7 @@ public final class NeoQuestShop {
      * todas se llaman "Alchemy: ..." (YTDM, YSOS, HBG...).
      */
     public static boolean isAlchemy(final CardEdition e) {
-        return e != null && e.getType() == CardEdition.Type.ONLINE
-                && e.getName() != null && e.getName().startsWith("Alchemy");
+        return forge.neo.ascent.AscentPool.isAlchemy(e);
     }
 
     /**
@@ -123,8 +122,13 @@ public final class NeoQuestShop {
         final List<CardEdition> out = new ArrayList<>();
         final boolean alchemy = forge.neo.NeoSettings.getBool(ALCHEMY, true);
         final boolean funny = funnyCardsLoaded();
+        // Una Quest creada CON expansiones de Alchemy (la casilla de la Quest
+        // nueva, 29-11-2026) las eligio a proposito: ahi el ajuste no manda, o
+        // la Quest se quedaria sin los sobres que pidio. El ajuste es para las
+        // Quest con todas las expansiones.
+        final java.util.Set<String> chosen = NeoQuest.chosenSets();
         for (final CardEdition e : FModel.getMagicDb().getEditions()) {
-            if (!alchemy && isAlchemy(e)) {
+            if (!alchemy && isAlchemy(e) && (chosen == null || !chosen.contains(e.getCode()))) {
                 continue;
             }
             // Sin sus cartas cargadas, un sobre "Funny" esta vacio (Discord,

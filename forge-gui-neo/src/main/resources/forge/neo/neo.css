@@ -4969,3 +4969,21 @@
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.85), 6, 0.4, 0, 1);
 }
 
+
+/* El color de una reliquia de Ascenso (RelicColors): un puntito por color,
+   con los colores de los pips de mana. El negro, oscuro de verdad y con borde
+   claro, como en .mana-pip.mana-b. */
+.relic-dot {
+    -fx-background-radius: 5px;
+    -fx-border-radius: 5px;
+    -fx-border-width: 1;
+    -fx-border-color: rgba(0,0,0,0.55);
+}
+.relic-dot.mana-w { -fx-background-color: #F0D27A; -fx-border-color: #8C7438; }
+.relic-dot.mana-u { -fx-background-color: #3D8BD6; }
+.relic-dot.mana-b {
+    -fx-background-color: #231E26;
+    -fx-border-color: #A79EA0;
+}
+.relic-dot.mana-r { -fx-background-color: #D9534F; }
+.relic-dot.mana-g { -fx-background-color: #3F9F5F; }

@@ -1,12 +1,12 @@
-**NeoForge para macOS 1.0.70 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.71 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Varios modos de un hechizo en una sola ventana**: «elige uno, o los dos si controlas un comandante» (Will of the Temur y su ciclo) y los «elige uno o más» se preguntan una vez.
-- **Quest de Commander: «Rivales clásicos de Forge»**, una casilla al crearla que devuelve los mazos al azar de Forge.
-- **Ascenso: empezar una run de Commander con un preconstruido**, y **Duel Commander** (20 vidas, un rival) en el inicio.
-- **Tamaño de las cartas de la mano** (hasta el doble) y **coste de maná en grande** opcional, en Ajustes.
-- **Ocultar fundas y tapetes de fábrica**, sobres de **Unknown Event** en la tienda de la Quest, y elecciones a cuatro (Tragic Arrogance) que ya no esconden lo elegible.
-- Forge al día: cartas nuevas y arreglos del motor y de la IA.
+- **Cerrar el juego a mitad de un combate de Ascenso ya no cuesta la run**: como en Slay the Spire, vuelves al principio de ese combate (también en las rondas del torneo de la Quest). Rendirse sigue contando como perder.
+- **Pasar la prioridad justo después de lanzar**, como en Arena: un ajuste nuevo, apagado de fábrica. Para quedarte la prioridad, «Control total» con su atajo.
+- **«Nombra una carta» enseña primero las de la partida**, con la casilla «Show all cards» para la lista entera.
+- **Quest nueva: casilla para incluir las expansiones de Alchemy**, y **torneos de Pauper**.
+- **Ascenso: el color de cada reliquia**, con un puntito, y al ordenar disparos simultáneos se dice qué significa el 1.
+- Forge al día: arreglos del motor y de la IA.
 
 Descarga el `.dmg` de tu Mac:
 

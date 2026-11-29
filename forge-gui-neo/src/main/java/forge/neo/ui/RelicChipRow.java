@@ -53,6 +53,7 @@ public final class RelicChipRow extends Region {
             final Label chip = new Label(r.getCardName());
             chip.getStyleClass().addAll("ascent-pill-base", "ascent-pill-relic");
             chip.setMinWidth(Region.USE_PREF_SIZE);
+            RelicColors.decorateChip(chip, r);
             final PaperCard card = AscentRelics.cardOf(r);
             if (card != null) {
                 // Una pastilla no es un CardNode: CardZoom.install no la ve.

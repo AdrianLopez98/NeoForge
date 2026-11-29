@@ -132,7 +132,7 @@ public class TournamentSetupScreen extends StackPane {
     }
 
     /**
-     * Commander o Estándar. Cambiar de formato resetea el mazo elegido: uno
+     * Commander, Estándar o Pauper. Cambiar de formato resetea el mazo elegido: uno
      * de Commander no es un mazo legal de Estándar, ni al revés, así que
      * dejarlo puesto invitaría a arrancar el torneo con un mazo que ya no
      * corresponde a lo que se ve en pantalla.
@@ -144,7 +144,8 @@ public class TournamentSetupScreen extends StackPane {
         final HBox row = new HBox(4);
         row.setAlignment(Pos.CENTER);
         final List<Button> buttons = new ArrayList<>();
-        final NeoFormat[] options = {NeoFormat.COMMANDER, NeoFormat.ESTANDAR};
+        // Pauper desde el 29-11-2026 (Discord): todos los rivales juegan Pauper.
+        final NeoFormat[] options = {NeoFormat.COMMANDER, NeoFormat.ESTANDAR, NeoFormat.PAUPER};
         for (final NeoFormat f : options) {
             final Button b = new Button(f.getLabel());
             b.getStyleClass().add("segment");

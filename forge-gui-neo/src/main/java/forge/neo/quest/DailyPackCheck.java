@@ -38,6 +38,7 @@ public final class DailyPackCheck {
 
     private static final String NAME = "neo-check-diario";
     private static final String LIMITED = "neo-check-diario-zen";
+    private static final String ALCH = "neo-check-diario-alchemy";
 
     public static void run() {
         final QuestPreferences prefs = FModel.getQuestPreferences();
@@ -51,6 +52,7 @@ public final class DailyPackCheck {
         } finally {
             NeoQuest.delete(NAME);
             NeoQuest.delete(LIMITED);
+            NeoQuest.delete(ALCH);
             prefs.setPref(QuestPreferences.QPref.CURRENT_QUEST, current);
             prefs.save();
         }
@@ -188,6 +190,31 @@ public final class DailyPackCheck {
         final NeoDailyPack.Claimed z = NeoDailyPack.claim(day1);
         ok &= check(z != null && zen.contains(z.edition.getCode()),
                 "y el que se abre tambien: " + (z == null ? "-" : z.edition.getCode()));
+
+        // 5b. Con las de Alchemy elegidas (itch.io, 29-11-2026): el pozo las
+        // lleva, y sus sobres salen aunque el ajuste de Alchemy este apagado
+        // (ese es para las Quest con todas). Y el "desde / hasta" solo las mete
+        // con la marca, que es lo que deja los pozos de Ascenso como estaban.
+        final forge.neo.ascent.AscentPool plain = forge.neo.ascent.AscentPool.range("MID", "NEO");
+        final forge.neo.ascent.AscentPool withAlch = forge.neo.ascent.AscentPool.range("MID", "NEO", false, true);
+        ok &= check(!plain.codes().contains("YMID") && withAlch.codes().contains("YMID")
+                        && withAlch.codes().containsAll(plain.codes())
+                        && forge.neo.ascent.AscentPool.parse(withAlch.serialize()).withAlchemy
+                        && !forge.neo.ascent.AscentPool.parse(plain.serialize()).withAlchemy
+                        && forge.neo.ascent.AscentPool.parse("range:MID:NEO:un:alchemy").withUn,
+                "desde MID hasta NEO: YMID solo con la marca (" + withAlch.serialize() + ")");
+        final forge.neo.ascent.AscentPool alchPool = forge.neo.ascent.AscentPool.sets(Arrays.asList("DFT", "YDFT"));
+        NeoQuest.delete(ALCH);
+        NeoQuest.start(ALCH, NeoQuest.Modalidad.ESTANDAR, NeoQuest.Dificultad.NORMAL,
+                NeoQuest.colourStarter("neo-check-diario-alchemy-mazo", forge.neo.ascent.AscentSeedDeck.NO_COLOURS, alchPool),
+                forge.gamemodes.quest.QuestWorld.MAINWORLDNAME, alchPool);
+        final String alchWas = forge.neo.NeoSettings.get(NeoQuestShop.ALCHEMY, null);
+        forge.neo.NeoSettings.setBool(NeoQuestShop.ALCHEMY, false);
+        final List<String> alchShop = NeoQuestShop.editions().stream().map(CardEdition::getCode)
+                .collect(java.util.stream.Collectors.toList());
+        forge.neo.NeoSettings.set(NeoQuestShop.ALCHEMY, alchWas);
+        ok &= check(alchShop.contains("YDFT") && alchShop.contains("DFT"),
+                "una Quest con DFT y YDFT tiene los dos sobres, con el ajuste de Alchemy apagado: " + alchShop);
 
         // 6. Cada Quest lleva su cuenta: la primera sigue abierta hoy
         NeoQuest.load(NAME);

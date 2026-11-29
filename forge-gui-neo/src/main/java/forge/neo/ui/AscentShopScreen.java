@@ -214,6 +214,7 @@ public class AscentShopScreen extends StackPane {
         }
         final Label name = new Label(relic.getCardName());
         name.getStyleClass().add("ascent-info-title");
+        RelicColors.decorate(name, relic);
         name.setWrapText(true);
         name.setMaxWidth(cardWidth);
         cell.getChildren().add(name);
@@ -299,6 +300,9 @@ public class AscentShopScreen extends StackPane {
 
         final Label name = new Label(label(item));
         name.getStyleClass().add("ascent-info-title");
+        if (item.getKind() == AscentShop.Kind.RELIC) {
+            RelicColors.decorate(name, item.getRelic());
+        }
         name.setWrapText(true);
         name.setMaxWidth(cardWidth * 1.1);
         cell.getChildren().add(name);

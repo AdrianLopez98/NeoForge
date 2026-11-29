@@ -1039,7 +1039,8 @@ final class NeoAppDebug {
                 });
         // Con "Auto" y "Usar siempre este orden", como sale jugando (el motor
         // ofrece recordarlo al ordenar disparos: NeoMatchUI.orderRemembering).
-        dialog.offerRemember(true);
+        dialog.offerRemember(false);
+        dialog.setContext(forge.neo.match.NeoMatchUI.resolveOrderNote(triggers.size()));
         app.table.getOverlay().show(dialog);
         // -Dneo.mock.orderAuto=true pulsa "Auto" como lo haria el jugador: tiene
         // que contestar ya (sale el "orden elegido" con las cuatro en el orden
@@ -1226,6 +1227,13 @@ final class NeoAppDebug {
         final forge.neo.ui.ChoiceDialog<String> dialog = new forge.neo.ui.ChoiceDialog<>(
                 types ? "Choose a creature type" : "Choose a card name", names, 1, 1, null, 132,
                 picked -> System.out.println("[card-name] elegido: " + picked));
+        // -Dneo.choice.inGame=Sol Ring|Lightning Bolt|...: como en una partida,
+        // solo esas con la casilla "Ver todas" (NamesInGame).
+        final String inGame = System.getProperty("neo.choice.inGame", "");
+        if (!inGame.isEmpty()) {
+            final java.util.Set<String> keep = new java.util.HashSet<>(java.util.Arrays.asList(inGame.split("\\|")));
+            dialog.narrowTo(keep::contains);
+        }
         app.table.getOverlay().show(dialog);
         System.out.printf(java.util.Locale.ROOT, "[card-name] %d nombres, dialogo en %d ms%n",
                 names.size(), (System.nanoTime() - t0) / 1_000_000);

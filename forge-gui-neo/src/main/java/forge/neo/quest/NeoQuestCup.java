@@ -920,9 +920,9 @@ public final class NeoQuestCup {
     // La ronda solo se apunta al ACABAR la partida, asi que cerrar el juego a
     // lo bruto cuando vas perdiendo dejaba repetirla. Ahora se apunta en disco
     // que hay una en juego justo antes de empezar; si al volver al torneo
-    // sigue ahi, la ronda cuenta como perdida. Salir por Escape ya era
-    // perder; que el MOTOR se rompa con el juego abierto si deja repetirla
-    // ({@link #crashed}): eso no lo provoca el jugador.
+    // sigue ahi, la ronda contaba como perdida. Desde el 29-11-2026 (Ana,
+    // "como Slay the Spire") se repite: ver settleInterrupted. Salir por
+    // Escape sigue siendo perder.
 
     private static File playingFileOf(final String questName) {
         return new File(ForgeConstants.QUEST_SAVE_DIR, questName + ".torneo-en-juego");
@@ -956,24 +956,19 @@ public final class NeoQuestCup {
     private static boolean interruptedNotice;
 
     /**
-     * Si el juego se cerro a mitad de una partida del torneo, la ronda cuenta
-     * como perdida, aqui. Lo llaman las dos pantallas del torneo al abrirse.
+     * Si el juego se cerro a mitad de una partida del torneo, la ronda se
+     * repite: se borra la marca y ya. Lo llaman las dos pantallas del torneo
+     * al abrirse. Hasta el 29-11-2026 contaba como perdida; Ana lo cambio a
+     * "como Slay the Spire" (Android cierra el juego en segundo plano).
      *
-     * @return true si se ha dado una ronda por perdida
+     * @return siempre false: ya no se da ninguna ronda por perdida
      */
     public static synchronized boolean settleInterrupted() {
-        final Cup c = current();
-        if (c == null || cupQuest == null || !playingFileOf(cupQuest).isFile()) {
-            return false;
-        }
-        if (c.stage != Stage.PLAYING) {
+        if (cupQuest != null && playingFileOf(cupQuest).isFile()) {
+            System.out.println("[torneo] el juego se cerro a mitad de una ronda: se repite");
             stopPlaying();
-            return false;
         }
-        System.out.println("[torneo] el juego se cerro a mitad de una ronda: cuenta como perdida");
-        record(false);
-        interruptedNotice = true;
-        return true;
+        return false;
     }
 
     /** El aviso de {@link #settleInterrupted}, una sola vez. */

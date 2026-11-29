@@ -771,6 +771,20 @@ public class SettingsPanel extends VBox {
         smartRow.setVisible(autoPassNow);
         smartRow.setManaged(autoPassNow);
 
+        // --- pasar tras lanzar, como Arena (Discord, 29-11-2026) ---
+        // Tambien es parte del pase: con el apagado no hace nada y se esconde.
+        final Region afterCastRow = toggleRow(NeoText.get("settings.passAfterCast"),
+                NeoSettings.getBool(NeoSettings.PASS_AFTER_CAST, false), on -> {
+                    NeoSettings.setBool(NeoSettings.PASS_AFTER_CAST, on);
+                    NeoSettings.save();
+                });
+        final Label afterCastNote = new Label(NeoText.get("settings.passAfterCast.note"));
+        afterCastNote.getStyleClass().add("settings-note");
+        afterCastNote.setWrapText(true);
+        final javafx.scene.layout.VBox afterCast = new javafx.scene.layout.VBox(afterCastRow, afterCastNote);
+        afterCast.setVisible(autoPassNow);
+        afterCast.setManaged(autoPassNow);
+
         // --- pasar la prioridad sola ---
         //
         // Pedido en r/forgeMTG: "let me do it myself". Encendido es lo de
@@ -785,9 +799,12 @@ public class SettingsPanel extends VBox {
                     smartRow.setManaged(on);
                     smartLevelRow.setVisible(on && smartState[0]);
                     smartLevelRow.setManaged(on && smartState[0]);
+                    afterCast.setVisible(on);
+                    afterCast.setManaged(on);
                 }));
         getChildren().add(smartRow);
         getChildren().add(smartLevelRow);
+        getChildren().add(afterCast);
 
         // --- cuanto se recuerda lo marcado en el stack ---
         // "Pasar esta habilidad" y "siempre si / no" se olvidaban al acabar la

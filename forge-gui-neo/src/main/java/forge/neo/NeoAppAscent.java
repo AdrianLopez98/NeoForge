@@ -114,15 +114,14 @@ final class NeoAppAscent {
             gameOver(run, false);
             return;
         }
-        // EL JUEGO SE CERRO CON UNA PARTIDA A MEDIAS (Ana, 28-10-2026): cuenta
-        // como perdida. Si no, cerrarlo cuando vas perdiendo seria repetir el
-        // nodo — en el jefe final, o en el reto del dia. Ver
-        // AscentRun#wasInterrupted.
+        // EL JUEGO SE CERRO CON UNA PARTIDA A MEDIAS: el combate se repite,
+        // como en Slay the Spire (Ana, 29-11-2026, por Discord: Android cerraba
+        // el juego en segundo plano y se perdian runs). Hasta entonces contaba
+        // como perdida (28-10-2026), contra las trampas; se cambio a proposito.
+        // Salir por Escape sigue costando la run (§13b de el plan de Ascenso).
         if (run.wasInterrupted()) {
-            System.out.println("[ascenso] el juego se cerro a mitad de una partida: run perdida");
-            lostByClosing = true;
-            gameOver(run, false);
-            return;
+            System.out.println("[ascenso] el juego se cerro a mitad de una partida: el combate se repite");
+            run.clearFighting();
         }
         if (Integer.getInteger("neo.ascent.enterAt", 0) > 0
                 || Integer.getInteger("neo.ascent.hoverAt", 0) > 0) {
@@ -440,7 +439,19 @@ final class NeoAppAscent {
         // -Dneo.ascent.relicCount=N: la run de mentira con N reliquias, para
         // ver las filas de reliquias llenas (RelicChipRow).
         final int relicCount = Integer.getInteger("neo.ascent.relicCount", 0);
-        for (final forge.neo.ascent.AscentRelic r : AscentRelics.all()) {
+        // -Dneo.ascent.colouredRelics=true: las de color primero, para ver su
+        // marcador (RelicColors).
+        final java.util.List<forge.neo.ascent.AscentRelic> pool = new java.util.ArrayList<>(AscentRelics.all());
+        if (Boolean.getBoolean("neo.ascent.colouredRelics")) {
+            // y de colores alternos, para ver los cinco en una fila
+            final java.util.Map<Byte, Integer> seen = new java.util.HashMap<>();
+            final java.util.Map<forge.neo.ascent.AscentRelic, Integer> turn = new java.util.HashMap<>();
+            for (final forge.neo.ascent.AscentRelic r : pool) {
+                turn.put(r, r.getColors() == 0 ? Integer.MAX_VALUE : seen.merge(r.getColors(), 1, Integer::sum));
+            }
+            pool.sort(java.util.Comparator.comparing(turn::get));
+        }
+        for (final forge.neo.ascent.AscentRelic r : pool) {
             if (demo.relics().size() >= relicCount) {
                 break;
             }
