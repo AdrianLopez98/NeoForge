@@ -142,6 +142,25 @@ for raiz, _, _ in sorted(os.walk(carpeta), key=lambda t: -len(t[0])):
 print("  cardsfolder.zip: %d scripts" % len(scripts))
 PY
 
+# Los nombres con acentos, en NFD. El .dmg es HFS+, que los guarda SIEMPRE en
+# NFD; si se firman en NFC (como vienen de git), al instalar la firma dice que
+# falta "clavileño.dck" y que sobra el mismo fichero, y macOS da la app por
+# "danyada" (informe de un jugador con un Mac Intel, 02-12-2026). APFS busca
+# sin mirar la normalizacion, asi que el motor lo sigue encontrando igual.
+python3 - "$RES" <<'PY'
+import os, sys, unicodedata
+n = 0
+for raiz, carpetas, ficheros in os.walk(sys.argv[1], topdown=False):
+    for nombre in ficheros + carpetas:
+        nfd = unicodedata.normalize("NFD", nombre)
+        if nfd != nombre:
+            tmp = os.path.join(raiz, "neo-nfd-tmp")
+            os.rename(os.path.join(raiz, nombre), tmp)
+            os.rename(tmp, os.path.join(raiz, nfd))
+            n += 1
+print("  nombres pasados a NFD: %d" % n)
+PY
+
 echo "== 8. Firma ad hoc"
 # Sin firma, un Mac con Apple Silicon dice que la app "esta danyada". Con una
 # firma ad hoc (sin cuenta de desarrollador) sale el aviso normal de
@@ -173,3 +192,15 @@ for intento in 1 2 3 4 5; do
 done
 [ -f "$DMG" ]
 ls -lh "$DMG"
+
+# La firma se comprueba tambien DESDE el .dmg, que es lo que instala el jugador:
+# la de arriba pasa aunque el .dmg la rompa (ver el paso de NFD).
+MNT="$WORK/mnt"
+mkdir -p "$MNT"
+hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG"
+rm -rf "$WORK/instalada"
+ditto "$MNT/NeoForge.app" "$WORK/instalada/NeoForge.app"
+hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
+codesign --verify --deep --strict "$WORK/instalada/NeoForge.app"
+rm -rf "$WORK/instalada"
+echo "  firma valida tambien instalada desde el .dmg"
