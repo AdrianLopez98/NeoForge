@@ -1,12 +1,13 @@
-**NeoForge para macOS 1.0.71 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.72 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Cerrar el juego a mitad de un combate de Ascenso ya no cuesta la run**: como en Slay the Spire, vuelves al principio de ese combate (también en las rondas del torneo de la Quest). Rendirse sigue contando como perder.
-- **Pasar la prioridad justo después de lanzar**, como en Arena: un ajuste nuevo, apagado de fábrica. Para quedarte la prioridad, «Control total» con su atajo.
-- **«Nombra una carta» enseña primero las de la partida**, con la casilla «Show all cards» para la lista entera.
-- **Quest nueva: casilla para incluir las expansiones de Alchemy**, y **torneos de Pauper**.
-- **Ascenso: el color de cada reliquia**, con un puntito, y al ordenar disparos simultáneos se dice qué significa el 1.
-- Forge al día: arreglos del motor y de la IA.
+- **Duel Commander, el de verdad**: en Otros formatos y en la partida privada, con las reglas de Forge (20 vidas, sin daño de comandante, su lista de prohibidas).
+- **Temporadas de draft**: 3, 5 o 7 drafts seguidos contra los mismos siete rivales, con su clasificación.
+- **Two-Headed Giant en la partida privada**, y **tus propios mazos de esquemas y de planos** en el constructor.
+- **Las cartas de Rogue Commander tienen dibujo**, y el dado planar es el de verdad.
+- **Mesa solo con el arte**, como en Arena, y **las macros funcionan como las nuevas de Forge** (ajustes nuevos, apagados de fábrica).
+- **El mareo de invocación es un reloj**, flechas del hechizo a sus objetivos y el juego pregunta antes de cerrarse a mitad de partida.
+- Forge al día: cartas nuevas y arreglos del motor y de la IA.
 
 Descarga el `.dmg` de tu Mac:
 
