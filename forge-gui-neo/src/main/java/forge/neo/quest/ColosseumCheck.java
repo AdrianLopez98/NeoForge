@@ -89,6 +89,26 @@ public final class ColosseumCheck {
         ok &= check(NeoColosseum.deckProblem() == null, "el mazo de inicio vale para entrar");
         final String mine = commanderOf(NeoQuest.currentDeck());
 
+        // 1b. Los premios a elegir, sin las prohibidas de esta Quest (Discord,
+        // 02-12-2026: Ancestral Recall de premio en una Quest de Commander).
+        final PaperCard ancestral = FModel.getMagicDb().getCommonCards().getCard("Ancestral Recall");
+        final PaperCard solRing = FModel.getMagicDb().getCommonCards().getCard("Sol Ring");
+        if (check(ancestral != null && solRing != null, "estan Ancestral Recall y Sol Ring")) {
+            ok &= check(NeoQuest.bannedHere(ancestral) && !NeoQuest.bannedHere(solRing),
+                    "en Commander, Ancestral Recall prohibida y Sol Ring no");
+            ok &= check(NeoQuest.withoutBanned(java.util.Arrays.asList(ancestral, solRing))
+                    .equals(java.util.Collections.singletonList(solRing)), "el premio a elegir la quita");
+            ok &= check(NeoQuest.withoutBanned(java.util.Collections.singletonList(ancestral)).size() == 1,
+                    "y si todas lo estan, el premio no se queda vacio");
+            boolean none = true;
+            for (int i = 0; i < 30; i++) {
+                for (final PaperCard c : NeoQuestCup.drawChoices(NeoQuestCup.PrizeCard.RARE)) {
+                    none &= !NeoQuest.bannedHere(c);
+                }
+            }
+            ok &= check(none, "las raras de premio de la copa nunca salen prohibidas (30 tiradas)");
+        }
+
         // 2. Cada nivel de la Quest
         int lastFee = 0;
         for (int level = 0; level < 4; level++) {

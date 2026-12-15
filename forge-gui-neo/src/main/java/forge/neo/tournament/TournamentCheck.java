@@ -149,6 +149,80 @@ public final class TournamentCheck {
             pau.abandon();
         }
 
+        checkRivalPool(mine);
+
         System.out.printf(Locale.ROOT, "%n  %ds%n", (System.currentTimeMillis() - t0) / 1000);
+    }
+
+    /**
+     * Rivales sacados de una lista (Discord, 09-12-2026): con una de dos mazos
+     * y un cuadro de 4, los tres rivales salen de ella (uno repetido) y no son
+     * tu mazo mientras haya otros; una lista sin nada jugable no monta cuadro.
+     */
+    private static void checkRivalPool(final Deck mine) {
+        System.out.println();
+        System.out.println("  -- Rivales de una lista --");
+        final java.util.List<Deck> stock = new java.util.ArrayList<>();
+        for (final Deck d : NeoFormat.COMMANDER.decks()) {
+            if (!NeoFormat.COMMANDER.isMine(d) && !d.getName().equals(mine.getName())) {
+                stock.add(d);
+            }
+        }
+        final java.util.List<Deck> pool = TournamentRivals.playable(stock, NeoFormat.COMMANDER);
+        if (pool.size() < 2) {
+            System.out.println("  FALLO: no hay dos preconstruidos de Commander jugables para probar.");
+            return;
+        }
+        final java.util.List<Deck> two = new java.util.ArrayList<>(pool.subList(0, 2));
+        final java.util.List<Deck> withMine = new java.util.ArrayList<>(two);
+        withMine.add(mine);
+        final NeoTournament t = NeoTournament.start(mine, 4, NeoFormat.COMMANDER, withMine);
+        if (t == null) {
+            System.out.println("  FALLO: el cuadro con rivales de una lista no se ha podido montar.");
+            return;
+        }
+        final java.util.Set<String> names = new java.util.HashSet<>();
+        for (final Deck d : two) {
+            names.add(d.getName());
+        }
+        boolean fromList = true;
+        int mineCount = 0;
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 1; i < 4; i++) {
+            final Deck d = t.deckOf(i);
+            if (d == null) {
+                fromList = false;
+                continue;
+            }
+            seen.add(d.getName());
+            if (d.getName().equals(mine.getName())) {
+                mineCount++;
+            } else if (!names.contains(d.getName())) {
+                fromList = false;
+            }
+        }
+        System.out.println(fromList && seen.containsAll(names) && mineCount <= 1
+                ? "  OK - los rivales salen de la lista (los dos mazos, y el tuyo como mucho al final)"
+                : "  FALLO - rivales fuera de la lista o tu mazo antes de tiempo: " + seen);
+        final NeoTournament reloaded = NeoTournament.current();
+        boolean sameAfterReload = reloaded != null;
+        for (int i = 1; sameAfterReload && i < 4; i++) {
+            sameAfterReload = reloaded.deckOf(i) != null
+                    && reloaded.deckOf(i).getName().equals(t.deckOf(i).getName());
+        }
+        System.out.println(sameAfterReload
+                ? "  OK - al recargar, cada rival conserva el mazo de la lista"
+                : "  FALLO - al recargar los rivales han cambiado de mazo");
+        t.abandon();
+
+        final Deck broken = new Deck("Sin comandante");
+        final NeoTournament none = NeoTournament.start(mine, 4, NeoFormat.COMMANDER,
+                java.util.List.of(broken));
+        System.out.println(none == null
+                ? "  OK - una lista sin ningun mazo jugable no monta el cuadro"
+                : "  FALLO - una lista sin mazos jugables ha montado un cuadro");
+        if (none != null) {
+            none.abandon();
+        }
     }
 }

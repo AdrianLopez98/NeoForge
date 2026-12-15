@@ -192,21 +192,35 @@ final class NeoAppDraft {
      */
     void showDraftSetup() {
         app.draftScreen = null;
-        app.scene.setRoot(new forge.neo.ui.DraftSetupScreen(
+        final forge.neo.ui.DraftSetupScreen[] screen = new forge.neo.ui.DraftSetupScreen[1];
+        screen[0] = new forge.neo.ui.DraftSetupScreen(
                 new forge.neo.ui.DraftSetupScreen.Actions() {
                     @Override
                     public void start(final forge.card.CardEdition edition) {
-                        startNewDraft(edition);
+                        if (screen[0].seasonDrafts() <= 0) {
+                            startNewDraft(edition);
+                            return;
+                        }
+                        startSeason(edition == null
+                                ? forge.neo.draft.NeoDraft.start(forge.gamemodes.limited.LimitedPoolType.Full)
+                                : forge.neo.draft.NeoDraft.start(edition),
+                                forge.neo.draft.DraftSeason.specOf(edition), screen[0].seasonDrafts());
                     }
 
                     @Override
                     public void startCube(final String cubeName) {
-                        startNewDraftCube(cubeName, false);
+                        startCube(cubeName, false);
                     }
 
                     @Override
                     public void startCube(final String cubeName, final boolean commander) {
-                        startNewDraftCube(cubeName, commander);
+                        if (screen[0].seasonDrafts() <= 0) {
+                            startNewDraftCube(cubeName, commander);
+                            return;
+                        }
+                        startSeason(forge.neo.draft.NeoDraft.startCube(cubeName, commander),
+                                forge.neo.draft.DraftSeason.specOfCube(cubeName, commander),
+                                screen[0].seasonDrafts());
                     }
 
                     @Override
@@ -214,6 +228,10 @@ final class NeoAppDraft {
                         final forge.neo.draft.NeoDraft draft = forge.neo.draft.NeoDraft.start(mix);
                         if (draft == null) {
                             app.showMainMenu();
+                            return;
+                        }
+                        if (screen[0].seasonDrafts() > 0) {
+                            startSeason(draft, forge.neo.draft.DraftSeason.specOf(mix), screen[0].seasonDrafts());
                             return;
                         }
                         openDraftScreen(draft);
@@ -227,6 +245,72 @@ final class NeoAppDraft {
                     @Override
                     public void editNeighbors() {
                         app.showLookTab(forge.neo.ui.LookScreen.TAB_RIVALS, () -> showDraftSetup());
+                    }
+                });
+        app.scene.setRoot(screen[0]);
+        app.applyScale();
+    }
+
+    /**
+     * La temporada que se cobra al guardar el draft que se esta drafteando
+     * ({@link forge.neo.draft.DraftSeason.Pending}): una nueva, o el siguiente
+     * draft de una que ya existe. Null en un draft suelto.
+     */
+    private forge.neo.draft.DraftSeason.Pending pendingSeason;
+
+    /** El primer draft de una temporada nueva de {@code drafts} drafts. */
+    private void startSeason(final forge.neo.draft.NeoDraft draft, final String spec, final int drafts) {
+        if (draft == null) {
+            app.showMainMenu();
+            return;
+        }
+        openDraftScreen(draft, forge.neo.draft.DraftSeason.Pending.newSeason(spec, draft.productName(), drafts));
+    }
+
+    /**
+     * El siguiente draft de la temporada: los mismos sobres y los mismos
+     * rivales, sin pasar por la pantalla de elegir.
+     */
+    void nextSeasonDraft(final forge.neo.draft.DraftSeason season) {
+        final forge.neo.draft.NeoDraft draft = season.startNext();
+        if (draft == null) {
+            System.err.println("[temporada] " + NeoText.get("season.cantOpen"));
+            showSeason(season);
+            return;
+        }
+        openDraftScreen(draft, forge.neo.draft.DraftSeason.Pending.next(season));
+    }
+
+    /** La clasificacion de la temporada ({@link forge.neo.ui.SeasonScreen}). */
+    void showSeason(final forge.neo.draft.DraftSeason season) {
+        app.draftScreen = null;
+        app.scene.setRoot(new forge.neo.ui.SeasonScreen(season, forge.neo.look.NeoLook.playerName(),
+                new forge.neo.ui.SeasonScreen.Actions() {
+                    @Override
+                    public void openCurrent(final String eventName) {
+                        final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.of(eventName);
+                        run.makeCurrent();
+                        showDraftRun(run);
+                    }
+
+                    @Override
+                    public void nextDraft(final forge.neo.draft.DraftSeason s) {
+                        nextSeasonDraft(s);
+                    }
+
+                    @Override
+                    public void deleted() {
+                        showEvents(forge.neo.draft.DraftRun.Kind.DRAFT);
+                    }
+
+                    @Override
+                    public void back() {
+                        final String current = season.currentEvent();
+                        if (current != null && forge.neo.draft.DraftSeason.ofEvent(current) != null) {
+                            showDraftRun(forge.neo.draft.DraftRun.of(current));
+                        } else {
+                            showEvents(forge.neo.draft.DraftRun.Kind.DRAFT);
+                        }
                     }
                 }));
         app.applyScale();
@@ -264,6 +348,12 @@ final class NeoAppDraft {
 
     /** Monta la pantalla de picks, comun a expansion, todo Magic y cubo. */
     void openDraftScreen(final forge.neo.draft.NeoDraft draft) {
+        openDraftScreen(draft, null);
+    }
+
+    void openDraftScreen(final forge.neo.draft.NeoDraft draft,
+                         final forge.neo.draft.DraftSeason.Pending season) {
+        pendingSeason = season;
         // El Consumer se declara sobre PackSource porque la pantalla es la
         // MISMA que usa el draft en red (ver forge.neo.draft.PackSource). Aqui
         // dentro la fuente siempre es este NeoDraft.
@@ -306,7 +396,10 @@ final class NeoAppDraft {
      * entre sesiones y dentro de un mes "Draft 3" no dice nada.
      */
     void finishDraft(final forge.neo.draft.NeoDraft draft) {
-        final String suggested = nextDraftName();
+        final forge.neo.draft.DraftSeason.Pending season = pendingSeason;
+        pendingSeason = null;
+        final String suggested = season != null && !draftExists(season.suggestedName())
+                ? season.suggestedName() : nextDraftName();
         final javafx.scene.layout.StackPane layer = new javafx.scene.layout.StackPane();
         layer.getStyleClass().add("overlay");
         final javafx.scene.Parent previous = app.scene.getRoot();
@@ -315,6 +408,9 @@ final class NeoAppDraft {
                 name -> {
                     final String chosen = name == null || name.isBlank() ? suggested : name.trim();
                     draft.save(chosen);
+                    if (season != null) {
+                        season.attach(chosen, draft);
+                    }
                     final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.of(chosen);
                     run.makeCurrent();
                     showDraftRun(run);
@@ -323,12 +419,24 @@ final class NeoAppDraft {
                     // Cancelar tambien guarda: 45 picks no se tiran por un
                     // click en el sitio equivocado.
                     draft.save(suggested);
+                    if (season != null) {
+                        season.attach(suggested, draft);
+                    }
                     final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.of(suggested);
                     run.makeCurrent();
                     showDraftRun(run);
                 }));
         app.scene.setRoot(new javafx.scene.layout.StackPane(previous, layer));
         app.applyScale();
+    }
+
+    private static boolean draftExists(final String name) {
+        for (final forge.deck.DeckGroup g : forge.model.FModel.getDecks().getDraft()) {
+            if (g.getName().equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static String nextDraftName() {
@@ -403,6 +511,16 @@ final class NeoAppDraft {
             @Override
             public void editDeck(final forge.neo.draft.DraftRun r) {
                 showDraftDeckBuilder(r, java.util.List.of());
+            }
+
+            @Override
+            public void nextSeasonDraft(final forge.neo.draft.DraftSeason season) {
+                NeoAppDraft.this.nextSeasonDraft(season);
+            }
+
+            @Override
+            public void showSeason(final forge.neo.draft.DraftSeason season) {
+                NeoAppDraft.this.showSeason(season);
             }
 
             @Override

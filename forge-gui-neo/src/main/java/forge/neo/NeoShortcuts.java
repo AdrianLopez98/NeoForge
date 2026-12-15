@@ -100,15 +100,19 @@ public final class NeoShortcuts {
         /** "Show hotkeys" de Forge (H). */
         SHOW_SHORTCUTS("showShortcuts"),
         /**
-         * Grabar una macro, y pararla (Forge: Mayus+R). Pedido en r/forgeMTG el
-         * 15-09-2026. La graba y la reproduce el motor
-         * ({@code RecordActionsMacroSystem}); al pararla pregunta cuantas veces
-         * repetirla, como el Forge de escritorio.
+         * "Repetir acciones" (Forge: Mayus+3). Pedido en r/forgeMTG el
+         * 15-09-2026. Lo hace el motor ({@code RecordActionsMacroSystem}):
+         * desde #13234 (11-12-2026) ya no se graba, apunta solo lo del turno y
+         * pregunta desde donde y cuantas veces. "Grabar" (Mayus+R) se fue con
+         * eso: su id "macroRecord" se queda sin usar en las teclas guardadas.
          */
-        MACRO_RECORD("macroRecord"),
-        /** Repetir la macro grabada (Forge: Mayus+3). */
         MACRO_PLAY("macroPlay"),
-        /** Solo la siguiente accion de la macro (Forge: Mayus+2). */
+        /**
+         * Pausar la repeticion, o el siguiente paso si esta en pausa: lo mismo
+         * que OK mientras se repite. Antes era "la siguiente accion de la
+         * macro" (Forge: Mayus+2), que Forge quito con #13234; el id se
+         * conserva para no perder la tecla de quien la cambio.
+         */
         MACRO_NEXT("macroNext");
 
         private final String id;
@@ -193,7 +197,6 @@ public final class NeoShortcuts {
         neo.bind(Action.FULL_CONTROL);
         neo.bind(Action.CONCEDE, "Ctrl+Q");
         neo.bind(Action.SHOW_SHORTCUTS, "H");
-        neo.bind(Action.MACRO_RECORD, "Shift+R");
         neo.bind(Action.MACRO_PLAY, "Shift+P");
         neo.bind(Action.MACRO_NEXT, "Shift+N");
 
@@ -217,7 +220,6 @@ public final class NeoShortcuts {
         forge.bind(Action.FULL_CONTROL, "P");
         forge.bind(Action.CONCEDE, "Ctrl+Q");
         forge.bind(Action.SHOW_SHORTCUTS, "H");
-        forge.bind(Action.MACRO_RECORD, "Shift+R");
         forge.bind(Action.MACRO_PLAY, "Shift+3");
         forge.bind(Action.MACRO_NEXT, "Shift+2");
 
@@ -245,7 +247,6 @@ public final class NeoShortcuts {
         arena.bind(Action.CONCEDE);
         arena.bind(Action.SHOW_SHORTCUTS, "H");
         // Arena no tiene macros: sin tecla.
-        arena.bind(Action.MACRO_RECORD);
         arena.bind(Action.MACRO_PLAY);
         arena.bind(Action.MACRO_NEXT);
     }

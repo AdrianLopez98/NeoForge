@@ -90,8 +90,22 @@ public final class AscentPoolPresets {
             // (con y sin) saldrian con la misma pastilla.
             return pool.from + " – " + pool.to + (pool.withUn ? " + Un" : "");
         }
-        return pool.sets == null ? "" : String.join(" · ", pool.sets);
+        if (pool.sets == null) {
+            return "";
+        }
+        // Con muchas, las primeras y cuantas faltan (GitHub, 09-12-2026: una de
+        // "40+" expansiones era una pastilla tan ancha que se salia de la
+        // pantalla y se llevaba la x de olvidarla). Los nombres enteros siguen
+        // en el globo (escritorio).
+        if (pool.sets.size() > LABEL_SETS) {
+            return String.join(" · ", pool.sets.subList(0, LABEL_SETS - 1))
+                    + " · +" + (pool.sets.size() - (LABEL_SETS - 1));
+        }
+        return String.join(" · ", pool.sets);
     }
+
+    /** Cuantas expansiones caben en la pastilla antes de resumir las demas. */
+    static final int LABEL_SETS = 6;
 
     private static void write(final List<AscentPool> list) {
         final List<String> raw = new ArrayList<>();

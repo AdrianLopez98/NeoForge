@@ -2,6 +2,7 @@ package forge.neo.ui;
 
 import forge.gamemodes.rogue.RogueDeck;
 import forge.gamemodes.rogue.effect.CustomRunModification;
+import forge.neo.NeoSettings;
 import forge.neo.NeoText;
 import forge.neo.rogue.RogueSession;
 import forge.neo.rogue.RogueStartRules;
@@ -161,7 +162,24 @@ public final class RogueStartScreen extends RogueScreen {
         final Button back = button(NeoText.get("rogue.back"), actions::back);
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        final HBox footer = new HBox(10, aether, history, gap, back);
+        final HBox footer = new HBox(10, aether, history);
+        // El "Unlock All" de Forge, solo con el modo desarrollador (Discord, 07-12-2026).
+        // Dura hasta cerrar el juego: el flag de Forge no se guarda.
+        // -Dneo.rogue.devButton=true lo ensenya sin tocar los ajustes; =press ademas lo pulsa.
+        final String devFlag = System.getProperty("neo.rogue.devButton", "");
+        if (NeoSettings.devMode() || !devFlag.isEmpty()) {
+            final Button dev = button(devLabel(), () -> { });
+            dev.setOnAction(e -> {
+                rules.toggleDevUnlockAll();
+                dev.setText(devLabel());
+                loadCommanders();
+            });
+            footer.getChildren().add(dev);
+            if ("press".equals(devFlag)) {
+                javafx.application.Platform.runLater(dev::fire);
+            }
+        }
+        footer.getChildren().addAll(gap, back);
         if (hasRun) {
             final Button cont = button(NeoText.get("rogue.start.continue"), actions::continueRun);
             // La principal es la grande (btn-play): con una run a medias es
@@ -185,6 +203,10 @@ public final class RogueStartScreen extends RogueScreen {
         setContent(layout);
 
         loadCommanders();
+    }
+
+    private String devLabel() {
+        return NeoText.get(rules.devUnlockAll() ? "rogue.start.devLock" : "rogue.start.devUnlockAll");
     }
 
     /** Solo pruebas (-Dneo.rogue.mock=info): abre la "i". */
@@ -302,7 +324,10 @@ public final class RogueStartScreen extends RogueScreen {
             description.setText(NeoText.get("rogue.start.none"));
             themes.setText("");
         } else {
-            name.setText(deck.getCommanderCardName());
+            // Quien lo hizo, al lado del nombre (Forge #13165, VSubmenuRogueStart.setCommanderHeading).
+            final String by = deck.getContributor();
+            name.setText(deck.getCommanderCardName() + (by == null || by.isBlank() ? ""
+                : "  (" + Localizer.getInstance().getMessage("lblRogueContributedBy", by) + ")"));
             description.setText(RogueText.clean(deck.getDescription()));
             final String t = deck.getThemeDescription();
             themes.setText(t == null || t.isBlank() ? "" : Localizer.getInstance().getMessage("lblRogueThemesLabel")

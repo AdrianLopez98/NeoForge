@@ -74,7 +74,7 @@ public final class QuestCheck {
             return;
         }
         if (Boolean.getBoolean("neo.quest.check.rivalsOnly")) {
-            if (!checkRivalSetsEveryDuel()) {
+            if (!checkRivalSetsEveryDuel() | !checkRivalBanned()) {
                 throw new IllegalStateException("rivales con las expansiones de la Quest");
             }
             return;
@@ -109,11 +109,13 @@ public final class QuestCheck {
         ok &= checkWishlistCommander();
         ok &= checkWishlistAttacks();
         ok &= checkSaveAsCopy();
+        ok &= checkCoverKept();
         ok &= checkNewestFirst();
         ok &= checkDuelAfterTravel();
         ok &= checkLowLife();
         ok &= checkRivalSets();
         ok &= checkRivalSetsEveryDuel();
+        ok &= checkRivalBanned();
         ok &= checkTableRivalSets();
         ok &= checkRename();
         ok &= checkKept();
@@ -2063,6 +2065,44 @@ public final class QuestCheck {
                 QuestAcquired.sync();
                 ck.accept("cargar la Quest no la olvida ni pone hora a lo demas",
                         QuestAcquired.acquiredAt(fresh) > 0 && QuestAcquired.acquiredAt(starter) == 0);
+
+                // Entrar en la Quest y abrir un sobre ANTES que el editor: el
+                // primer recuento tras cargar se tomaba "como esta" y esas
+                // cartas salian las ultimas (Discord, 13-12-2026).
+                final List<PaperCard> more = new java.util.ArrayList<>();
+                for (final String candidate : new String[] {"Shivan Dragon", "Serra Angel", "Sengir Vampire",
+                        "Mahamoti Djinn", "Craw Wurm", "Air Elemental", "Hill Giant"}) {
+                    final PaperCard c = FModel.getMagicDb().getCommonCards().getCard(candidate);
+                    if (c != null && ctx.owned(c) == 0) {
+                        more.add(c);
+                    }
+                }
+                ck.accept("hay tres cartas mas para probar", more.size() >= 3);
+                if (more.size() >= 3) {
+                    NeoQuest.load(name);
+                    FModel.getQuest().getCards().addSingleCard(more.get(0), 1);
+                    NeoQuest.save();
+                    ck.accept("lo primero que consigues nada mas cargar lleva hora",
+                            QuestAcquired.acquiredAt(more.get(0)) > 0 && QuestAcquired.acquiredAt(starter) == 0);
+
+                    // Un duelo guarda por el motor, no por NeoQuest.save: si se
+                    // cierra el juego ahi, al volver tambien es lo ultimo.
+                    FModel.getQuest().getCards().addSingleCard(more.get(1), 1);
+                    FModel.getQuest().save();
+                    NeoQuest.load(name);
+                    new QuestDeckContext();
+                    ck.accept("lo que guardo el motor por su cuenta, tambien",
+                            QuestAcquired.acquiredAt(more.get(1)) > 0 && QuestAcquired.acquiredAt(starter) == 0);
+
+                    // Una Quest de antes de llevar la cuenta: sin registro.
+                    QuestAcquired.deleteSaved(name);
+                    NeoQuest.load(name);
+                    FModel.getQuest().getCards().addSingleCard(more.get(2), 1);
+                    NeoQuest.save();
+                    ck.accept("y en una Quest sin registro, lo nuevo si y lo de antes no",
+                            QuestAcquired.acquiredAt(more.get(2)) > 0 && QuestAcquired.acquiredAt(fresh) == 0
+                                    && QuestAcquired.acquiredAt(starter) == 0);
+                }
             }
         } finally {
             NeoQuest.delete(name);
@@ -2070,6 +2110,74 @@ public final class QuestCheck {
         ck.accept("borrar la Quest borra su registro",
                 !new java.io.File(forge.localinstance.properties.ForgeConstants.QUEST_SAVE_DIR,
                         name + ".neo-adquiridas").exists());
+        return ok[0];
+    }
+
+    /**
+     * La portada elegida sobrevive a cerrar y volver a abrir la Quest
+     * (Discord, 09-12-2026). El .dat de Forge no guarda las cartas clave:
+     * {@link QuestCovers} las lleva aparte.
+     */
+    private static boolean checkCoverKept() {
+        final String name = "neo-questcheck-portada";
+        NeoQuest.delete(name);
+        System.out.println("  --- La portada de un mazo sobrevive a volver a cargar la Quest ---");
+        final boolean[] ok = {true};
+        final java.util.function.BiConsumer<String, Boolean> ck = (what, good) -> {
+            System.out.printf(Locale.ROOT, "  [%s] %s%n", good ? "OK " : "MAL", what);
+            ok[0] &= good;
+        };
+        final Deck precon = NeoQuest.starterDecks(NeoQuest.Modalidad.ESTANDAR).get(0);
+        NeoQuest.start(name, NeoQuest.Modalidad.ESTANDAR, NeoQuest.Dificultad.NORMAL, precon);
+        try {
+            final String deckName = NeoQuest.currentDeck().getName();
+            // Una que NO sea la de mayor coste: si no, el fallo no se veria.
+            final PaperCard biggest = forge.neo.deck.DeckCover.of(NeoQuest.currentDeck());
+            PaperCard pick = null;
+            for (final java.util.Map.Entry<PaperCard, Integer> e : NeoQuest.currentDeck().getMain()) {
+                if (!e.getKey().getName().equals(biggest == null ? "" : biggest.getName())) {
+                    pick = e.getKey();
+                    break;
+                }
+            }
+            if (pick == null) {
+                ck.accept("el mazo tiene una carta que no es la de mayor coste", false);
+                return false;
+            }
+            final DeckEditor ed = DeckEditor.copyOf(new QuestDeckContext(), NeoQuest.currentDeck());
+            ed.toggleCover(pick);
+            ed.save();
+            ck.accept("elegida «" + pick.getName() + "» de portada",
+                    forge.neo.deck.DeckCover.isCover(FModel.getQuest().getMyDecks().get(deckName), pick));
+            NeoQuest.load(name);
+            final Deck back = FModel.getQuest().getMyDecks().get(deckName);
+            final PaperCard cover = back == null ? null : forge.neo.deck.DeckCover.of(back);
+            ck.accept("al volver a cargar la Quest sigue siendo «" + pick.getName() + "» ("
+                            + (cover == null ? "NADA" : cover.getName()) + ")",
+                    cover != null && cover.getName().equals(pick.getName()));
+            // Renombrar la Quest se lleva la portada (SIDE_FILES).
+            final String renamed = name + "-renombrada";
+            NeoQuest.delete(renamed);
+            final String why = NeoQuest.rename(name, renamed);
+            final Deck afterRename = FModel.getQuest().getMyDecks().get(deckName);
+            final PaperCard renamedCover = afterRename == null ? null : forge.neo.deck.DeckCover.of(afterRename);
+            ck.accept("al renombrar la Quest sigue siendo «" + pick.getName() + "» ("
+                            + (renamedCover == null ? "NADA" : renamedCover.getName()) + ")",
+                    why == null && renamedCover != null && renamedCover.getName().equals(pick.getName()));
+            NeoQuest.load(renamed);
+            // Quitarla tambien se guarda: no vuelve al cargar.
+            final DeckEditor ed2 = DeckEditor.copyOf(new QuestDeckContext(),
+                    FModel.getQuest().getMyDecks().get(deckName));
+            ed2.toggleCover(pick);
+            ed2.save();
+            NeoQuest.load(renamed);
+            final Deck again = FModel.getQuest().getMyDecks().get(deckName);
+            ck.accept("quitada, al volver a cargar no reaparece",
+                    again != null && forge.neo.deck.DeckCover.chosen(again) == null);
+            NeoQuest.delete(renamed);
+        } finally {
+            NeoQuest.delete(name);
+        }
         return ok[0];
     }
 
@@ -3370,6 +3478,26 @@ public final class QuestCheck {
                     sample == null ? "?" : sample.getName());
             ok &= progressOk;
 
+            // Y los filtros de la coleccion (Discord, 13-12-2026): las que faltan
+            // son tantas como dice la cuenta, una por nombre, de Shandalar y
+            // ninguna tuya; las tuyas del mundo, las de la cuenta.
+            final List<PaperCard> lacking = NeoQuestCollection.missingFromWorld();
+            final java.util.Set<String> worldNames = NeoQuestCollection.worldNames();
+            final java.util.Set<String> seen = new java.util.HashSet<>();
+            int wrong = 0;
+            for (final PaperCard c : lacking) {
+                if (!seen.add(c.getName()) || owned.contains(c.getName()) || !sets.contains(c.getEdition())
+                        || !worldNames.contains(c.getName())) {
+                    wrong++;
+                }
+            }
+            final long ofWorld = owned.stream().filter(worldNames::contains).count();
+            final boolean filterOk = pr != null && wrong == 0 && lacking.size() == pr.missing()
+                    && ofWorld == pr.owned && worldNames.size() == pr.total;
+            System.out.printf(Locale.ROOT, "  filtros: %d que faltan (%d mal), %d tuyas del mundo%n",
+                    lacking.size(), wrong, ofWorld);
+            ok &= filterOk;
+
             // Exportar la coleccion (itch.io, 21-10-2026): una linea por impresion,
             // "N Nombre (SET) num", y las copias suman lo que tienes.
             final String exported = NeoQuestCollection.exportText();
@@ -3715,6 +3843,65 @@ public final class QuestCheck {
             NeoQuest.delete(travel);
         }
         return ok;
+    }
+
+    /**
+     * Ningun rival de la Quest lleva las vetadas (GeneratedDecks.RIVAL_BANNED,
+     * Discord 12-12-2026), sin tener marcadas las expansiones: se mira en los
+     * duelos que SI la traen de fabrica (los de Susannah Dean), que el mazo
+     * quede del mismo tamanyo y que al acabar vuelva el de Forge.
+     */
+    private static boolean checkRivalBanned() {
+        System.out.println("  --- Rivales sin las cartas vetadas ---");
+        final String name = "neo-questcheck-vetadas";
+        NeoQuest.delete(name);
+        int with = 0;
+        int bad = 0;
+        int other = 0;
+        try {
+            final List<Deck> starters = NeoQuest.starterDecks(NeoQuest.Modalidad.ESTANDAR);
+            NeoQuest.start(name, NeoQuest.Modalidad.ESTANDAR, NeoQuest.Dificultad.NORMAL,
+                    starters.isEmpty() ? null : starters.get(0));
+            for (final QuestEventDuel duel : FModel.getQuest().getDuelsManager().getAllDuels()) {
+                final Deck original = duel.getEventDeck();
+                if (original == null) {
+                    continue;
+                }
+                final boolean has = banned(original) > 0;
+                final Runnable restore = QuestRivalSets.apply(duel);
+                final Deck played = duel.getEventDeck();
+                restore.run();
+                final boolean back = duel.getEventDeck() == original;
+                final boolean good = has
+                        ? banned(played) == 0 && banned(original) > 0 && back
+                                && played.getMain().countAll() == original.getMain().countAll()
+                                && banned(QuestRivalSets.limitDeck(name, original)) == 0
+                        : played == original && back;
+                if (has) {
+                    with++;
+                } else {
+                    other++;
+                }
+                if (!good && bad++ < 10) {
+                    System.out.println("  [MAL] " + duel.getTitle() + ": vetadas " + banned(played) + ", cartas "
+                            + played.getMain().countAll() + " de " + original.getMain().countAll() + ", vuelve " + back);
+                }
+            }
+        } finally {
+            NeoQuest.delete(name);
+        }
+        final boolean ok = with > 0 && other > 100 && bad == 0;
+        System.out.printf(Locale.ROOT, "  [%s] %d duelos la traian y juegan sin ella; otros %d, tal cual; %d mal%n",
+                ok ? "OK " : "MAL", with, other, bad);
+        return ok;
+    }
+
+    private static int banned(final Deck deck) {
+        int n = 0;
+        for (final String card : forge.neo.deck.GeneratedDecks.RIVAL_BANNED) {
+            n += deck.getMain().countByName(card);
+        }
+        return n;
     }
 
     /**

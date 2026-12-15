@@ -26,6 +26,20 @@ public final class CounterHelp {
     private CounterHelp() {
     }
 
+    /**
+     * Ajuste: la lealtad (y la defensa de una Batalla) abajo a la DERECHA, encima
+     * de la impresa, en vez de arriba con los demas contadores (Discord,
+     * 02-12-2026, con un mazo de 19 planeswalkers: el numero impreso se quedaba
+     * a la vista y mentia). APAGADO de fabrica (Ana). La misma clave en el PC
+     * y en Android.
+     */
+    public static final String LOYALTY_BOTTOM_RIGHT = "loyaltyBottomRight";
+
+    /** Si el contador es la cifra de la carta: la lealtad o la defensa. */
+    public static boolean isLoyalty(final CounterType t) {
+        return t != null && (t.is(CounterEnumType.LOYALTY) || t.is(CounterEnumType.DEFENSE));
+    }
+
     /** Los que tienen texto propio. Si se anyade uno, su clave en los 11 idiomas. */
     static final CounterEnumType[] EXPLAINED = {
         CounterEnumType.P1P1, CounterEnumType.M1M1, CounterEnumType.LOYALTY, CounterEnumType.DEFENSE,

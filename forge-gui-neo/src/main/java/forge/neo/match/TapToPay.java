@@ -125,7 +125,7 @@ public final class TapToPay {
             final Verdict v = out.get();
             if (v.holds()) {
                 if (FIRST.compareAndSet(null, v) && probeEngine) {
-                    ENGINE.set(forge.ai.AvailableActions.compute(p, 5_000L));
+                    ENGINE.set(forge.ai.AvailableActions.compute(p, 5_000L, java.util.Collections.emptySet()));
                 }
                 HOLDS.incrementAndGet();
             }

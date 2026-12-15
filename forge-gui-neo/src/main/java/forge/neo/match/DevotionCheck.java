@@ -32,7 +32,13 @@ import forge.neo.tutorial.TutorialState;
  *       el Brain Freeze; el motor dice que no hay nada y nosotros paramos.</li>
  *   <li><b>LED sin nada</b>: el LED solo, sin nada que lanzar en ninguna parte.
  *       No se para: un LED en la mesa no puede frenarte en cada prioridad.</li>
+ *   <li><b>LED en respuesta a lo tuyo</b> (30-11-2026): la mano vacia y tu
+ *       Wheel of Fortune en la pila. Se para, para romperlo antes de robar.
+ *       Con el hechizo de un RIVAL arriba, no.</li>
  * </ul>
+ *
+ * <p>Y dos con <b>Kruphix</b> ({@link KeptMana}): con su mana que no se vacia y
+ * un bosque enderezado, en el turno del rival no se pasa solo; sin Kruphix, si.
  * <p>Se mira el <b>primer</b> veredicto de cada mesa, que es la primera
  * prioridad del jugador: lo que pase después depende de lo que robe y juegue
  * el piloto automático, y eso no es lo que se prueba.
@@ -60,6 +66,11 @@ public final class DevotionCheck {
     private static final String BLACK_LOTUS = "Black Lotus|Set:LEA";
     private static final String ANCESTRAL = "Ancestral Recall|Set:LEA";
     private static final String TUTOR = "Demonic Tutor|Set:LEA";
+    // En la pila van por nombre a secas: precastSpellFromCard no entiende "|Set:".
+    private static final String WHEEL = "Wheel of Fortune";
+    private static final String DIVINATION = "Divination";
+    private static final String KRUPHIX = "Kruphix, God of Horizons|Set:JOU";
+    private static final String FOREST = "Forest|Set:M21";
 
     /** Lo que dura cada mesa: basta con la primera prioridad. */
     private static final int SECONDS = 15;
@@ -118,6 +129,21 @@ public final class DevotionCheck {
         final HiddenMana.Verdict alone = HiddenMana.first();
         check(alone != null && !alone.holds(), "un LED sin nada que lanzar no te para (" + alone + ")");
 
+        // 5b. El LED en respuesta a tu ultima carta (30-11-2026: "unable to
+        // activate Lion's Eye Diamond with no cards in hand"): la mano vacia y
+        // tu Wheel of Fortune en la pila. Se para.
+        table("LED con tu Wheel of Fortune en la pila", LED, "", "", false,
+                "humanputonstack=" + WHEEL);
+        final HiddenMana.Verdict mine = HiddenMana.first();
+        check(mine != null && mine.holds() && "Wheel of Fortune".equals(mine.reason()),
+                "con tu hechizo en la pila el LED te para, para responder (" + mine + ")");
+        // ...y con lo de un rival arriba, como antes: no.
+        table("LED con un hechizo del rival en la pila", LED, "", "", false,
+                "aiputonstack=" + DIVINATION);
+        final HiddenMana.Verdict theirs = HiddenMana.first();
+        check(theirs != null && !theirs.holds(),
+                "con el hechizo de un rival arriba no se para (" + theirs + ")");
+
         // 6. Black Lotus sin tierras, con hechizos baratos (Discord,
         // 07-11-2026): la IA "no gasta un Lotus en algo de menos de 4"
         // (AILogic$ BlackLotus) y esa estimacion decidia que no podias pagar
@@ -146,6 +172,20 @@ public final class DevotionCheck {
         stack("el mismo removal, sin nada que responder", "");
         check(TargetedRebate.first() == null && TargetedRebate.holds() == 0,
                 "sin la carta no hay nada que parar (" + TargetedRebate.first() + ")");
+
+        // 8. Kruphix (30-11-2026: "I store mana by tapping lands on other
+        // peoples turn ... the player is unable to tap mana"): el mana no se
+        // vacia, asi que con una tierra enderezada no se pasa por "nada que
+        // hacer" en el turno del rival (KeptMana). Sin Kruphix, como antes.
+        KeptMana.resetForTest();
+        table("Kruphix y un bosque, turno del rival", KRUPHIX + ";" + FOREST, "", "", false,
+                "activeplayer=ai");
+        check(KeptMana.holds() > 0, "con Kruphix y un bosque enderezado no se pasa solo ("
+                + KeptMana.holds() + " prioridades)");
+        KeptMana.resetForTest();
+        table("un bosque sin Kruphix, turno del rival", FOREST, "", "", false, "activeplayer=ai");
+        check(KeptMana.holds() == 0, "sin Kruphix el mana se vacia y se pasa como siempre ("
+                + KeptMana.holds() + ")");
 
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
@@ -193,10 +233,10 @@ public final class DevotionCheck {
 
     /** Una mesa sin el Lotus: lo que haya en la mesa, la mano y el cementerio. */
     private static void table(final String title, final String battlefield, final String hand,
-                              final String graveyard, final boolean probeEngine) {
+                              final String graveyard, final boolean probeEngine, final String... extra) {
         System.out.println("  Mesa: " + title);
         HiddenMana.resetForTest(probeEngine);
-        final TutorialLesson lesson = new TutorialLesson("devotion", Arrays.asList(
+        final List<String> state = new java.util.ArrayList<>(Arrays.asList(
                 "turn=3", "activeplayer=human", "activephase=MAIN1",
                 "humanlife=20", "ailife=20",
                 "humanbattlefield=" + battlefield,
@@ -205,7 +245,9 @@ public final class DevotionCheck {
                 "humangraveyard=" + graveyard, "humanexile=", "humancommand=",
                 "aibattlefield=" + BEARS, "aihand=",
                 "ailibrary=" + (SWAMP + ";").repeat(6) + SWAMP,
-                "aigraveyard=", "aiexile=", "aicommand="), List.of());
+                "aigraveyard=", "aiexile=", "aicommand="));
+        state.addAll(Arrays.asList(extra));
+        final TutorialLesson lesson = new TutorialLesson("devotion", state, List.of());
         NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()),
                 NeoMatchUI.Mode.AUTO_PLAY, SECONDS, null, false, null);
     }

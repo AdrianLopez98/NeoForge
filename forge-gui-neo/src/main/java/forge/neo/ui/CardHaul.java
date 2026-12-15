@@ -266,6 +266,22 @@ public final class CardHaul {
                 sp.setFitToWidth(true);
                 sp.setPrefViewportWidth(columns * w + (columns - 1) * grid.getHgap() + 12);
                 sp.setPrefViewportHeight(room);
+                // ⚠️ La celda es mas ancha que la carta cuando el suelo de
+                // minCard manda y debajo va "x4 · Vender · 12 cr" (                // 30-11-2026, con la letra grande: la ultima columna salia
+                // cortada y sin barra para llegar). El visor se ajusta a lo
+                // que pide la rejilla de verdad, ya con estilo; si eso no cabe
+                // en la ventana, barra horizontal (principio 5).
+                final double maxViewport = Math.max(400, availW - 80);
+                grid.needsLayoutProperty().addListener((o, was, now) -> {
+                    final double real = grid.prefWidth(-1) + 12;
+                    if (real > sp.getPrefViewportWidth() + 0.5) {
+                        sp.setPrefViewportWidth(Math.min(real, maxViewport));
+                        if (real > maxViewport) {
+                            sp.setFitToWidth(false);
+                            sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+                        }
+                    }
+                });
                 box.getChildren().add(sp);
             } else {
                 box.getChildren().add(grid);

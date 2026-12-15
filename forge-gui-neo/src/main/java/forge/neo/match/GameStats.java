@@ -65,6 +65,9 @@ public final class GameStats {
             BY_GAME.put(game, stats);
             game.subscribeToEvents(stats);
         }
+        // Y cuando y con que cae cada jugador (Discord, 06-12-2026): va colgado
+        // de aqui para que entre por el mismo sitio en las dos interfaces.
+        Eliminations.attach(game);
     }
 
     /** Las de esa partida, o null si no se contaron (la del invitado en red, una repeticion). */

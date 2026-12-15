@@ -402,6 +402,36 @@ public final class SafeActions {
         }
 
         /**
+         * Convocar: las criaturas que Forge ha puesto en un {B} que pagaria la
+         * vida (K'rrik) o en un pip pirexiano pueden pasar al generico. Ver
+         * {@link ConvokeForLife}. Solo convocar (improvisar y waterbend ya
+         * pagan generico), y nunca reproduciendo una macro.
+         */
+        @Override
+        public Map<forge.game.card.Card, forge.card.mana.ManaCostShard> chooseCardsForConvokeOrImprovise(
+                final SpellAbility sa, final forge.card.mana.ManaCost manaCost,
+                final forge.game.card.CardCollectionView untappedCards, final boolean artifacts,
+                final boolean creatures, final Integer maxReduction) {
+            final Map<forge.game.card.Card, forge.card.mana.ManaCostShard> chosen =
+                    super.chooseCardsForConvokeOrImprovise(sa, manaCost, untappedCards,
+                            artifacts, creatures, maxReduction);
+            if (artifacts || !creatures || chosen == null || chosen.isEmpty()
+                    || macros().isReplaying() || getGui() == null) {
+                return chosen;
+            }
+            final int movable = ConvokeForLife.movable(chosen, manaCost, getPlayer(), sa);
+            if (movable <= 0) {
+                return chosen;
+            }
+            final Integer moved = getGui().getInteger(
+                    forge.neo.NeoText.get("convoke.life.ask", movable), 0, movable, true);
+            if (moved == null || moved <= 0) {
+                return chosen;
+            }
+            return ConvokeForLife.toGeneric(chosen, Math.min(moved, movable), getPlayer());
+        }
+
+        /**
          * La macro es UNA, la del controlador relevado.
          *
          * <p>Reportado el 25-09-2026: la macro no grababa las confirmaciones del
@@ -419,6 +449,19 @@ public final class SafeActions {
         @Override
         public IMacroSystem macros() {
             return owner.macros();
+        }
+
+        /**
+         * Que el motor sepa que se esta repitiendo un bucle (Forge #13234). Con
+         * eso apaga el mismo el pase automatico y los "si siempre" mientras dura
+         * ({@code mayAutoPass}, {@code shouldAutoYield}...), como en el Forge de
+         * escritorio. Lo suyo lee su campo privado {@code macros}, que en el
+         * relevo es null: sin esto, el relevo nunca estaba "repitiendo".
+         */
+        @Override
+        public boolean isMacroActive() {
+            final IMacroSystem m = macros();
+            return m != null && m.isReplaying();
         }
 
         /**
@@ -529,6 +572,8 @@ public final class SafeActions {
                         // Y sacrificar en respuesta con un altar (Ashnod's Altar):
                         // las habilidades de mana no cuentan para Forge (SacOutlets).
                         || SacOutlets.evaluate(getPlayer())
+                        // Y guardar mana con Kruphix: tus paradas te paran (KeptMana).
+                        || KeptMana.evaluate(getPlayer())
                         || (tap != null && tap.holds())
                         || !filtered.isEmpty()
                         || !anyType.isEmpty());

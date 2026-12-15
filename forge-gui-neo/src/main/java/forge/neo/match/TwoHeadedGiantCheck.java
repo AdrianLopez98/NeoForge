@@ -106,7 +106,9 @@ public final class TwoHeadedGiantCheck {
         final AtomicInteger split = new AtomicInteger();
         final AtomicInteger viewSplit = new AtomicInteger();
         final AtomicInteger lowest = new AtomicInteger(Integer.MAX_VALUE);
+        final java.util.concurrent.atomic.AtomicReference<NeoMatchUI> table = new java.util.concurrent.atomic.AtomicReference<>();
         NeoGame.onUiForTest = ui -> {
+            table.set(ui);
             ui.setAutoPlayHold(() -> !done.get() && atMyMain(ui));
             final Thread driver = new Thread(() -> drive(ui, done, reached, notes), "twoheadedcheck");
             driver.setDaemon(true);
@@ -146,6 +148,17 @@ public final class TwoHeadedGiantCheck {
                 + (lowest.get() == Integer.MAX_VALUE ? "?" : lowest.get()) + ")");
         check(r.completed && r.winner != null && ENEMIES.contains(r.winner),
                 "gana el equipo rival (" + r.winner + ")");
+        // Cuando y con que cae cada uno (Eliminations, 06-12-2026): el companyero
+        // cae con el equipo sin dano propio, y aun asi su frase dice que le remato.
+        final Game g = gameOf(table.get());
+        if (g != null && r.completed) {
+            final List<String> lines = EndReason.lines(g);
+            lines.forEach(l -> System.out.println("  cuadro: " + l));
+            final String bearsName = EndReason.cardName("Grizzly Bears");
+            final long named = lines.stream().filter(l -> l.contains(bearsName)).count();
+            check(lines.size() >= 2 && named >= 2,
+                    "los dos de tu equipo caen con su turno y lo que les remato (" + named + " de " + lines.size() + ")");
+        }
     }
 
     /**

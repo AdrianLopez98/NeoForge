@@ -70,6 +70,7 @@ public final class DeckCollections {
         switch (format) {
             case COMMANDER:
             case PREDH:
+            case DUEL_COMMANDER:
                 return new File(ForgeConstants.DECK_COMMANDER_DIR);
             case ESTANDAR:
                 return new File(ForgeConstants.DECK_CONSTRUCTED_DIR);

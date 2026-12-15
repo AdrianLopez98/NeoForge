@@ -84,11 +84,17 @@ public final class HandLogCheck {
         if (g == null) {
             return out;
         }
-        final String marker = forge.neo.NeoText.get("log.hand", "\u0000", "\u0001", "\u0002").split("\u0000")[0];
+        // Lo de antes de {0} Y lo de entre {0} y {1}: en ingles lo de antes es
+        // "" ("{0}'s hand"), y con solo eso valia cualquier linea INFORMATION
+        // (la de quien cae, Eliminations, 06-12-2026).
+        final String sample = forge.neo.NeoText.get("log.hand", "\u0000", "\u0001", "\u0002");
+        final String marker = sample.split("\u0000")[0];
+        final String middle = sample.substring(sample.indexOf('\u0000') + 1, sample.indexOf('\u0001'));
         final List<GameLogEntry> all = new ArrayList<>(g.getGameLog().getLogEntries(null));
         java.util.Collections.reverse(all);
         for (final GameLogEntry e : all) {
-            if (e.type() == GameLogEntryType.INFORMATION && e.message().startsWith(marker)) {
+            if (e.type() == GameLogEntryType.INFORMATION && e.message().startsWith(marker)
+                    && e.message().contains(middle)) {
                 out.add(e.message());
             }
         }

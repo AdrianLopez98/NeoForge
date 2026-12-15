@@ -181,10 +181,10 @@ public final class PackContentsCheck {
         // Assassin's Creed de 7, Mystery Booster 2 y sus cartas de prueba de 12, y
         // (24-10-2026) el Mystery Booster Commander de 20, como el de verdad.
         final java.util.List<String> built = new java.util.ArrayList<>();
-        for (final String code : new String[] {"ACR", "MB2", "CMB1", "MBC"}) {
+        for (final String code : new String[] {"ACR", "MB2", "CMB1", "MBC", "MAT"}) {
             final CardEdition e = forge.model.FModel.getMagicDb().getEditions().get(code);
             final BoosterPack pack = e == null ? null : NeoQuestShop.boosterOf(e);
-            final int want = "ACR".equals(code) ? 7 : "MBC".equals(code) ? 20 : 12;
+            final int want = "ACR".equals(code) ? 7 : "MBC".equals(code) ? 20 : "MAT".equals(code) ? 5 : 12;
             boolean inList = pack != null;
             if (pack != null) {
                 final java.util.Set<PaperCard> listed = new java.util.HashSet<>();
@@ -200,7 +200,7 @@ public final class PackContentsCheck {
                         : pack == null ? " (sin sobre)" : " (" + pack.getCards().size() + " cartas, en lista: " + inList + ")"));
             }
         }
-        check(built.isEmpty(), "Assassin's Creed (7), Mystery Booster 2 y sus cartas de prueba (12) en la tienda, con su sobre",
+        check(built.isEmpty(), "Assassin's Creed (7), Mystery Booster 2 y sus cartas de prueba (12), MBC (20) y MAT (5) en la tienda, con su sobre",
                 "sobres montados que fallan: " + built);
 
         // 1b3. El Mystery Booster Commander, hueco a hueco como el de verdad:

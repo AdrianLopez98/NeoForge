@@ -115,8 +115,22 @@ public final class NeoQuestCollection {
         }
     }
 
-    /** Los nombres de cada mundo, que no cambian: recorrerlos son ~95.000 impresiones. */
-    private static final Map<String, Set<String>> NAMES_BY_SETS = new HashMap<>();
+    /**
+     * Las cartas de cada mundo (nombre y una impresion de sus expansiones), que
+     * no cambian: recorrerlas son ~95.000 impresiones.
+     */
+    private static final Map<String, Map<String, PaperCard>> CARDS_BY_SETS = new HashMap<>();
+
+    /** El nombre del mundo en que estas y sus expansiones. */
+    private static final class Scope {
+        final String name;
+        final List<String> codes;
+
+        Scope(final String name, final List<String> codes) {
+            this.name = name;
+            this.codes = codes;
+        }
+    }
 
     /**
      * Lo que llevas del mundo en que estas, o {@code null} si el mundo no tiene
@@ -124,6 +138,54 @@ public final class NeoQuestCollection {
      * le dice nada a nadie). Una Quest limitada a unas expansiones cuenta esas.
      */
     public static Progress worldProgress() {
+        final Scope scope = scope();
+        final Set<String> names = scope == null ? Set.of() : namesIn(scope.codes);
+        if (names.isEmpty()) {
+            return null;
+        }
+        int owned = 0;
+        for (final String n : ownedNames()) {
+            if (names.contains(n)) {
+                owned++;
+            }
+        }
+        return new Progress(scope.name, names.size(), owned);
+    }
+
+    /**
+     * Los nombres de las cartas del mundo en que estas: con ellos se filtra la
+     * coleccion («De Shandalar»; Discord, 13-12-2026: <i>"cards we have that
+     * are from the pool of the current world"</i>). Por nombre, como la cuenta
+     * de {@link #worldProgress}: la pantalla ensenya las mismas que dice el
+     * cuartel. Vacio donde no hay cuenta.
+     */
+    public static Set<String> worldNames() {
+        final Scope scope = scope();
+        return scope == null ? Set.of() : namesIn(scope.codes);
+    }
+
+    /**
+     * <b>Las que te faltan del mundo</b>, una por nombre y con una impresion de
+     * sus expansiones (la misma peticion: <i>"it would be good to somehow see
+     * these 385 cards"</i>). Son tantas como dice {@link Progress#missing()}.
+     * No son tuyas: quien las pinte no puede dejar venderlas.
+     */
+    public static List<PaperCard> missingFromWorld() {
+        final List<PaperCard> out = new java.util.ArrayList<>();
+        final Scope scope = scope();
+        if (scope == null) {
+            return out;
+        }
+        final Set<String> owned = ownedNames();
+        for (final Map.Entry<String, PaperCard> e : cardsIn(scope.codes).entrySet()) {
+            if (!owned.contains(e.getKey())) {
+                out.add(e.getValue());
+            }
+        }
+        return out;
+    }
+
+    private static Scope scope() {
         if (!NeoQuest.isActive()) {
             return null;
         }
@@ -147,28 +209,22 @@ public final class NeoQuestCollection {
             codes = new java.util.ArrayList<>(chosen);
             name = NeoQuest.engine().getName();
         }
-        final Set<String> names = namesIn(codes);
-        if (names.isEmpty()) {
-            return null;
-        }
-        int owned = 0;
-        for (final String n : ownedNames()) {
-            if (names.contains(n)) {
-                owned++;
-            }
-        }
-        return new Progress(name, names.size(), owned);
+        return new Scope(name, codes);
     }
 
     /** Las cartas distintas (por nombre, sin basicas) con alguna impresion en esas expansiones. */
-    static synchronized Set<String> namesIn(final List<String> codes) {
+    static Set<String> namesIn(final List<String> codes) {
+        return cardsIn(codes).keySet();
+    }
+
+    private static synchronized Map<String, PaperCard> cardsIn(final List<String> codes) {
         final List<String> key = new java.util.ArrayList<>(codes);
         java.util.Collections.sort(key);
         final String k = String.join(",", key);
-        Set<String> names = NAMES_BY_SETS.get(k);
-        if (names == null) {
+        Map<String, PaperCard> cards = CARDS_BY_SETS.get(k);
+        if (cards == null) {
             final Set<String> sets = new HashSet<>(codes);
-            names = new HashSet<>();
+            cards = new HashMap<>();
             for (final PaperCard c : FModel.getMagicDb().getCommonCards().getAllCards()) {
                 if (c == null || !sets.contains(c.getEdition())) {
                     continue;
@@ -176,10 +232,10 @@ public final class NeoQuestCollection {
                 if (c.getRules() != null && c.getRules().getType().isBasicLand()) {
                     continue;
                 }
-                names.add(c.getName());
+                cards.putIfAbsent(c.getName(), c);
             }
-            NAMES_BY_SETS.put(k, names);
+            CARDS_BY_SETS.put(k, cards);
         }
-        return names;
+        return cards;
     }
 }

@@ -744,8 +744,11 @@ public final class NeoQuestCup {
                 }
             }
         }
-        Collections.shuffle(pool, MyRandom.getRandom());
-        return new ArrayList<>(pool.subList(0, Math.min(3, pool.size())));
+        // Sin las prohibidas en esta Quest (Discord, 02-12-2026: le salio
+        // Ancestral Recall de premio y luego no podia jugarlo).
+        final List<PaperCard> legal = NeoQuest.withoutBanned(pool);
+        Collections.shuffle(legal, MyRandom.getRandom());
+        return new ArrayList<>(legal.subList(0, Math.min(3, legal.size())));
     }
 
     /** La lista de Game Changers que trae Forge (la del bracket de Commander). */
@@ -787,9 +790,10 @@ public final class NeoQuestCup {
                     pool.add(d);
                 }
             }
-            // Si ese nivel no da para siete, se completa con los de al lado.
+            // Si ese nivel no da para siete, se completa con los de al lado
+            // (allDuels: en los mundos al azar getAllDuels() sale vacio).
             if (pool.size() < n) {
-                for (final QuestEventDuel d : FModel.getQuest().getDuelsManager().getAllDuels()) {
+                for (final QuestEventDuel d : allDuels()) {
                     if (d != null && d.getEventDeck() != null && !pool.contains(d)) {
                         pool.add(d);
                     }
@@ -832,7 +836,7 @@ public final class NeoQuestCup {
 
     private static QuestEventDuel duelByName(final String name) {
         try {
-            for (final QuestEventDuel d : FModel.getQuest().getDuelsManager().getAllDuels()) {
+            for (final QuestEventDuel d : allDuels()) {
                 if (d != null && name.equals(d.getName())) {
                     return d;
                 }
@@ -841,6 +845,35 @@ public final class NeoQuestCup {
             // sin duelos: el asiento sale con su nombre tal cual
         }
         return null;
+    }
+
+    /**
+     * TODOS los duelos de la Quest, de todos los niveles.
+     *
+     * <p>No vale {@code getAllDuels()} a secas: en los mundos al azar (Random
+     * Standard, Pioneer y Modern) el gestor es {@code QuestEventLDADuelManager},
+     * y el suyo devuelve una lista VACIA — sus duelos solo salen por
+     * {@code getDuels(nivel)}. El cuadro se sorteaba bien (por nivel) pero luego
+     * no se encontraba el mazo de ningun rival por su nombre, y la ronda no
+     * arrancaba: "no he encontrado tres comandantes" (Discord, 10-12-2026).
+     */
+    private static List<QuestEventDuel> allDuels() {
+        final LinkedHashSet<QuestEventDuel> out = new LinkedHashSet<>();
+        final forge.gamemodes.quest.QuestEventDuelManagerInterface m = FModel.getQuest().getDuelsManager();
+        for (final QuestEventDuel d : m.getAllDuels()) {
+            out.add(d);
+        }
+        for (final QuestEventDifficulty tier : QuestEventDifficulty.values()) {
+            try {
+                for (final QuestEventDuel d : m.getDuels(tier)) {
+                    out.add(d);
+                }
+            } catch (final RuntimeException e) {
+                // un nivel que ese gestor no conoce: se sigue con los demas
+            }
+        }
+        out.remove(null);
+        return new ArrayList<>(out);
     }
 
     private static String displayName(final Cup c, final int seat) {

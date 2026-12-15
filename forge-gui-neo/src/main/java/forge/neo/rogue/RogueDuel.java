@@ -81,9 +81,11 @@ class RogueDuel {
             RoguePlanebound planebound = node.getRoguePlanebound();
             List<PaperCard> sharedPlaneDeck = getSharedPlaneDeck(planebound, setupCtx.includePlanes);
 
-            EnumSet<GameType> appliedVariants = setupCtx.includePlanes
-                ? EnumSet.of(GameType.Commander, GameType.Planechase)
-                : EnumSet.of(GameType.Commander);
+            // Forge 11-12-2026 (#13257): un Planebound generado puede no tener
+            // plano; sin mazo planar, sin Planechase.
+            EnumSet<GameType> appliedVariants = sharedPlaneDeck.isEmpty()
+                ? EnumSet.of(GameType.Commander)
+                : EnumSet.of(GameType.Commander, GameType.Planechase);
 
             if (!currentRun.getCarryCards().isEmpty()) {
                 map.tutorial(RogueTutorial.CARRY_CARDS);
@@ -179,7 +181,7 @@ class RogueDuel {
 
     private static List<PaperCard> getSharedPlaneDeck(RoguePlanebound planebound, boolean includePlanes) {
         List<PaperCard> sharedPlaneDeck = new ArrayList<>();
-        if (!includePlanes) {
+        if (!includePlanes || planebound.planeName() == null) {
             return sharedPlaneDeck;
         }
 

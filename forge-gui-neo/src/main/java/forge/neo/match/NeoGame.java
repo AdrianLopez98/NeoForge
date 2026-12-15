@@ -529,6 +529,19 @@ public final class NeoGame {
         applyNeoRules(rules);
 
         if (mode == NeoMatchUI.Mode.OBSERVE) {
+            // Abajo, el asiento que juega TU mazo: el ultimo que lo recibe (los
+            // de delante llevan los de los rivales). El motor numera los
+            // asientos en el orden en que se sientan, y aqui son todos IA, asi
+            // que su id es su indice. Con Seating el modo sienta a su manera y
+            // se deja como estaba.
+            if (seating == null) {
+                for (int i = aiCount - 1; i >= 0; i--) {
+                    if (deckForOpponent(opponentDecks, i, deck) == deck) {
+                        gui.setWatchedSeat(i);
+                        break;
+                    }
+                }
+            }
             // Sin jugadores humanos, HostedMatch.startGame() registra el
             // espectador el solo pidiendo una GUI a IGuiBase. Solo hay que
             // decirle cual devolver.

@@ -876,6 +876,47 @@ final class NeoAppDebug {
         System.out.println("[maqueta] " + escritas + " emblemas exportados a " + dir);
     }
 
+    /**
+     * <b>Las siluetas de las cartas de Rogue Commander a PNG</b>, una por
+     * silueta y tono ({@code forge.neo.rogue.RogueEmblems.all()}), como
+     * {@link #exportRelicEmblems}: lo que lleva Android en
+     * {@code assets/rogue/<silueta>_<tono>.png}.
+     */
+    private void exportRogueEmblems(final java.io.File dir) {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            System.out.println("[maqueta] no se puede crear " + dir);
+            return;
+        }
+        final int px = 384;
+        int escritas = 0;
+        for (final forge.neo.rogue.RogueEmblems.Emblem e : forge.neo.rogue.RogueEmblems.all()) {
+            final javafx.scene.Group g = forge.neo.card.RelicEmblem.of(
+                    forge.neo.card.RelicEmblem.Motif.valueOf(e.motif), px * 0.9,
+                    javafx.scene.paint.Color.web(e.tone.ink), javafx.scene.paint.Color.web(e.tone.hole));
+            final javafx.scene.SnapshotParameters params = new javafx.scene.SnapshotParameters();
+            params.setFill(javafx.scene.paint.Color.TRANSPARENT);
+            params.setViewport(new javafx.geometry.Rectangle2D(-px / 2.0, -px / 2.0, px, px));
+            final javafx.scene.image.WritableImage img = g.snapshot(params, null);
+            final int w = (int) img.getWidth();
+            final int h = (int) img.getHeight();
+            final java.awt.image.BufferedImage out =
+                    new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            final javafx.scene.image.PixelReader pr = img.getPixelReader();
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    out.setRGB(x, y, pr.getArgb(x, y));
+                }
+            }
+            try {
+                javax.imageio.ImageIO.write(out, "png", new java.io.File(dir, e.key() + ".png"));
+                escritas++;
+            } catch (final java.io.IOException ex) {
+                System.out.println("[maqueta] no se pudo escribir " + e.key() + ": " + ex);
+            }
+        }
+        System.out.println("[maqueta] " + escritas + " siluetas de Rogue exportadas a " + dir);
+    }
+
     void mockRelics() {
         final int n = forge.neo.ascent.AscentRelics.install();
         final boolean small = Boolean.getBoolean("neo.relics.small");
@@ -889,7 +930,37 @@ final class NeoAppDebug {
         final int last = Integer.getInteger("neo.relics.last", 0);
         final java.util.List<forge.neo.ascent.AscentRelic> vistas = last > 0 && last < todas.size()
                 ? todas.subList(todas.size() - last, todas.size()) : todas;
-        for (final forge.neo.ascent.AscentRelic relic : vistas) {
+        // -Dneo.relics.rogue=true: en vez de las reliquias, una carta de cada
+        // familia de Rogue Commander con su silueta (RogueEmblems).
+        if (Boolean.getBoolean("neo.relics.rogue")) {
+            final String[] nombres = {
+                "Chest Trait - Banner Of War", "Chest Trait - Charm Of Fae", "Chest Trait - Idol Of Luck",
+                "Chest Trait - Omen Of Splendor", "Chest Trait - Relic Of Wisdom", "Chest Trait - Shield Of Faith",
+                "Chest Trait - Sigil Of Jeskai", "Aetherwork - Continuum Engine 1", "Henzie Trait - Tormentor",
+                "Narset Trait - Farsight", "Tyvar Trait - Might", "Event Trait - Greed", "Cursed - Bargain",
+                "Wrathful - Fervor", "Wound - Arm", "Gonti Curio - Dusty Bauble", "Rogue - Carry Card Enabler",
+            };
+            for (final String nombre : nombres) {
+                final forge.item.PaperCard card = forge.gamemodes.rogue.RogueConfig.getRogueCard(nombre);
+                if (card == null) {
+                    System.out.println("[maqueta] sin carta de Rogue: " + nombre);
+                    continue;
+                }
+                final forge.neo.card.CardNode node = new forge.neo.card.CardNode(w);
+                node.setRotationEnabled(false);
+                final forge.game.card.CardView cv = forge.game.card.CardView.getCardForUi(card);
+                node.setCard(cv);
+                grid.getChildren().add(node);
+                final String tipo = cv.getCurrentState().getType() == null ? null
+                        : cv.getCurrentState().getType().toString();
+                final forge.neo.rogue.RogueEmblems.Emblem e = forge.neo.rogue.RogueEmblems.of(
+                        cv.getCurrentState().getName(), tipo);
+                System.out.println("[maqueta] " + nombre + " | tipo '" + tipo + "' -> "
+                        + (e == null ? "nada" : e.key()));
+            }
+        }
+        for (final forge.neo.ascent.AscentRelic relic : Boolean.getBoolean("neo.relics.rogue")
+                ? java.util.List.<forge.neo.ascent.AscentRelic>of() : vistas) {
             final forge.item.PaperCard card = forge.neo.ascent.AscentRelics.cardOf(relic);
             if (card == null) {
                 System.out.println("[maqueta] sin carta: " + relic.getId());
@@ -907,6 +978,12 @@ final class NeoAppDebug {
         final String export = System.getProperty("neo.relics.export");
         if (export != null && !export.isBlank()) {
             exportRelicEmblems(new java.io.File(export));
+        }
+        // Y las siluetas de Rogue Commander (RogueEmblems), para assets/rogue/
+        // de Android: -Dneo.rogue.emblems.export=carpeta.
+        final String rogueExport = System.getProperty("neo.rogue.emblems.export");
+        if (rogueExport != null && !rogueExport.isBlank()) {
+            exportRogueEmblems(new java.io.File(rogueExport));
         }
         final javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(grid);
         scroll.setFitToWidth(true);
@@ -2244,6 +2321,14 @@ final class NeoAppDebug {
             bar.setZones(5 + i, 84 - i * 3, 3 + i, i, 1);
             bar.setMana(0, i, 2, 0, 1, 1);
             bar.setActiveTurn(i == 1);
+            // -Dneo.mock.teams=true: colores de equipo, como un 2v2v2 (tu e
+            // IA-2 juntos; IA-1 con IA-4, IA-3 con IA-5). Ver PlayerBar.setTeam.
+            if (Boolean.getBoolean("neo.mock.teams")) {
+                final int team = new int[] {1, 0, 2, 1, 2}[i % 5];
+                bar.setAlly(team == 0);
+                bar.setTeam(team);
+                view.getSelfBar().setTeam(0);
+            }
             view.opponentField(i).setZoneCounts(3 + i, i);
             // La zona de mando del rival (PlayerField.setCommand): dos con su
             // comandante y el ultimo vacio, que es como queda con el comandante

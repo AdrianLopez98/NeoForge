@@ -162,7 +162,7 @@ public final class HiddenMana {
                     new PlayerControllerAi(p.getGame(), p, p.getOriginalLobbyPlayer()));
             final Verdict v = out.get();
             if (!v.hidden().isEmpty() && FIRST.compareAndSet(null, v) && probeEngine) {
-                ENGINE.set(forge.ai.AvailableActions.compute(p, 5_000L));
+                ENGINE.set(forge.ai.AvailableActions.compute(p, 5_000L, java.util.Collections.emptySet()));
             }
             if (v.holds()) {
                 HOLDS.incrementAndGet();
@@ -178,6 +178,8 @@ public final class HiddenMana {
         final List<String> hidden = new ArrayList<>();
         int budget = p.getManaPool().totalMana();
         boolean underestimated = false;
+        // Alguna fuente que el motor ni siquiera lista (el LED): ver respondingToYourOwn.
+        boolean unlisted = false;
         // Las fuentes que cuenta el motor (la lista de la IA): lo que puedas
         // activar y no este aqui, el motor no lo suma (el LED).
         final java.util.Set<Card> counted = new java.util.HashSet<>(
@@ -202,6 +204,7 @@ public final class HiddenMana {
                         if (net > 0) {
                             isHidden = true;
                             best = Math.max(best, net);
+                            unlisted |= !counted.contains(c);
                         }
                     }
                     continue;
@@ -239,7 +242,32 @@ public final class HiddenMana {
                 }
             }
         }
+        // EN RESPUESTA A LO TUYO (30-11-2026: "unable to activate Lion's Eye
+        // Diamond with no cards in hand"). La jugada de siempre del LED es
+        // lanzar tu ultima carta (Wheel of Fortune, Infernal Tutor) y romperlo
+        // con ella en la pila, ya con la mano vacia. Sin nada mas que pagar
+        // no hay nada que buscar arriba, y el motor no lista el LED: la
+        // prioridad pasaba sola y el hechizo se resolvia sin dejarte. Medido
+        // con el puzzle ZZ_led_vacia: robabas las siete y el LED las tiraba.
+        // Estrecho a proposito: solo las fuentes que el motor no lista (no un
+        // Nyx Lotus ni un Black Lotus, que si lista) y solo con algo TUYO
+        // arriba. Con la pila vacia o con lo de un rival arriba, como antes.
+        if (unlisted) {
+            final String mine = respondingToYourOwn(p);
+            if (mine != null) {
+                return new Verdict(List.copyOf(hidden), budget, mine);
+            }
+        }
         return new Verdict(List.copyOf(hidden), budget, null);
+    }
+
+    /** Lo que hay en lo alto de la pila si lo has puesto tu, o null. */
+    private static String respondingToYourOwn(final Player p) {
+        final forge.game.spellability.SpellAbilityStackInstance top = p.getGame().getStack().peek();
+        if (top == null || top.getActivatingPlayer() != p || top.getSourceCard() == null) {
+            return null;
+        }
+        return top.getSourceCard().getName();
     }
 
     /**

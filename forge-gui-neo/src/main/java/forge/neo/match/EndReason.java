@@ -32,15 +32,32 @@ public final class EndReason {
     private EndReason() {
     }
 
-    /** Las frases, ya en el idioma del juego; vacia si no se sabe nada. */
+    /**
+     * Las frases, ya en el idioma del juego; vacia si no se sabe nada. Los que
+     * han caido van en el orden en que cayeron, con su turno y lo que les
+     * remato si se sabe ({@link Eliminations}, 06-12-2026).
+     */
     public static List<String> lines(final Game game) {
         if (game == null) {
             return Collections.emptyList();
         }
+        final Eliminations seen = Eliminations.of(game);
+        final List<Player> players = new ArrayList<>();
+        try {
+            players.addAll(game.getRegisteredPlayers());
+            if (seen != null) {
+                players.sort(java.util.Comparator.comparingInt(p -> {
+                    final Eliminations.Out o = seen.of(p);
+                    return o == null ? Integer.MAX_VALUE : o.order;
+                }));
+            }
+        } catch (final RuntimeException e) {
+            // Sin orden: el de los asientos.
+        }
         final List<String> out = new ArrayList<>();
         try {
-            for (final Player p : game.getRegisteredPlayers()) {
-                final String line = line(p);
+            for (final Player p : players) {
+                final String line = line(p, seen == null ? null : seen.of(p));
                 if (line != null) {
                     out.add(line);
                 }
@@ -57,7 +74,21 @@ public final class EndReason {
         return all.isEmpty() ? null : String.join("\n", all);
     }
 
-    private static String line(final Player p) {
+    /**
+     * La frase de un jugador; con {@code seen} (lo apuntado al caer) lleva el
+     * turno delante y, si se sabe, lo que le remato detras. La usa tambien
+     * {@link Eliminations} para la linea del registro.
+     */
+    static String line(final Player p, final Eliminations.Out seen) {
+        final String base = baseLine(p);
+        if (base == null || seen == null || p.getOutcome() == null || p.getOutcome().lossState == null) {
+            return base;
+        }
+        final String withCause = seen.cause == null ? base : NeoText.get("over.reason.withCause", base, seen.cause);
+        return NeoText.get("over.reason.turn", seen.turn, withCause);
+    }
+
+    private static String baseLine(final Player p) {
         final PlayerOutcome o = p.getOutcome();
         if (o == null) {
             return null;
@@ -79,7 +110,7 @@ public final class EndReason {
                         : NeoText.get("over.reason.commanderFrom", who, from);
             }
             case Poisoned:
-                return NeoText.get("over.reason.poison", who);
+                return NeoText.get("over.reason.poison", who, poisonToLose(p));
             case Milled:
                 return NeoText.get("over.reason.milled", who);
             case SpellEffect:
@@ -106,7 +137,15 @@ public final class EndReason {
         return best == null ? null : cardName(best.getName());
     }
 
-    private static String cardName(final String name) {
+    private static int poisonToLose(final Player p) {
+        try {
+            return p.getGame().getRules().getPoisonCountersToLose();
+        } catch (final RuntimeException e) {
+            return 10;
+        }
+    }
+
+    static String cardName(final String name) {
         if (name == null || name.isEmpty()) {
             return "?";
         }

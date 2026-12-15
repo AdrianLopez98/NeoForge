@@ -204,7 +204,7 @@ public final class RogueMapScreen extends RogueScreen {
         final VBox bar = new VBox(6);
         bar.getStyleClass().add("rogue-status");
         bar.setPadding(new Insets(12, 22, 10, 22));
-        final Label name = new Label(run.getCurrentCommanderName());
+        final Label name = new Label(run.getCommanderDisplay().name());
         name.getStyleClass().add("rogue-commander-name");
         final HBox stats = new HBox(18,
             stat("rogue-life", NeoText.get("rogue.life", run.getCurrentLife(), run.getMaxLife())),

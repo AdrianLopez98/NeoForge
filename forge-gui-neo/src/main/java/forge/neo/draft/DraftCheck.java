@@ -116,6 +116,7 @@ public final class DraftCheck {
         checkRivals(draft, group);
         checkSeats();
         checkEditor();
+        checkSnowBasics();
         checkOldFormat();
         checkRun();
         if (!Boolean.getBoolean("neo.draftcheck.noGames")) {
@@ -733,7 +734,7 @@ public final class DraftCheck {
         // que la busqueda no se vaya a las 33.000 cartas de Magic.
         int basics = 0;
         for (final PaperCard c : context.pool()) {
-            if (c.getRules().getType().isBasicLand()) {
+            if (DraftDeckContext.isBasic(c)) {
                 basics++;
             }
         }
@@ -745,7 +746,7 @@ public final class DraftCheck {
         int intruders = 0;
         String firstIntruder = null;
         for (final PaperCard c : catalogue) {
-            if (c.getRules().getType().isBasicLand()) {
+            if (DraftDeckContext.isBasic(c)) {
                 continue;
             }
             // Mazo y banda son disjuntos: lo tuyo es la suma de los dos.
@@ -826,6 +827,110 @@ public final class DraftCheck {
                 : "  FALLO - revisa DraftDeckContext");
 
         borrar(name);
+    }
+
+    /**
+     * Las basicas NEVADAS que draftas son tuyas (Discord, 12-12-2026: <i>"all
+     * of the basic snow lands that I drafted were seemingly converted into
+     * regular basics"</i>).
+     *
+     * <p>Un draft de Kaldheim cogiendo las nevadas que salgan: tienen que estar
+     * en el catalogo con su cuenta, salir del pool al meterlas en el mazo y
+     * volver al quitarlas. Antes contaban como basicas gratis
+     * ({@code isBasicLand()} dice que si) y no salian en ningun sitio.
+     */
+    private static void checkSnowBasics() {
+        final forge.card.CardEdition khm = forge.model.FModel.getMagicDb().getEditions().get("KHM");
+        if (khm == null || !khm.hasBoosterTemplate()) {
+            System.out.println("  (sin KHM: me salto las basicas nevadas)");
+            return;
+        }
+        final String name = "neo-snowcheck";
+        borrar(name);
+        final NeoDraft draft = NeoDraft.start(khm);
+        if (draft == null) {
+            System.out.println("  FALLO: no se ha podido montar un draft de KHM");
+            return;
+        }
+        while (!draft.isDone()) {
+            final List<PaperCard> pack = draft.currentCards();
+            if (pack.isEmpty()) {
+                break;
+            }
+            PaperCard pick = pack.get(0);
+            for (final PaperCard c : pack) {
+                if (isSnowBasic(c)) {
+                    pick = c;
+                    break;
+                }
+            }
+            draft.pick(pick);
+        }
+        draft.save(name);
+
+        final DraftRun run = DraftRun.of(name);
+        final Deck deck = run.getDeck();
+        PaperCard snow = null;
+        int drafted = 0;
+        for (final forge.deck.CardPool section : new forge.deck.CardPool[] {
+                deck.get(DeckSection.Sideboard), deck.getMain()}) {
+            for (final java.util.Map.Entry<PaperCard, Integer> e : section) {
+                if (isSnowBasic(e.getKey())) {
+                    drafted += e.getValue();
+                    if (snow == null) {
+                        snow = e.getKey();
+                    }
+                }
+            }
+        }
+        if (snow == null) {
+            System.out.println("  FALLO: el draft de KHM no ha dado ninguna basica nevada");
+            borrar(name);
+            return;
+        }
+        final DraftDeckContext context = new DraftDeckContext(run);
+        final forge.neo.deck.DeckEditor editor = forge.neo.deck.DeckEditor.copyOf(context, deck);
+        // owned() cuenta por NOMBRE: con dos artes de la misma, una sola vez.
+        final java.util.Map<String, Integer> byName = new java.util.HashMap<>();
+        for (final PaperCard c : context.pool()) {
+            if (isSnowBasic(c)) {
+                byName.put(c.getName(), context.owned(c));
+            }
+        }
+        final int ownedSnow = byName.values().stream().mapToInt(Integer::intValue).sum();
+        boolean inCatalogue = false;
+        for (final PaperCard c : editor.find("", false, null, 5000, false).cards) {
+            if (isSnowBasic(c)) {
+                inCatalogue = true;
+                break;
+            }
+        }
+        final int poolBefore = poolTotal(editor.getDeck());
+        final int sideBefore = editor.getDeck().get(DeckSection.Sideboard).count(snow);
+        final int inMainBefore = editor.getDeck().getMain().count(snow);
+        final int added = sideBefore > 0 ? editor.add(snow, 1) : 0;
+        final boolean tookFromPool = sideBefore == 0
+                || (added == 1 && editor.getDeck().get(DeckSection.Sideboard).count(snow) == sideBefore - 1);
+        if (added == 1) {
+            editor.remove(snow, 1);
+        }
+        final boolean backInPool = editor.getDeck().get(DeckSection.Sideboard).count(snow) == sideBefore
+                && editor.getDeck().getMain().count(snow) == inMainBefore
+                && poolTotal(editor.getDeck()) == poolBefore;
+        final boolean ok = ownedSnow == drafted && inCatalogue && tookFromPool && backInPool
+                && !DraftDeckContext.isBasic(snow);
+        System.out.printf(Locale.ROOT,
+                "  Nevadas de KHM: %d draftadas | %d en el catalogo como tuyas (%s) | meter %s | quitar %s%n",
+                drafted, ownedSnow, inCatalogue ? "se ven" : "NO SE VEN",
+                tookFromPool ? "sale del pool" : "NO sale del pool", backInPool ? "vuelve" : "NO vuelve");
+        System.out.println(ok
+                ? "  OK - las basicas nevadas que draftas son cartas tuyas"
+                : "  FALLO - las nevadas se tratan como basicas gratis (DeckEditor.isFreeBasic)");
+        borrar(name);
+    }
+
+    private static boolean isSnowBasic(final PaperCard c) {
+        return c.getRules() != null && c.getRules().getType().isBasicLand() && c.getRules().getType().isSnow();
     }
 
     /**

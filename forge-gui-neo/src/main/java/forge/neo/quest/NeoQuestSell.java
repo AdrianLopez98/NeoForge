@@ -175,6 +175,23 @@ public final class NeoQuestSell {
     }
 
     /**
+     * Cuantas copias de una carta normal (sin excepcion propia) se conservan:
+     * una en Commander, {@code PLAYSET_SIZE} (4) en Estandar. Es tambien el
+     * numero que dice la pantalla cuando «Solo lo que sobra» la deja vacia
+     * (Discord, 13-12-2026: <i>"whenever I tap it, basically my collection goes
+     * to zero"</i>): con 1.231 cartas, ninguna impresion pasaba de cuatro.
+     */
+    public static int regularKeep() {
+        switch (NeoQuest.engine().getDeckConstructionRules()) {
+            case Commander:
+                return 1;
+            case Default:
+            default:
+                return FModel.getQuestPreferences().getPrefInt(QPref.PLAYSET_SIZE);
+        }
+    }
+
+    /**
      * Cuantas copias de ESA impresion se conservan.
      *
      * <p>Es el bucle de {@code QuestSpellShop.sellExtras}, tal cual. El orden
@@ -187,15 +204,7 @@ public final class NeoQuestSell {
         if (card.getRules().getType().isBasic()) {
             keep = FModel.getQuestPreferences().getPrefInt(QPref.PLAYSET_BASIC_LAND_SIZE);
         } else {
-            switch (NeoQuest.engine().getDeckConstructionRules()) {
-                case Commander:
-                    keep = 1;
-                    break;
-                case Default:
-                default:
-                    keep = FModel.getQuestPreferences().getPrefInt(QPref.PLAYSET_SIZE);
-                    break;
-            }
+            keep = regularKeep();
         }
         if (DeckFormat.canHaveAnyNumberOf(card)) {
             keep = FModel.getQuestPreferences().getPrefInt(QPref.PLAYSET_ANY_NUMBER_SIZE);

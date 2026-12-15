@@ -106,6 +106,24 @@ public class PlayerBar extends HBox {
     private final Label allyMark = new Label(NeoText.get("bar.ally"));
 
     /**
+     * El color de su equipo, cuando la partida va por equipos y hay mas de
+     * dos lados (un 2v2v2): "ALIADO" dice cual es el tuyo, pero no cuales de
+     * los demas van juntos. Pedido en Discord el 04-12-2026: <i>"it's not easy
+     * to determine each team"</i>.
+     *
+     * <p>Dos piezas: una franja en el borde izquierdo de la barra, que se ve
+     * de reojo encima de cada mesa, y la pastilla "EQUIPO N" junto al nombre
+     * (al aliado le sigue diciendo "ALIADO", en el mismo color). El numero y
+     * el color salen de {@code NeoTeams.teamSlot}: el tuyo es siempre el 1 y
+     * el verde. La franja no entra en el reparto del {@code HBox}: se coloca a
+     * mano en {@link #layoutChildren}, asi que no mueve ni un pixel de lo
+     * demas (sin equipos no existe).
+     */
+    private final Label teamMark = new Label();
+    private final Region teamStripe = new Region();
+    private int teamSlot = -1;
+
+    /**
      * El dano de comandante que has recibido, y del que mas te ha pegado.
      *
      * <p>Va SIEMPRE a la vista y no escondido en un detalle, porque es un
@@ -227,17 +245,23 @@ public class PlayerBar extends HBox {
         allyMark.getStyleClass().add("ally-mark");
         allyMark.setVisible(false);
         allyMark.setManaged(false);
+        teamMark.getStyleClass().add("team-mark");
+        teamMark.setVisible(false);
+        teamMark.setManaged(false);
+        teamStripe.getStyleClass().add("team-stripe");
+        teamStripe.setManaged(false);
+        teamStripe.setMouseTransparent(true);
 
         turnChips.setAlignment(Pos.CENTER_LEFT);
         // Lo unico de la fila que encoge es el nombre del comandante: sin esto
         // JavaFX reparte el recorte y la marca de turno se quedaba en "...".
-        for (final Region r : new Region[] {name, allyMark, turnMark, commanderDamage, turnChips}) {
+        for (final Region r : new Region[] {name, allyMark, teamMark, turnMark, commanderDamage, turnChips}) {
             r.setMinWidth(Region.USE_PREF_SIZE);
         }
         commanderName.getStyleClass().add("bar-commander-name");
         commanderName.setVisible(false);
         commanderName.setManaged(false);
-        final HBox nameRow = new HBox(8, name, commanderName, allyMark, turnMark, commanderDamage, turnChips);
+        final HBox nameRow = new HBox(8, name, commanderName, allyMark, teamMark, turnMark, commanderDamage, turnChips);
         nameRow.setAlignment(Pos.CENTER_LEFT);
 
 
@@ -337,6 +361,7 @@ public class PlayerBar extends HBox {
             setSpacing(10);
             applyPadding();
             getChildren().setAll(avatar, info);
+            keepTeamStripe();
             HBox.setHgrow(info, Priority.ALWAYS);
         } else {
             nameRow.getChildren().removeAll(spacer, commanderThumbs, lifeBox);
@@ -345,6 +370,7 @@ public class PlayerBar extends HBox {
             setSpacing(18);
             applyPadding();
             getChildren().setAll(avatar, lifeBox, info, spacer, relics, manaBox);
+            keepTeamStripe();
         }
         requestLayout();
     }
@@ -447,6 +473,13 @@ public class PlayerBar extends HBox {
             commanderThumbs.setManaged(want);
         }
         super.layoutChildren();
+        if (teamStripe.getParent() == this) {
+            // Dentro del borde: la barra lo usa para "elige a este jugador" y
+            // "sobre quien trabajas", y eso no lo puede tapar un adorno.
+            final Insets b = getBorder() == null ? Insets.EMPTY : getBorder().getInsets();
+            teamStripe.resizeRelocate(b.getLeft(), b.getTop(), UiScale.px(5),
+                    Math.max(0, getHeight() - b.getTop() - b.getBottom()));
+        }
     }
 
     /** true si la barra esta en su version de dos filas. */
@@ -886,10 +919,58 @@ public class PlayerBar extends HBox {
         allyMark.setVisible(ally);
         allyMark.setManaged(ally);
         pseudoClassStateChanged(ALLY, ally);
+        refreshTeamMark();
     }
 
     private static final javafx.css.PseudoClass ALLY =
             javafx.css.PseudoClass.getPseudoClass("ally");
+
+    /**
+     * Su equipo, de {@code NeoTeams.teamSlot}: -1 sin equipos (no se pinta
+     * nada), 0 el tuyo, 1.. los demas. Ver {@link #teamMark}.
+     */
+    public void setTeam(final int slot) {
+        final int s = slot < 0 ? -1 : slot % TEAM_COLORS.length;
+        if (s == teamSlot) {
+            return;
+        }
+        if (teamSlot >= 0) {
+            pseudoClassStateChanged(TEAM_COLORS[teamSlot], false);
+        }
+        teamSlot = s;
+        if (s >= 0) {
+            pseudoClassStateChanged(TEAM_COLORS[s], true);
+            teamMark.setText(NeoText.get("bar.team", slot + 1));
+        }
+        keepTeamStripe();
+        refreshTeamMark();
+        requestLayout();
+    }
+
+    /** La pastilla del equipo, salvo si ya dice "ALIADO" (que va del mismo color). */
+    private void refreshTeamMark() {
+        final boolean show = teamSlot >= 0 && !allyMark.isVisible();
+        teamMark.setVisible(show);
+        teamMark.setManaged(show);
+    }
+
+    /** La franja, si hay equipos; {@link #setCompact} rehace los hijos con setAll. */
+    private void keepTeamStripe() {
+        final boolean want = teamSlot >= 0;
+        if (want && teamStripe.getParent() != this) {
+            getChildren().add(teamStripe);
+        } else if (!want && teamStripe.getParent() == this) {
+            getChildren().remove(teamStripe);
+        }
+    }
+
+    /** Un color por equipo, en el CSS (.player-bar:team0 ... :team7). */
+    public static final javafx.css.PseudoClass[] TEAM_COLORS = new javafx.css.PseudoClass[8];
+    static {
+        for (int i = 0; i < TEAM_COLORS.length; i++) {
+            TEAM_COLORS[i] = javafx.css.PseudoClass.getPseudoClass("team" + i);
+        }
+    }
 
     /** El contador de la mano, para marcarlo cuando se puede ver (setHandRevealed). */
     private Region handBox;
@@ -1290,6 +1371,7 @@ public class PlayerBar extends HBox {
             pip = circle;
         }
         final StackPane sp = new StackPane(pip);
+        markRestricted(sp, pip, (byte) colour, amount);
         sp.setCursor(javafx.scene.Cursor.HAND);
         sp.setOnMouseClicked(e -> {
             // No dejar que el click llegue a la barra: clicar un pip no debe
@@ -1300,6 +1382,45 @@ public class PlayerBar extends HBox {
             }
         });
         manaPips.getChildren().add(sp);
+    }
+
+    /**
+     * El maná de la reserva que solo vale para algunas cosas (Shang-Chi,
+     * Karolina Dean...), por color. Lo da {@link forge.neo.match.RestrictedMana};
+     * se pone ANTES de {@link #setMana}, que es quien pinta.
+     */
+    public void setRestrictedMana(final java.util.Map<Byte, List<forge.neo.match.RestrictedMana.Source>> map) {
+        this.restrictedMana = map == null ? java.util.Map.of() : map;
+    }
+
+    private java.util.Map<Byte, List<forge.neo.match.RestrictedMana.Source>> restrictedMana = java.util.Map.of();
+
+    /**
+     * Si parte del maná de este pip está restringido: brillo ámbar (un efecto,
+     * no un borde: no cambia el tamaño del pip) y, al pasar el ratón, cuánto
+     * y la frase de la carta que lo dice.
+     *
+     * <p>Sigue siendo UN pip por color: clicarlo manda solo el color
+     * ({@code useMana}) y el motor elige qué maná de ese color gasta, así que
+     * dos pips del mismo color parecerían una elección que no existe.
+     */
+    private void markRestricted(final StackPane sp, final javafx.scene.Node pip,
+                                final byte colour, final int amount) {
+        // El texto, del jar: el mismo que la pulsacion larga de Android.
+        final String tip = forge.neo.match.RestrictedMana.describe(restrictedMana, colour, amount);
+        if (tip.isEmpty()) {
+            return;
+        }
+        pip.getStyleClass().add("mana-pip-restricted");
+        if (Boolean.getBoolean("neo.restrictedMana.log")) {
+            // El Tooltip es una ventana aparte: --snapshot no lo captura.
+            System.out.println("[mana restringido] " + tip.toString().replace("\n", " | "));
+        }
+        final javafx.scene.control.Tooltip t = new javafx.scene.control.Tooltip(tip.toString());
+        t.setWrapText(true);
+        t.setMaxWidth(UiScale.px(420));
+        t.setShowDelay(javafx.util.Duration.millis(250));
+        javafx.scene.control.Tooltip.install(sp, t);
     }
 }
 

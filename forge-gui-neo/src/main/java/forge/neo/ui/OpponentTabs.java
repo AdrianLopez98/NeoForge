@@ -65,6 +65,17 @@ public class OpponentTabs extends HBox {
         this.handReveal = f;
     }
 
+    /**
+     * El color de equipo de cada rival ({@code NeoTeams.teamSlot}), para el
+     * punto de su pestanya: el mismo que la franja de su barra. -1 o sin
+     * ponerlo, no hay punto. La pone {@code TableBinder}.
+     */
+    private java.util.function.ToIntFunction<PlayerView> teamOf;
+
+    public void setTeamOf(final java.util.function.ToIntFunction<PlayerView> f) {
+        this.teamOf = f;
+    }
+
     public OpponentTabs() {
         getStyleClass().add("opponent-tabs");
         setSpacing(4);
@@ -101,12 +112,26 @@ public class OpponentTabs extends HBox {
             on = false;
         }
         tab.pseudoClassStateChanged(PICKABLE, on);
-        if (on && tab.getGraphic() == null) {
-            final javafx.scene.shape.Circle dot = new javafx.scene.shape.Circle(4);
-            dot.getStyleClass().add("opponent-tab-pick");
-            tab.setGraphic(dot);
-        } else if (!on) {
-            tab.setGraphic(null);
+        // El grafico lo comparten el punto de equipo (fijo, ver setOpponents)
+        // y el de "se puede elegir" (va y viene): se recompone con los dos.
+        final javafx.scene.Node team = (javafx.scene.Node) tab.getProperties().get(TEAM_DOT);
+        final boolean hadPick = tab.getProperties().get(PICK_DOT) != null;
+        if (on != hadPick || tab.getGraphic() == null && team != null) {
+            javafx.scene.shape.Circle pick = null;
+            if (on) {
+                pick = new javafx.scene.shape.Circle(4);
+                pick.getStyleClass().add("opponent-tab-pick");
+                tab.getProperties().put(PICK_DOT, pick);
+            } else {
+                tab.getProperties().remove(PICK_DOT);
+            }
+            if (team != null && pick != null) {
+                final HBox both = new HBox(4, team, pick);
+                both.setAlignment(Pos.CENTER);
+                tab.setGraphic(both);
+            } else {
+                tab.setGraphic(team != null ? team : pick);
+            }
         }
         final Object hand = tab.getProperties().get(HAND_TIP);
         final String tip = on
@@ -151,6 +176,14 @@ public class OpponentTabs extends HBox {
                     p.getZoneSize(ZoneType.Battlefield)));
             tab.getStyleClass().add("opponent-tab");
             tab.pseudoClassStateChanged(ALLY, ally);
+            final int team = teamOf == null ? -1 : teamOf.applyAsInt(p);
+            if (team >= 0) {
+                final javafx.scene.shape.Circle dot = new javafx.scene.shape.Circle(UiScale.px(4.5));
+                dot.getStyleClass().add("team-dot");
+                dot.pseudoClassStateChanged(PlayerBar.TEAM_COLORS[team % PlayerBar.TEAM_COLORS.length], true);
+                tab.getProperties().put(TEAM_DOT, dot);
+                tab.setGraphicTextGap(7);
+            }
             tab.pseudoClassStateChanged(SELECTED, p.equals(selected));
             // Two-Headed Giant: el turno es del equipo, se encienden las dos.
             tab.pseudoClassStateChanged(ACTIVE, activeTurn != null && p.sharesTeamWith(activeTurn));
@@ -175,6 +208,8 @@ public class OpponentTabs extends HBox {
     }
 
     private static final String PLAYER_KEY = "neo.tab.player";
+    private static final String TEAM_DOT = "neo.tab.teamDot";
+    private static final String PICK_DOT = "neo.tab.pickDot";
 
     /**
      * La pestanya de ese jugador, o null. Para los efectos (golpes, destellos)

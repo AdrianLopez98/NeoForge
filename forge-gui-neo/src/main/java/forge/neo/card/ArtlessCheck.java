@@ -211,6 +211,32 @@ public final class ArtlessCheck {
                     "el fondo de pantalla se ha guardado como " + (got == null ? "nada" : got.getWidth() + "x" + got.getHeight()));
             OwnImage.restore(key);
             wall.delete();
+
+            // La otra cara de una carta de transformar (Discord, 30-11-2026: "don't
+            // see an option for the back of the transformed side"): el
+            // constructor la pone con getImageKey(true), y va a SU fichero, sin
+            // tocar el de delante.
+            final forge.item.PaperCard delver = forge.model.FModel.getMagicDb().getCommonCards().getCard("Delver of Secrets");
+            if (delver == null) {
+                check(false, "", "no esta Delver of Secrets para probar la otra cara");
+            } else {
+                final String frontKey = delver.getImageKey(false);
+                final String backKey = delver.getImageKey(true);
+                final String backPath = String.valueOf(OwnImage.shownPath(backKey));
+                check(backPath.contains("Insectile Aberration") && !backPath.equals(OwnImage.shownPath(frontKey)),
+                        "la otra cara va a su propio fichero (" + backPath + ")",
+                        "la otra cara iria a " + backPath + " (delante: " + OwnImage.shownPath(frontKey) + ")");
+                final boolean frontWasOwn = OwnImage.isOwn(frontKey);
+                final java.io.File back = CardImages.useOwnImage(backKey, src2(img));
+                check(back != null && OwnImage.isOwn(backKey) && OwnImage.isOwn(frontKey) == frontWasOwn
+                                && back.equals(OwnImage.ownFile(backKey)),
+                        "la propia de la otra cara se pone sin tocar la de delante",
+                        "otra cara: " + back + ", propia=" + OwnImage.isOwn(backKey)
+                                + ", delante cambiada=" + (OwnImage.isOwn(frontKey) != frontWasOwn));
+                CardImages.restoreOriginalImage(backKey);
+                check(!OwnImage.isOwn(backKey) && (back == null || !back.exists() || !OwnImage.isOwn(backKey)),
+                        "y se puede volver a la original de la otra cara", "la otra cara sigue con la propia");
+            }
         } catch (final Exception e) {
             check(false, "", "no se pudo probar la imagen propia: " + e);
         }
@@ -255,6 +281,14 @@ public final class ArtlessCheck {
             }
             OfflineArt.forget();
         }
+    }
+
+    /** Un PNG de prueba de 4x4 en un temporal. */
+    private static java.io.File src2(final java.awt.image.BufferedImage img) throws java.io.IOException {
+        final java.io.File f = java.io.File.createTempFile("neo-propia-detras", ".png");
+        f.deleteOnExit();
+        javax.imageio.ImageIO.write(img, "png", f);
+        return f;
     }
 
     private static void check(final boolean ok, final String good, final String bad) {

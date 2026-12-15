@@ -101,6 +101,17 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     double cardWidth;
     double sideWidth;
 
+    /**
+     * Al cerrar JavaFX. Lo unico que hace falta aqui es parar el vigia de la
+     * ventana congelada: con JavaFX cerrado {@code runLater} no lanza, solo no
+     * hace nada, y el latido dejaria de llegar — si el proceso tarda unos
+     * segundos en morir, apuntaria una congelacion que no ha pasado.
+     */
+    @Override
+    public void stop() {
+        forge.neo.platform.FreezeWatch.stop();
+    }
+
     @Override
     public void start(final Stage stage) {
         final List<String> args = getParameters().getRaw();
@@ -166,6 +177,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                         || Boolean.getBoolean("neo.blindMana"));
 
         FpsMeter.startIfAsked();
+        // Si la ventana se congela, apuntar que hacia cada hilo (FreezeWatch).
+        // Aqui y no en NeoMain: necesita JavaFX en marcha para el latido.
+        forge.neo.platform.FreezeWatch.start();
         // La red contra la pantalla en blanco de JavaFX (ver PrismGuard).
         forge.neo.platform.PrismGuard.install(s -> System.out.println("[neo] " + s));
 
@@ -399,6 +413,17 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         stage.setX(bounds.getMinX());
         stage.setY(bounds.getMinY());
         stage.setMaximized(true);
+        // La X o Alt+F4 con una partida a medias pregunta antes (CloseGuard).
+        // Lee la mesa de AHORA en cada intento: no se queda con ninguna.
+        forge.neo.ui.CloseGuard.install(stage, () -> {
+            final TableScreen t = table;
+            final TableBinder b = binder;
+            final forge.neo.match.NeoMatchUI ui = b == null ? null : b.getMatchUi();
+            // Solo con la mesa como raiz: si algo la tapa, la pregunta saldria
+            // debajo, y ante la duda se cierra como siempre.
+            return t != null && stage.getScene() != null && stage.getScene().getRoot() == t
+                    && ui != null && ui.hasGameAtStake() ? t.getMenuOverlay() : null;
+        });
 
         // ⚠️ AQUI SE PARTE EL ARRANQUE EN DOS, y es lo que hace que el juego
         // parezca abrirse en vez de parecer roto.
@@ -1123,9 +1148,24 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                     if (Boolean.getBoolean("neo.over.draw")) {
                         over.asDraw();
                     }
-                    // Y el porque (EndReason), con dos frases de ejemplo.
-                    over.withReason(forge.neo.NeoText.get("over.reason.commanderFrom", "Parker", "Giada, Font of Hope")
-                            + "\n" + forge.neo.NeoText.get("over.reason.life", "IA-2"));
+                    // Y el porque (EndReason), con tres frases de ejemplo: con su
+                    // turno y lo que les remato (Eliminations), como en una partida.
+                    final java.util.function.BiFunction<Integer, String, String> turn =
+                            (t, l) -> forge.neo.NeoText.get("over.reason.turn", t, l);
+                    // -Dneo.over.reasons=N: N lineas (la tercera, repetida), para
+                    // ver el peor caso: una sala en red de seis (NeoLobby.MAX_SEATS).
+                    final StringBuilder reasons = new StringBuilder(turn.apply(7, forge.neo.NeoText.get("over.reason.withCause",
+                                    forge.neo.NeoText.get("over.reason.poison", "Ellen", 10),
+                                    forge.neo.NeoText.get("over.cause.infect", 4, forge.neo.NeoText.get("over.cause.source",
+                                            "Blightsteel Colossus", "Parker"))))
+                            + "\n" + turn.apply(11, forge.neo.NeoText.get("over.reason.commanderFrom", "Parker", "Giada, Font of Hope")));
+                    for (int i = 2; i < Math.max(1, Integer.getInteger("neo.over.reasons", 3)); i++) {
+                        reasons.append("\n").append(turn.apply(10 + i, forge.neo.NeoText.get("over.reason.withCause",
+                                    forge.neo.NeoText.get("over.reason.life", "IA-" + i),
+                                    forge.neo.NeoText.get("over.cause.combat", 20, forge.neo.NeoText.get("over.cause.more",
+                                            forge.neo.NeoText.get("over.cause.source", "Craterhoof Behemoth", "Ana"), 9)))));
+                    }
+                    over.withReason(reasons.toString());
                     table.getOverlay().show(over);
                 }
                 if (args.contains("--mock-foil") || optionOf(args, "--mock-foil") != null) {
@@ -1471,6 +1511,15 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 showMainMenu();
             } else {
                 draft.showDraftRun(run);
+            }
+        } else if (args.contains("--season")) {
+            // La clasificacion de la primera temporada guardada (la deja
+            // seasoncheck con -Dneo.seasoncheck.keep=true).
+            final java.util.List<forge.neo.draft.DraftSeason> seasons = forge.neo.draft.DraftSeason.all();
+            if (seasons.isEmpty()) {
+                showMainMenu();
+            } else {
+                draft.showSeason(seasons.get(0));
             }
         } else if (args.contains("--limited-ui-test")) {
             // El limitado entero manejado como una persona: ver LimitedUiTest.
@@ -2605,6 +2654,16 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                     return;
                 }
                 final String[] spec = System.getProperty("neo.dice", "6:4").split(":");
+                // El dado planar: -Dneo.dice=planar:chaos (o planeswalk, o blank).
+                if (spec[0].trim().equalsIgnoreCase("planar")) {
+                    final String face = forge.neo.match.PlanarDieArt.face(spec.length > 1 ? spec[1] : "");
+                    table.rollPlanarDie(face,
+                            forge.neo.match.DiceCaption.planar("Ana",
+                                    forge.neo.NeoText.get("dice.planar." + face)),
+                            forge.neo.NeoText.get("dice.planar." + face + ".what"),
+                            () -> System.out.println("[dados] ha caido el planar: " + face));
+                    return;
+                }
                 final int sides = Integer.parseInt(spec[0].trim());
                 final List<Integer> rolled = new ArrayList<>();
                 for (final String r : spec[1].split(",")) {
@@ -3807,12 +3866,10 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 }
                 openPauseMenu(false).askQuit();
                 return true;
-            case MACRO_RECORD:
-                return free && ui != null && ui.pressMacroRecord();
             case MACRO_PLAY:
                 return free && ui != null && ui.pressMacroPlay();
             case MACRO_NEXT:
-                return free && ui != null && ui.nextMacroAction();
+                return free && ui != null && ui.pauseOrStepMacro();
             case SHOW_SHORTCUTS:
                 if (table.getMenuOverlay().isShowing()) {
                     return false;
@@ -4947,8 +5004,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         // formatos, a proposito: pedido asi el 15-09-2026, y Oathbreaker se
         // suma el 21-09-2026 porque es donde mas falta hace — ahi hay que
         // rellenar DOS huecos y el segundo encadena con el primero.
+        // Y Duel Commander (03-12-2026), que es Commander con otra lista.
         if (deck == null && (format == NeoFormat.COMMANDER || format == NeoFormat.BRAWL
-                || format == NeoFormat.OATHBREAKER)) {
+                || format == NeoFormat.OATHBREAKER || format == NeoFormat.DUEL_COMMANDER)) {
             builder.startByPickingCommander();
         }
         scene.setRoot(builder);
@@ -5118,12 +5176,6 @@ public class NeoApp extends Application implements SettingsPanel.Host {
      * planos encima.
      */
     private NeoGame.Seating seatingFor(final NeoFormat format, final int opponents) {
-        // Duel Commander (GitHub #5): las 20 vidas van encima de todo lo demas.
-        return forge.neo.match.DuelCommander.wrap(format, seatingWithoutDuel(format, opponents),
-                NeoSettings.duelCommander(), opponents);
-    }
-
-    private NeoGame.Seating seatingWithoutDuel(final NeoFormat format, final int opponents) {
         if (forge.neo.match.TwoHeadedGiant.applies(NeoSettings.twoHeadedGiant(),
                 format.getGameType(), opponents)) {
             return forge.neo.match.TwoHeadedGiant.wrap(format, null, true, opponents);

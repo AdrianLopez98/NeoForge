@@ -240,7 +240,12 @@ public final class AscentMap {
         // el volcado del mapa (una R en la fila 9 con la 10 entera de R).
         // Curarse dos veces seguidas ademas rompe la tension, que es el modo.
         final int rest = hardAllowed && row != REST_ROW - 1 ? 10 : 0;
-        final int shop = 8;
+        // La tienda tambien es de lo "duro" en el acto 1 (Discord, 29-11-2026:
+        // "it's frustrating when you see shop in first 3-4 steps, as you
+        // definitely can't buy anything after a couple of wins"). En el acto 1
+        // empiezas sin creditos; en los siguientes traes los del anterior y una
+        // tienda pronto si sirve.
+        final int shop = act > 1 || hardAllowed ? 8 : 0;
         final int event = 22;
         final int combat = 100 - elite - rest - shop - event;
 

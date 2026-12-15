@@ -131,6 +131,7 @@ public final class AscentCheck {
             curvaDeSalida();
             salidaSinRaras();
             mazosGenerados();
+            cartaVetadaAlRival();
             parejaDeMando();
             venderReliquias();
         } finally {
@@ -776,6 +777,7 @@ public final class AscentCheck {
      */
     private static void nivelesDeAscension() {
         ascension1EliteUnaFilaAntes();
+        tiendaNoAntesDeTiempo();
         ascension3CartaMaldita();
         ascension5JefeConVentajaExtra();
         ascension7UnaEliteMas();
@@ -921,6 +923,30 @@ public final class AscentCheck {
             fail("ascension 1: fila 3 con elite — sin Ascension=" + sinAscensionEnFila3
                     + " (deberia ser siempre false), con Ascension 1=" + conAscensionEnFila3
                     + " (deberia ser true alguna vez)");
+        }
+    }
+
+    /**
+     * La tienda no sale en las primeras filas del acto 1 (Discord, 29-11-2026:
+     * en la 3 o la 4 no tienes creditos para comprar nada). En el acto 2 si
+     * puede, porque traes los del acto anterior. 200 mapas de cada.
+     */
+    private static void tiendaNoAntesDeTiempo() {
+        boolean acto1Pronto = false;
+        boolean acto2Pronto = false;
+        for (int i = 0; i < 200; i++) {
+            final AscentMap uno = new AscentMap(9301L + i, 1, 0);
+            final AscentMap dos = new AscentMap(9301L + i, 2, 0);
+            for (int r = 1; r <= 3; r++) {
+                acto1Pronto |= countKindAt(uno, AscentNode.Kind.SHOP, r) > 0;
+                acto2Pronto |= countKindAt(dos, AscentNode.Kind.SHOP, r) > 0;
+            }
+        }
+        if (!acto1Pronto && acto2Pronto) {
+            ok("tienda: nunca en las filas 1-3 del acto 1 (sin creditos), alguna vez en las del acto 2");
+        } else {
+            fail("tienda: en las filas 1-3, acto 1=" + acto1Pronto + " (deberia ser false), acto 2="
+                    + acto2Pronto + " (deberia ser true alguna vez)");
         }
     }
 
@@ -4973,6 +4999,54 @@ public final class AscentCheck {
         }
     }
 
+    /**
+     * Aetherflux Reservoir, fuera de los rivales desde el acto 2 (Discord,
+     * 12-12-2026) y SIN tocar el mazo que llega: puede ser un preconstruido de
+     * Forge, y quitarsela ahi se la quitaria tambien a quien lo juegue.
+     */
+    private static void cartaVetadaAlRival() {
+        final String vetada = "Aetherflux Reservoir";
+        final forge.item.PaperCard carta = forge.model.FModel.getMagicDb().getCommonCards().getCard(vetada);
+        forge.deck.Deck base = null;
+        for (final forge.deck.Deck d : AscentBattle.pool(AscentRun.Mode.COMMANDER)) {
+            if (d.getMain().countByName(vetada) == 0
+                    && forge.deck.DeckFormat.Commander.getDeckConformanceProblem(d) == null) {
+                base = d;
+                break;
+            }
+        }
+        if (carta == null || base == null) {
+            fail("vetada: falta la carta o un preconstruido con que probarla");
+            return;
+        }
+        final forge.deck.Deck con = new forge.deck.Deck(base, base.getName());
+        for (final java.util.Map.Entry<forge.item.PaperCard, Integer> e : base.getMain()) {
+            if (!e.getKey().getRules().getType().isLand()) {
+                con.getMain().remove(e.getKey(), 1);
+                con.getMain().add(carta, 1);
+                break;
+            }
+        }
+        final AscentRun.Mode modo = AscentRun.Mode.COMMANDER;
+        final forge.deck.Deck limpio = AscentBattle.withoutBanned(con, modo, 2, false);
+        final boolean fuera = limpio.getMain().countByName(vetada) == 0
+                && AscentBattle.withoutBanned(con, modo, 3, false).getMain().countByName(vetada) == 0
+                && AscentBattle.withoutBanned(con, modo, 1, true).getMain().countByName(vetada) == 0;
+        final boolean entero = limpio.getMain().countAll() == con.getMain().countAll()
+                && limpio.getName().equals(con.getName())
+                && limpio.has(forge.deck.DeckSection.Commander)
+                && forge.deck.DeckFormat.Commander.getDeckConformanceProblem(limpio) == null;
+        final boolean intacto = con.getMain().countByName(vetada) == 1
+                && AscentBattle.withoutBanned(con, modo, 1, false) == con
+                && AscentBattle.withoutBanned(base, modo, 3, false) == base;
+        if (fuera && entero && intacto) {
+            ok("vetada: " + vetada + " no la lleva ningun rival desde el acto 2 (ni en el infinito), con una "
+                    + "basica en su sitio y sin tocar el mazo de origen");
+        } else {
+            fail("vetada: fuera " + fuera + ", entero y legal " + entero + ", origen intacto " + intacto);
+        }
+    }
+
     private static void mazosGenerados() {
         final AscentRun run;
         try {
@@ -5793,6 +5867,16 @@ public final class AscentCheck {
             final java.util.List<AscentPool> list = AscentPoolPresets.all();
             AscentPoolPresets.remove(old);
             final java.util.List<AscentPool> after = AscentPoolPresets.all();
+            // Una de muchas expansiones no puede ser una pastilla kilometrica
+            // (GitHub, 09-12-2026): se salia de la pantalla con su x.
+            final java.util.List<String> many = new java.util.ArrayList<>();
+            for (int k = 0; k < 40; k++) {
+                many.add("S" + k);
+            }
+            final String longLabel = AscentPoolPresets.label(AscentPool.sets(many));
+            if (!longLabel.endsWith("+35") || longLabel.length() > 40) {
+                fail("combinaciones guardadas: la pastilla de 40 expansiones no se resume: " + longLabel);
+            }
             if (saved && !twice && !all && list.size() == 2 && list.get(0).equals(old)
                     && list.get(1).equals(gothic) && after.size() == 1 && after.get(0).equals(gothic)) {
                 ok("combinaciones guardadas: la ultima delante, sin repetir (en otro orden es la misma), sin \"todas\", y se olvidan: "

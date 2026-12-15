@@ -679,6 +679,7 @@ public class DeckBuilderScreen extends StackPane {
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scroll, Priority.ALWAYS);
+        catalogueScroll = scroll;
 
         // Con catalogo limitado esta columna ya no es "el catalogo de Magic":
         // es TU COLECCION. Decirlo cambia lo que el jugador espera encontrar.
@@ -1810,6 +1811,19 @@ public class DeckBuilderScreen extends StackPane {
         // -Dneo.builder.deckSearch=texto la rellena ANTES del oyente: escrito
         // despues, repintaria el mazo con la pantalla aun a medio montar.
         final String typed = System.getProperty("neo.builder.deckSearch", "");
+        // -Dneo.builder.variants=N mete N esquemas y un plano al mazo, para
+        // capturar sus secciones aparte y el aviso de que faltan.
+        final int variants = Integer.getInteger("neo.builder.variants", 0);
+        if (variants > 0) {
+            int put = 0;
+            for (final PaperCard c : forge.model.FModel.getArchenemyCards().toFlatList()) {
+                if (put >= variants) {
+                    break;
+                }
+                put += editor.add(c, 1);
+            }
+            editor.add(forge.model.FModel.getMagicDb().getVariantCards().getCard("Agyrem"), 1);
+        }
         deckSearch.setText(typed);
         deckSearch.textProperty().addListener((o, was, is) -> refreshDeck());
         deckSearch.setMinWidth(UiScale.px(70));
@@ -2579,8 +2593,45 @@ public class DeckBuilderScreen extends StackPane {
             layout.setCenter(stackView);
         } else {
             layout.setCenter(editView);
+            // Al volver, el catalogo donde lo dejaste: misma pagina y mismo
+            // punto de la barra (Discord, 12-12-2026: *"when you change back
+            // to catalogue it takes you back to the beginning"*).  Se vuelve a
+            // buscar porque en la vista visual el mazo ha podido cambiar, pero
+            // el filtro no, y refreshCatalogue empieza en la primera pagina.
+            final int first = pager.from();
+            final double at = catalogueScroll == null ? 0 : catalogueScroll.getVvalue();
             refreshCatalogue();
+            pager.goToItem(first);
+            if (catalogueScroll != null) {
+                catalogueScroll.setVvalue(at);
+                // Tras el layout de la pagina nueva, que lo recorta.
+                javafx.application.Platform.runLater(() -> catalogueScroll.setVvalue(at));
+            }
         }
+    }
+
+    /** La barra del catalogo, para volver a ella al salir de la vista visual. */
+    private ScrollPane catalogueScroll;
+
+    /**
+     * {@code -Dneo.builder.visualBack=N}: pagina N del catalogo, a media
+     * barra, vista visual y vuelta. Lo que tiene que salir es la pagina N y
+     * la barra a medias, no la primera pagina arriba del todo.
+     */
+    private void visualRoundTripForTest(final int page) {
+        pager.goToItem(Math.max(0, page - 1) * pager.getPageSize());
+        javafx.application.Platform.runLater(() -> {
+            if (catalogueScroll != null) {
+                catalogueScroll.setVvalue(0.5);
+            }
+            setVisualMode(true);
+            javafx.application.Platform.runLater(() -> {
+                setVisualMode(false);
+                javafx.application.Platform.runLater(() -> System.out.println("visual-back: pagina "
+                        + (pager.from() / pager.getPageSize() + 1) + ", barra "
+                        + (catalogueScroll == null ? -1 : Math.round(catalogueScroll.getVvalue() * 100) / 100.0)));
+            });
+        });
     }
 
     /**
@@ -2751,6 +2802,15 @@ public class DeckBuilderScreen extends StackPane {
                         + "  (" + editor.extraCount(section) + ")");
                 heading.getStyleClass().add("deck-group");
                 deckList.getChildren().add(heading);
+                // Esquemas y planos: si aun no llegan, que se sepa que mientras
+                // se juegan unos al azar (si no, parece que no se han guardado).
+                final String warning = editor.extraSectionWarning(section);
+                if (warning != null) {
+                    final Label note = new Label(warning);
+                    note.getStyleClass().add("home-subtitle");
+                    note.setWrapText(true);
+                    deckList.getChildren().add(note);
+                }
                 for (final Map.Entry<PaperCard, Integer> e : extra) {
                     deckList.getChildren().add(deckRow(e.getKey(), e.getValue()));
                 }
@@ -3066,8 +3126,10 @@ public class DeckBuilderScreen extends StackPane {
         showCardMenu(card, CardActionMenu.actions(
                 printingAction(card),
                 foilAction(card),
-                ownImageAction(card),
-                restoreImageAction(card),
+                ownImageAction(card, false),
+                restoreImageAction(card, false),
+                ownImageAction(card, true),
+                restoreImageAction(card, true),
                 new CardActionMenu.Action(
                         NeoText.get(editor.isSignatureSpell(card)
                                 ? "deck.dropSignature" : "deck.dropCommander"),
@@ -3113,8 +3175,10 @@ public class DeckBuilderScreen extends StackPane {
         showCardMenu(card, CardActionMenu.actions(
                 printingAction(card),
                 foilAction(card),
-                ownImageAction(card),
-                restoreImageAction(card),
+                ownImageAction(card, false),
+                restoreImageAction(card, false),
+                ownImageAction(card, true),
+                restoreImageAction(card, true),
                 commander,
                 secondCommanderAction(card),
                 companionAction(card),
@@ -3243,12 +3307,15 @@ public class DeckBuilderScreen extends StackPane {
      * volver ({@link forge.neo.card.OwnImage}). Se ve en todas partes donde
      * salga esa impresion, tambien en la mesa.
      */
-    private CardActionMenu.Action ownImageAction(final PaperCard card) {
-        final String key = card.getImageKey(false);
+    private CardActionMenu.Action ownImageAction(final PaperCard card, final boolean back) {
+        if (back && !hasOwnBackImage(card)) {
+            return null;
+        }
+        final String key = card.getImageKey(back);
         if (forge.neo.card.OwnImage.shownPath(key) == null) {
             return null;
         }
-        return new CardActionMenu.Action(NeoText.get("zoom.ownImage"),
+        return new CardActionMenu.Action(NeoText.get(back ? "deck.ownImage.back" : "zoom.ownImage"),
                 NeoText.get("deck.ownImage.detail"), true, () -> {
                     final javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
                     fc.setTitle(NeoText.get("zoom.ownImage"));
@@ -3271,13 +3338,28 @@ public class DeckBuilderScreen extends StackPane {
                 });
     }
 
-    /** "Volver a la imagen original": solo si esa impresion lleva una propia. */
-    private CardActionMenu.Action restoreImageAction(final PaperCard card) {
-        final String key = card.getImageKey(false);
+    /**
+     * Si la otra cara tiene imagen propia aparte (Discord, 30-11-2026: <i>"don't
+     * see an option for the back of the transformed side"</i>; la carta
+     * ampliada solo la ofrecia si la otra cara NO tenia imagen). Las de
+     * transformar, modales y meld; las flip de Kamigawa no: las dos caras son
+     * la misma imagen girada.
+     */
+    private static boolean hasOwnBackImage(final PaperCard card) {
+        return card.hasBackFace()
+                && card.getRules().getSplitType() != forge.card.CardSplitType.Flip;
+    }
+
+    /** "Volver a la imagen original": solo si esa impresion (o su otra cara) lleva una propia. */
+    private CardActionMenu.Action restoreImageAction(final PaperCard card, final boolean back) {
+        if (back && !hasOwnBackImage(card)) {
+            return null;
+        }
+        final String key = card.getImageKey(back);
         if (!forge.neo.card.OwnImage.isOwn(key)) {
             return null;
         }
-        return new CardActionMenu.Action(NeoText.get("deck.ownImage.restore"),
+        return new CardActionMenu.Action(NeoText.get(back ? "deck.ownImage.restore.back" : "deck.ownImage.restore"),
                 NeoText.get("deck.ownImage.restore.detail"), true, () -> {
                     forge.neo.card.CardImages.restoreOriginalImage(key);
                     refreshDeck();
@@ -3842,12 +3924,12 @@ public class DeckBuilderScreen extends StackPane {
                 editor.setSource(url);
                 refreshUpdateFromUrl();
                 // Y su nombre, como en Android (itch.io, 12-10-2026: "When
-                // importing a deck on pc, bring the name with it"). Solo a un
-                // mazo que aun no esta guardado: a uno tuyo no se le cambia el
-                // nombre sin preguntar. Y sin pisar otro: "(2)", "(3)"...
-                if (editor.getSavedAs() == null && editor.getFormat().canRename()
-                        && loaded.getName() != null && !loaded.getName().isBlank()) {
-                    editor.setName(editor.freeName(loaded.getName()));
+                // importing a deck on pc, bring the name with it"). A un mazo
+                // aun sin guardar, o al ACTUALIZARLO desde su enlace, que ya se
+                // ha preguntado (Discord, 04-12-2026: "Update from link should
+                // also update the name of the deck"). Importar una lista encima
+                // de uno tuyo no se lo cambia. Sin pisar otro: "(2)", "(3)"...
+                if ((editor.getSavedAs() == null || replacing) && editor.adoptName(loaded.getName())) {
                     refreshDeck();
                 }
             });
@@ -4661,6 +4743,16 @@ public class DeckBuilderScreen extends StackPane {
      * derecho sobre una carta concreta.
      */
     public void showFirstCardMenu() {
+        // -Dneo.cardMenu.name=X: el de esa carta, este o no en el mazo (la otra
+        // cara de una carta de transformar, 30-11-2026).
+        final String named = System.getProperty("neo.cardMenu.name");
+        if (named != null) {
+            final PaperCard pc = forge.model.FModel.getMagicDb().getCommonCards().getCard(named);
+            if (pc != null) {
+                cardMenu(pc, this, 0, 0);
+                return;
+            }
+        }
         for (final Map.Entry<String, Integer> group : editor.typeCounts().entrySet()) {
             final List<Map.Entry<PaperCard, Integer>> cards =
                     editor.cardsInGroup(group.getKey());
@@ -4720,6 +4812,11 @@ public class DeckBuilderScreen extends StackPane {
 
     /** Abre la vista visual desde fuera (lo usa la captura de verificacion). */
     public void showVisualView() {
+        final int back = Integer.getInteger("neo.builder.visualBack", 0);
+        if (back > 0) {
+            visualRoundTripForTest(back);
+            return;
+        }
         if (visualButton != null) {
             visualButton.fire();
         }

@@ -47,6 +47,7 @@ public final class StackBlockCheck {
     public static void run() {
         passed = 0;
         failed = 0;
+        landsByMana();
         System.out.println("  Mesa: el rival ataca con dos 2/2; tu tienes 11 fichas de Goblin 1/1.");
 
         final AtomicBoolean done = new AtomicBoolean(false);
@@ -208,6 +209,40 @@ public final class StackBlockCheck {
                 "ailibrary=Forest;Forest;Forest",
                 "aigraveyard=", "aiexile=", "aicommand=");
         return new TutorialLesson("stackblock", state, List.of());
+    }
+
+    /**
+     * Las pilas de tierras por el mana que dan (Discord, 01-12-2026, ajuste
+     * NeoSettings.STACK_LANDS_BY_MANA): que se junte lo que hace lo mismo y
+     * NADA que haga algo mas (dolor, otra habilidad, una estatica).
+     */
+    private static void landsByMana() {
+        System.out.println("  Tierras apiladas por el mana que dan:");
+        final String forest = manaKey("Forest");
+        check("G".equals(forest) && forest.equals(manaKey("Khalni Garden")),
+                "un Forest y Khalni Garden (solo da {G}) van juntos (" + forest + ")",
+                "Forest=" + forest + ", Khalni Garden=" + manaKey("Khalni Garden"));
+        final String tomb = manaKey("Overgrown Tomb");
+        check("B,G".equals(tomb) && tomb.equals(manaKey("Woodland Cemetery")),
+                "Overgrown Tomb (tipos) y Woodland Cemetery (Combo B G) van juntos (" + tomb + ")",
+                "Overgrown Tomb=" + tomb + ", Woodland Cemetery=" + manaKey("Woodland Cemetery"));
+        check(!manaKey("Gruul Turf").equals(manaKey("Rootbound Crag")),
+                "Gruul Turf ({R}{G} de una vez: " + manaKey("Gruul Turf") + ") no va con Rootbound Crag ("
+                        + manaKey("Rootbound Crag") + ")",
+                "Gruul Turf y Rootbound Crag juntos: " + manaKey("Gruul Turf"));
+        check(manaKey("Karplusan Forest").isEmpty() && manaKey("Rogue's Passage").isEmpty()
+                        && manaKey("Urborg, Tomb of Yawgmoth").isEmpty() && manaKey("Verdant Catacombs").isEmpty(),
+                "las de dolor, las que hacen algo mas, las de estatica y las fetch no se apilan con otras",
+                "Karplusan=" + manaKey("Karplusan Forest") + ", Passage=" + manaKey("Rogue's Passage")
+                        + ", Urborg=" + manaKey("Urborg, Tomb of Yawgmoth") + ", Catacombs=" + manaKey("Verdant Catacombs"));
+        check(!manaKey("Command Tower").isEmpty() && !manaKey("Command Tower").equals(manaKey("City of Brass")),
+                "Command Tower solo con otras Command Tower (" + manaKey("Command Tower") + ")",
+                "Command Tower=" + manaKey("Command Tower") + ", City of Brass=" + manaKey("City of Brass"));
+    }
+
+    private static String manaKey(final String name) {
+        final forge.card.CardRules rules = forge.model.FModel.getMagicDb().getCommonCards().getRules(name, false);
+        return rules == null ? "?" : forge.neo.card.LandOrder.manaKeyOf(rules.getMainPart());
     }
 
     private static void check(final boolean ok, final String good, final String bad) {

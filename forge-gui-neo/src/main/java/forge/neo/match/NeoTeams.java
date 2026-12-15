@@ -44,6 +44,16 @@ public final class NeoTeams {
     /** Cuantos equipos ofrece el desplegable. Forge: {@code VLobby.MAX_PLAYERS}. */
     public static final int MAX_TEAMS = 8;
 
+    /**
+     * El color de cada hueco de {@link #teamSlot}, para Android (el escritorio
+     * los lee de {@code neo.css}, {@code .player-bar:team0} ... {@code :team7}:
+     * si se cambia uno, se cambia el otro). El 0, el tuyo, es el verde de
+     * "permitido", el de ALIADO.
+     */
+    public static final int[] TEAM_COLORS = {
+        0x4FB477, 0xA97BF2, 0xE0569B, 0x3CC4C8, 0xE8823A, 0xC2D046, 0x8E9BFF, 0xC8A27A,
+    };
+
     private NeoTeams() {
     }
 
@@ -136,6 +146,54 @@ public final class NeoTeams {
      */
     public static boolean isAlly(final PlayerView me, final PlayerView other) {
         return me != null && other != null && !me.equals(other) && !me.isOpponentOf(other);
+    }
+
+    /**
+     * El color de equipo de {@code p} en la mesa: -1 si la partida no va por
+     * equipos, 0 el tuyo ({@code me}) y 1, 2... los demas, en el orden en que
+     * se sientan. Lo pinta {@code PlayerBar.setTeam}.
+     *
+     * <p>No es el numero que se eligio en el menu: ese no lo publica el
+     * {@code PlayerView}, y en red y en la aventura los equipos los pone otro.
+     * Sale de lo mismo que "ALIADO" ({@link #isAlly}, o sea del motor), asi
+     * que dos jugadores tienen el mismo color si y solo si no son rivales.
+     */
+    public static int teamSlot(final forge.game.GameView gv, final PlayerView me, final PlayerView p) {
+        if (gv == null || p == null || gv.getPlayers() == null) {
+            return -1;
+        }
+        for (final PlayerView q : gv.getPlayers()) {
+            // Al montar la mesa, antes de que HostedMatch reparta los rivales
+            // (updateOpponentsForView), nadie tiene ninguno y todos parecerian
+            // del mismo equipo: en un todos contra todos se pintaria todo de
+            // verde un instante. En una partida de verdad nadie se queda sin.
+            if (q.getOpponents().isEmpty()) {
+                return -1;
+            }
+        }
+        final java.util.List<PlayerView> leaders = new java.util.ArrayList<>();
+        if (me != null && gv.getPlayers().contains(me)) {
+            leaders.add(me);
+        }
+        boolean teams = false;
+        for (final PlayerView q : gv.getPlayers()) {
+            final int i = indexOfTeam(leaders, q);
+            if (i < 0) {
+                leaders.add(q);
+            } else if (!leaders.get(i).equals(q)) {
+                teams = true;
+            }
+        }
+        return teams ? indexOfTeam(leaders, p) : -1;
+    }
+
+    private static int indexOfTeam(final java.util.List<PlayerView> leaders, final PlayerView p) {
+        for (int i = 0; i < leaders.size(); i++) {
+            if (leaders.get(i).equals(p) || isAlly(leaders.get(i), p)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**

@@ -333,6 +333,12 @@ public final class NeoMain {
                 banner("Draft completo, sin ventana");
                 forge.neo.draft.DraftCheck.run();
                 break;
+            case "seasoncheck":
+                // Una temporada de drafts (DraftSeason): dos drafts de verdad,
+                // los mismos rivales y las cuentas de la clasificacion.
+                banner("Temporada de drafts, sin ventana");
+                forge.neo.draft.SeasonCheck.run();
+                break;
             case "cantplaycheck":
                 banner("Por que no se puede lanzar esa carta");
                 forge.neo.match.CantPlayCheck.run();
@@ -430,6 +436,11 @@ public final class NeoMain {
                 // convocar: la IA no cuenta lo que se gira. Ver TapToPay.
                 banner("Auto-pass: improvisar y convocar");
                 forge.neo.match.ImproviseCheck.run();
+                break;
+            case "attackloopcheck":
+                // La IA dando vueltas al declarar atacantes. Ver AttackLoopBreaker.
+                banner("La IA atascada en su combate: Enduring Innocence");
+                forge.neo.match.AttackLoopCheck.run();
                 break;
             case "aistallcheck":
                 // El vigia de la IA atascada pensando. Ver AiStallWatch.
@@ -666,6 +677,11 @@ public final class NeoMain {
                 // Lo que otras cartas le hacen a esta (Collector Ouphe, Arrest, provocar).
                 banner("Lo que afecta a una carta");
                 forge.neo.card.AffectedCheck.run();
+                break;
+            case "elimcheck":
+                // Cuando y con que cae cada jugador: el cuadro del final y el registro.
+                banner("Cuando y con que cae cada jugador");
+                forge.neo.match.EliminationCheck.run();
                 break;
             case "outcheck":
                 // Has caido en una mesa de 3+: terminar la partida en vez de mirar a las IA.

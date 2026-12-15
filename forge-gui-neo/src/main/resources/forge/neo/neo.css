@@ -106,10 +106,9 @@
     -fx-stroke-width: 3;
 }
 
-/* Invocada este turno: se ve apagada, como en Arena. */
-.card:sick {
-    -fx-opacity: 0.72;
-}
+/* Invocada este turno: ya NO se apaga (Discord, 08-12-2026: apenas se notaba
+   en la mesa y la carta ampliada al pasar el raton salia apagada tambien).
+   Lo dice el reloj de abajo a la izquierda, .card-sick-tag. */
 
 /* ---------- respaldo procedural (sin imagen aun) ---------- */
 
@@ -206,6 +205,14 @@
 /* Fuerza / resistencia: el numero que mas se mira de toda la mesa.
    Va en la esquina donde esta impreso, mas grande que cualquier otra
    pastilla, y cambia de color cuando NO coincide con la carta impresa. */
+/* El nombre en la tira de abajo, con solo el arte (CardNode.ART_ONLY, GitHub #9). */
+.card-art-name {
+    -fx-background-color: rgba(12, 15, 20, 0.78);
+    -fx-text-fill: #E6EBF2;
+    -fx-font-weight: bold;
+    -fx-text-overrun: ellipsis;
+}
+
 .card-pt-row {
     -fx-translate-x: -4;
     -fx-translate-y: -4;
@@ -356,6 +363,20 @@
 .quest-ok {
     -fx-text-fill: -neo-valid;
 }
+
+/* La clasificacion de una temporada de drafts (SeasonScreen). */
+.season-table {
+    -fx-background-color: -neo-panel;
+    -fx-background-radius: 6;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 6;
+    -fx-padding: 14 22 14 22;
+}
+.season-cell { -fx-text-fill: -neo-text; -fx-font-size: 1.05em; }
+.season-cell.season-first { -fx-text-fill: -neo-warn; -fx-font-weight: bold; }
+.season-cell.season-you { -fx-text-fill: -neo-accent; -fx-font-weight: bold; }
+.season-champion { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -neo-warn; }
+.season-champion.draft-won { -fx-text-fill: -neo-valid; }
 
 /* Un mazo ilegal no es un detalle: es que no puedes jugar. */
 /* El cuadro del torneo de draft de la Quest (QuestTournamentScreen). */
@@ -910,6 +931,46 @@
     -fx-text-fill: rgba(27,33,42,0.55);
 }
 
+/* El dado planar (DiceRoll.rollPlanar): oscuro e iridiscente, como el de la
+   caja de Planechase, con el simbolo en negro en relieve. Al caer, el viaje
+   brilla en verde (pasa algo bueno: cambias de plano), el caos en ambar (salta
+   el caos del plano) y el blanco se queda como esta. */
+/* Ojo: el PRIMER fondo de la lista se pinta DEBAJO; la base va primero. */
+.die.planar-die {
+    -fx-background-color:
+        linear-gradient(to bottom right, #164A5C 0%, #0C2430 100%),
+        radial-gradient(center 18% 30%, radius 70%, rgba(47,140,255,1.0) 0%, rgba(47,140,255,0.55) 35%, rgba(47,140,255,0.0) 100%),
+        radial-gradient(center 85% 25%, radius 60%, rgba(62,227,154,0.95) 0%, rgba(62,227,154,0.0) 100%),
+        radial-gradient(center 60% 90%, radius 55%, rgba(41,197,214,0.85) 0%, rgba(41,197,214,0.0) 100%),
+        radial-gradient(center 50% 52%, radius 38%, rgba(12,36,52,0.75) 0%, rgba(12,36,52,0.0) 100%);
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(200,240,255,0.65);
+    -fx-border-radius: 16;
+    -fx-border-width: 1.5;
+}
+
+.die.planar-die:planeswalk {
+    -fx-border-color: #8FE0AE;
+    -fx-border-width: 2.5;
+    -fx-effect: dropshadow(gaussian, rgba(79,180,119,0.9), 30, 0.35, 0, 0);
+}
+
+.die.planar-die:chaos {
+    -fx-border-color: #F2C877;
+    -fx-border-width: 2.5;
+    -fx-effect: dropshadow(gaussian, rgba(224,166,60,0.9), 30, 0.35, 0, 0);
+}
+
+.planar-die-shine {
+    -fx-background-color: radial-gradient(center 30% 22%, radius 45%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.0) 100%);
+    -fx-background-radius: 16;
+}
+
+.planar-die-symbol {
+    -fx-fill: #07090C;
+    -fx-effect: innershadow(gaussian, rgba(160,220,255,0.45), 1.5, 0.0, 0.6, 0.6);
+}
+
 /* ---------- el cartel de "te toca" ---------- */
 
 .turn-banner {
@@ -1359,6 +1420,25 @@
     -fx-border-width: 1;
 }
 
+/* Mareo de invocacion: el reloj, en la misma pastilla oscura que la espada
+   de provocada pero en el color del texto (no es un aviso, es un "todavia no"). */
+.card-sick-tag {
+    -fx-background-color: rgba(8,11,16,0.88);
+    -fx-padding: 2 3 2 3;
+    -fx-background-radius: 4;
+    -fx-border-color: rgba(230,235,242,0.55);
+    -fx-border-radius: 4;
+    -fx-border-width: 1;
+}
+
+.card-sick-clock {
+    -fx-fill: transparent;
+    -fx-stroke: -neo-text;
+    -fx-stroke-width: 1.5;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
 /* Cuantos de un color flotan, en la esquina del simbolo de mana de Forge
    (itch.io, 06-11-2026): encima del dibujo no se leeria. */
 .mana-pip-count {
@@ -1371,6 +1451,16 @@
     -fx-border-radius: 3;
     -fx-border-width: 0.5;
     -fx-padding: 0 2 0 2;
+}
+/* Mana que solo vale para algunas cosas (Shang-Chi, Karolina Dean: 08-12-2026).
+   Un efecto y no un borde: no cambia el tamanyo del pip. El hover (azul) lo
+   tapa mientras estas encima, que es cuando sale la explicacion. */
+.mana-pip-restricted {
+    -fx-effect: dropshadow(gaussian, #E0A63C, 7, 0.65, 0, 0);
+}
+.mana-pip-restricted .mana-pip-count {
+    -fx-border-color: #E0A63C;
+    -fx-text-fill: #E0A63C;
 }
 .mana-pip-icon:hover {
     -fx-effect: dropshadow(gaussian, rgba(74,155,224,0.9), 6, 0.4, 0, 0);
@@ -1476,6 +1566,62 @@
     -fx-background-radius: 3;
     -fx-padding: 1 6 1 6;
 }
+
+/* El color de cada equipo (PlayerBar.setTeam, NeoTeams.teamSlot), con mas
+   de dos lados: una franja a la izquierda de la barra, la pastilla "EQUIPO N"
+   y el punto de su pestanya. Lejos del azul de acento, del ambar de aviso y
+   del rojo de peligro, que en la mesa ya significan otra cosa; el naranja va
+   el quinto para que un 2v2v2 o un 2v2v2v2 no lo use. */
+.team-stripe {
+    -fx-background-radius: 0 3 3 0;
+}
+.team-mark {
+    -fx-font-size: 0.692em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -neo-table-deep;
+    -fx-background-radius: 3;
+    -fx-padding: 1 6 1 6;
+}
+/* tu equipo: el verde de "permitido", como ALIADO */
+.player-bar:team0 .team-stripe,
+.player-bar:team0 .team-mark,
+.player-bar:team0 .ally-mark { -fx-background-color: #4FB477; }
+.team-dot:team0 { -fx-fill: #4FB477; }
+/* violeta */
+.player-bar:team1 .team-stripe,
+.player-bar:team1 .team-mark,
+.player-bar:team1 .ally-mark { -fx-background-color: #A97BF2; }
+.team-dot:team1 { -fx-fill: #A97BF2; }
+/* frambuesa */
+.player-bar:team2 .team-stripe,
+.player-bar:team2 .team-mark,
+.player-bar:team2 .ally-mark { -fx-background-color: #E0569B; }
+.team-dot:team2 { -fx-fill: #E0569B; }
+/* cian */
+.player-bar:team3 .team-stripe,
+.player-bar:team3 .team-mark,
+.player-bar:team3 .ally-mark { -fx-background-color: #3CC4C8; }
+.team-dot:team3 { -fx-fill: #3CC4C8; }
+/* naranja */
+.player-bar:team4 .team-stripe,
+.player-bar:team4 .team-mark,
+.player-bar:team4 .ally-mark { -fx-background-color: #E8823A; }
+.team-dot:team4 { -fx-fill: #E8823A; }
+/* lima */
+.player-bar:team5 .team-stripe,
+.player-bar:team5 .team-mark,
+.player-bar:team5 .ally-mark { -fx-background-color: #C2D046; }
+.team-dot:team5 { -fx-fill: #C2D046; }
+/* pervinca */
+.player-bar:team6 .team-stripe,
+.player-bar:team6 .team-mark,
+.player-bar:team6 .ally-mark { -fx-background-color: #8E9BFF; }
+.team-dot:team6 { -fx-fill: #8E9BFF; }
+/* arena */
+.player-bar:team7 .team-stripe,
+.player-bar:team7 .team-mark,
+.player-bar:team7 .ally-mark { -fx-background-color: #C8A27A; }
+.team-dot:team7 { -fx-fill: #C8A27A; }
 
 /* El desplegable "Equipo" de cada asiento en la pantalla de inicio, como el
    de Forge. Con la piel de .segment: el ComboBox de fabrica de JavaFX es gris
@@ -2881,12 +3027,12 @@
     -fx-text-fill: -neo-text-dim;
 }
 
-/* "● REC" en la mesa mientras se graba una macro */
+/* "▶ Repitiendo" en la mesa mientras el motor repite acciones (macro) */
 .macro-badge {
     -fx-font-size: 0.9em;
     -fx-font-weight: bold;
     -fx-text-fill: #FFFFFF;
-    -fx-background-color: rgba(217, 83, 79, 0.92);
+    -fx-background-color: rgba(74, 155, 224, 0.92);
     -fx-background-radius: 10;
     -fx-padding: 3 10;
 }
@@ -2960,11 +3106,15 @@
 
 /* Grabar / repetir macro, encima del registro. Grabando, en rojo: como el
    "● REC", tiene que verse que todo lo que haces se esta apuntando. */
-.macro-button:recording {
+.macro-button:replaying {
     -fx-opacity: 1;
     -fx-text-fill: #FFFFFF;
-    -fx-background-color: rgba(217, 83, 79, 0.92);
+    -fx-background-color: rgba(74, 155, 224, 0.92);
     -fx-border-color: transparent;
+}
+
+.macro-button:empty {
+    -fx-opacity: 0.55;
 }
 
 /* El registro completo */

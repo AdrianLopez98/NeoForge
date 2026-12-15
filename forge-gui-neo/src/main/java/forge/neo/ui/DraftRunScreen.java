@@ -66,7 +66,26 @@ public class DraftRunScreen extends BorderPane {
 
         /** Volver a la lista de eventos guardados. */
         void back();
+
+        /** El siguiente draft de la temporada ({@link forge.neo.draft.DraftSeason}). */
+        default void nextSeasonDraft(final forge.neo.draft.DraftSeason season) {
+        }
+
+        /** La clasificacion de la temporada. */
+        default void showSeason(final forge.neo.draft.DraftSeason season) {
+        }
     }
+
+    /**
+     * La temporada de este draft, o null si va suelto. Con temporada no hay
+     * modo Arena ni partidas de cuatro ni "repetir la tanda" (cada una
+     * reescribiria la clasificacion: ver {@code DraftRun.canChangeArena}), y al
+     * acabar la tanda lo que toca es el siguiente draft.
+     */
+    private final forge.neo.draft.DraftSeason season;
+
+    /** La clasificacion, leida una vez: para decir en que puesto va cada rival. */
+    private List<forge.neo.draft.DraftSeason.Standing> standings = List.of();
 
     /** Mas de cinco rivales en una mesa no cabe; es el tope de Forge. */
     private static final int MAX_RANDOM = 5;
@@ -86,6 +105,10 @@ public class DraftRunScreen extends BorderPane {
         this.run = run;
         this.cardWidth = cardWidth;
         this.rivals = run.opponents();
+        this.season = run.season();
+        if (season != null) {
+            standings = season.standings(forge.neo.look.NeoLook.playerName());
+        }
         getStyleClass().addAll("table-root", "home");
 
         final boolean eliminated = run.isEliminated();
@@ -117,6 +140,15 @@ public class DraftRunScreen extends BorderPane {
         sub.getStyleClass().add("home-subtitle");
 
         final VBox header = new VBox(4, title, sub, record(run));
+        if (season != null) {
+            // "Temporada 1 · Draft 2 de 5 · Bloomburrow (BLB)", y tu puesto.
+            final Label line = new Label(season.label() + "  ·  " + NeoText.get("season.progress",
+                    season.draftNumber(run.getName()), season.total(), season.productName())
+                    + rankText(-1));
+            line.getStyleClass().add("caption");
+            line.setId("draft-season-line");
+            header.getChildren().add(2, line);
+        }
         header.setAlignment(Pos.CENTER);
         header.setPadding(new Insets(24, 20, 6, 20));
         setTop(header);
@@ -206,6 +238,14 @@ public class DraftRunScreen extends BorderPane {
         back.setMinWidth(Region.USE_PREF_SIZE);
         back.setOnAction(e -> actions.back());
 
+        if (season != null && !(over && !season.canStartNext())) {
+            final Button table = new Button(NeoText.get("season.standings"));
+            table.getStyleClass().add("btn-secondary");
+            table.setId("season-standings");
+            table.setMinWidth(Region.USE_PREF_SIZE);
+            table.setOnAction(e -> actions.showSeason(season));
+            buttons.getChildren().add(table);
+        }
         if (!eliminated) {
             final Button edit = new Button(NeoText.get(count(run.getDeck()) == 0
                     ? "draft.buildDeck" : "draft.editDeck"));
@@ -224,6 +264,21 @@ public class DraftRunScreen extends BorderPane {
             again.setMinWidth(Region.USE_PREF_SIZE);
             again.setOnAction(e -> actions.newDraft());
             buttons.getChildren().add(again);
+        } else if (over && season != null) {
+            final Button next = new Button(season.canStartNext()
+                    ? NeoText.get("season.next", season.started() + 1, season.total())
+                    : NeoText.get("season.standings"));
+            next.getStyleClass().add("btn-primary");
+            next.setId("season-next");
+            next.setMinWidth(Region.USE_PREF_SIZE);
+            next.setOnAction(e -> {
+                if (season.canStartNext()) {
+                    actions.nextSeasonDraft(season);
+                } else {
+                    actions.showSeason(season);
+                }
+            });
+            buttons.getChildren().add(next);
         } else if (over) {
             final Button restart = new Button(NeoText.get("draft.restart"));
             restart.getStyleClass().add(mustBuild ? "btn-secondary" : "btn-primary");
@@ -348,12 +403,30 @@ public class DraftRunScreen extends BorderPane {
                 : NeoText.get("draft.rivalN", chosenRival + 1, rivals.size());
         // Con asientos (DraftSeats), quien es y donde se sento en el draft.
         final java.util.List<forge.neo.draft.DraftSeats.Seat> seats = run.seats();
-        rivalCaption.setText(chosenRival < seats.size()
+        rivalCaption.setText((chosenRival < seats.size()
                 ? caption + "  ·  " + NeoText.get("draft.seat.who", seats.get(chosenRival).name,
                         forge.neo.draft.DraftSeats.whereSits(chosenRival, seats.size()))
-                : caption);
+                : caption) + rankText(chosenRival));
         rivalBox.getChildren().setAll(rivalCaption,
                 strip(rivals.get(chosenRival), cardWidth * 0.9));
+    }
+
+    /**
+     * "  ·  n.º 2 de la temporada (9-3)  ★ lidera la temporada" para ese
+     * rival (o para ti con -1); vacio sin temporada.
+     */
+    private String rankText(final int bot) {
+        for (final forge.neo.draft.DraftSeason.Standing s : standings) {
+            if (s.bot == bot) {
+                // Sin partidas jugadas, "n.º 1 (0-0)" no dice nada: todos lo son.
+                if (!s.played()) {
+                    return "";
+                }
+                return "  ·  " + NeoText.get("season.rank", s.position, s.wins, s.losses)
+                        + (s.leads() && !s.isYou() ? "  " + NeoText.get("season.leaderMark") : "");
+            }
+        }
+        return "";
     }
 
     /**

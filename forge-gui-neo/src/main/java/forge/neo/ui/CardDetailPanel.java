@@ -233,6 +233,10 @@ public class CardDetailPanel extends ScrollPane {
         // y en color de aviso: es justo lo que la carta no dice.
         final List<forge.neo.card.AffectedBy.Line> hits = forge.neo.card.AffectedBy.of(current);
         final StringBuilder sb = new StringBuilder();
+        // Y el mareo de invocacion, que la mesa ensenya con un reloj.
+        if (current.isSick()) {
+            sb.append(NeoText.get("zoom.sick"));
+        }
         for (final forge.neo.card.AffectedBy.Line l : hits) {
             if (sb.length() > 0) {
                 sb.append('\n');
@@ -240,8 +244,8 @@ public class CardDetailPanel extends ScrollPane {
             sb.append("⚠ ").append(l.text().contains(l.source()) ? l.text() : l.source() + ": " + l.text());
         }
         affected.setText(sb.toString());
-        affected.setVisible(!hits.isEmpty());
-        affected.setManaged(!hits.isEmpty());
+        affected.setVisible(sb.length() > 0);
+        affected.setManaged(sb.length() > 0);
 
         final Image img = CardImages.get(st.getImageKey());
         big.setImage(img);

@@ -171,7 +171,12 @@ public class LimitedEventsScreen extends BorderPane {
                         run.opponents().size());
         // Con nombre propio, los temas de Jumpstart pasan a la segunda linea.
         final String themes = run.getLabel() != null ? run.themes() : null;
-        final Label detail = new Label((themes != null ? themes + "  ·  " : "")
+        // De una temporada: "Temporada 1 · Draft 2 de 5".
+        final forge.neo.draft.DraftSeason season = run.season();
+        final String inSeason = season == null ? ""
+                : season.label() + " · " + NeoText.get("season.progress",
+                        season.draftNumber(run.getName()), season.total(), "").replaceAll("[\\s·]+$", "") + "  ·  ";
+        final Label detail = new Label(inSeason + (themes != null ? themes + "  ·  " : "")
                 + NeoText.get("events.detail", deck, state)
                 + (run.isArena() ? "  ·  " + NeoText.get("events.arena") : ""));
         detail.getStyleClass().add("home-subtitle");

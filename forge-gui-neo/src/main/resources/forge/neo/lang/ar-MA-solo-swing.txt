@@ -93,6 +93,7 @@ htmlLaunchZeppelin
 htmlPhaseTooltipFmt
 latestArtOpt
 lblAbilities
+lblAbilityIcon
 lblAboutForge
 lblAdd4ofcard
 lblAddAPlayer
@@ -151,8 +152,10 @@ lblCardCatalog
 lblCardDesigner
 lblCardDetail
 lblCardEditionTypeList
+lblCardID
 lblCardListTitle
 lblCardMouseOver
+lblCardName
 lblCardNameAndCost
 lblCardPicture
 lblCardPreview
@@ -254,6 +257,17 @@ lblDraftPicksLabel
 lblDraftTournamentsError
 lblDragToChangeCrop
 lblDrawOrder
+lblDualCardBoxArrangeOrder
+lblDualCardBoxAutoTooltip
+lblDualCardBoxAvailable
+lblDualCardBoxEmpty
+lblDualCardBoxEmptyDest
+lblDualCardBoxEmptyPool
+lblDualCardBoxMoveAllBackToPool
+lblDualCardBoxMoveAllToDest
+lblDualCardBoxSelectedAtLeast
+lblDualCardBoxSelectedCount
+lblDuelCommanderDeckEditor
 lblEnableAutoPass
 lblEnchantmentCardCount
 lblEnteraDecimal
@@ -377,11 +391,7 @@ lblLogShowCardImages
 lblLogVerbosityHigh
 lblLogVerbosityLow
 lblLogVerbosityMedium
-lblMacroPlayTooltip
-lblMacroPlayUnavailableTooltip
 lblMacroPlaybackActiveTooltip
-lblMacroRecordStartTooltip
-lblMacroRecordStopTooltip
 lblMatchesperGauntlet
 lblMaximize
 lblMenuShortcuts
@@ -428,10 +438,10 @@ lblOpenNetworkLog
 lblOpenNetworkLogs
 lblOpeningMainWindow
 lblOptions
-lblOtherCardsInLibrary
 lblPackNCards
 lblPanelTabs
 lblPastResults
+lblPerpetualManaCost
 lblPersonalRating
 lblPickaContest
 lblPileby
@@ -447,6 +457,7 @@ lblPlayerZoneNCardSortStatus
 lblPlayerZoneNOfMCardSortStatus
 lblPleaseFirstSelectAPuzzleFromList
 lblPleaseTitleBoxNameYourDeck
+lblPowerOrToughness
 lblPowerRange
 lblPrefArtExpansionOnly
 lblPreventCardOverlap
@@ -470,7 +481,6 @@ lblQuestModeDraftTournament
 lblQuestModeDuels
 lblQuestRename
 lblQuestTournamentDeckEditor
-lblQuests
 lblQuickCommanderGauntletBuilder
 lblQuickGauntletBuilder
 lblQuickGauntlets
@@ -495,6 +505,7 @@ lblRemoveSmallCreatures
 lblRemovecard
 lblRenameQuestTo
 lblRenameThisQuest
+lblRepeatActionsUnavailableTooltip
 lblReportBug
 lblRestoreDown
 lblRewardsError
@@ -569,9 +580,11 @@ lblRogueCompleteRun
 lblRogueContinueRun
 lblRogueContinuumEngine
 lblRogueContinuumRevive
+lblRogueContributedBy
 lblRogueCook
 lblRogueCookDescription
 lblRogueCouldNotGenerateDeck
+lblRogueCouldNotGeneratePlanebound
 lblRogueCureWounds
 lblRogueCurrentRun
 lblRogueCursed
@@ -594,6 +607,7 @@ lblRogueDescriptionLabel
 lblRogueDevChestLootOverride
 lblRogueDevGainEchoes
 lblRogueDevGainSparks
+lblRogueDevGeneratePlanebound
 lblRogueDevLockCommanders
 lblRogueDevMaxAether
 lblRogueDevNextNode
@@ -618,6 +632,7 @@ lblRogueEffect
 lblRogueEffects
 lblRogueEffectsCount
 lblRogueElitePlanebound
+lblRogueEmbark
 lblRogueEncounterAPlaneboundToUnlockItsDeck
 lblRogueEndRun
 lblRogueEndingChoice
@@ -630,13 +645,16 @@ lblRogueEnterSanctum
 lblRogueEvent
 lblRogueEventCompleted
 lblRogueEventTooltip
+lblRogueExperimentalCommanders
 lblRogueFellow
 lblRogueFixedCardSelectionCount
+lblRogueFreeRerollsRemaining
 lblRogueFullLifeAndNoWounds
 lblRogueFullRest
 lblRogueGainLifeAndCureWounds
 lblRogueGainedLife
 lblRogueGainedNpcReward
+lblRogueGeneratePlanebound
 lblRogueGlobalStats
 lblRogueGoEndless
 lblRogueGold
@@ -671,6 +689,7 @@ lblRogueLoot
 lblRogueLostCarryCards
 lblRogueMania
 lblRogueMap
+lblRogueMapLifeTotal
 lblRogueMatchNotStarted
 lblRogueMatchStatistics
 lblRogueMatchesLost
@@ -725,6 +744,7 @@ lblRogueRerollPlane
 lblRogueRerollPlaneCount
 lblRogueRerollPlanebound
 lblRogueRerollsRemaining
+lblRogueResetAether
 lblRogueResetAetherworks
 lblRogueResetAetherworksConfirm
 lblRogueResetGameProgression
@@ -754,9 +774,11 @@ lblRogueRunsStarted
 lblRogueRunsWon
 lblRogueSanctum
 lblRogueSanctumTooltip
+lblRogueSavedPlanebound
 lblRogueScroll
 lblRogueSeenCards
 lblRogueSeenTraits
+lblRogueSelectAct
 lblRogueSelectCardsToBuy
 lblRogueSelectOffersToBuy
 lblRogueSetNPCProgressLevels
@@ -820,8 +842,7 @@ lblSHORTCUT_CARDOVERLAYS
 lblSHORTCUT_CARD_ZOOM
 lblSHORTCUT_CONCEDE
 lblSHORTCUT_ENDTURN
-lblSHORTCUT_MACRO_NEXT_ACTION
-lblSHORTCUT_MACRO_RECORD
+lblSHORTCUT_IGNORE_FOR_AUTO_PASS
 lblSHORTCUT_MACRO_REPEAT_ACTIONS
 lblSHORTCUT_PANELTABS
 lblSHORTCUT_SHOWCOMBAT
@@ -890,7 +911,6 @@ lblTotalSide
 lblToughnessRange
 lblTrueRandom
 lblUnableStartServerPortAlreadyUse
-lblUnableToLoadDeckUrl
 lblUndetermined
 lblUndock
 lblUnlockDistanceMultiplier

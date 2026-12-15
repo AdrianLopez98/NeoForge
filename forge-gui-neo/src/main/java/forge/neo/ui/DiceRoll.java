@@ -164,6 +164,114 @@ public final class DiceRoll extends VBox {
         running.play();
     }
 
+    /**
+     * <b>El dado planar</b> (Discord, 03-12-2026). Hasta ahora era un d6 con
+     * numeros, y un "3" no decia que no pasaba nada: parecia que el dado
+     * fallaba. Ahora es el de la mesa de verdad, oscuro e iridiscente, con
+     * cuatro caras en blanco, una de caos y una de viaje
+     * ({@link forge.neo.match.PlanarDieArt}). Rueda igual que los otros y cae
+     * en lo que ha salido; al caer, el viaje brilla en verde, el caos en ambar
+     * y el blanco se queda apagado. Debajo, que ha salido y que significa.
+     *
+     * @param face lo que ha salido: {@code chaos}, {@code planeswalk} o {@code blank}
+     * @param text quien tira y que ha salido, o vacio
+     * @param what que significa esa cara, o vacio
+     * @param done al terminar (o si se corta), una sola vez
+     */
+    public void rollPlanar(final String face, final String text, final String what,
+                           final Runnable done) {
+        finish();
+        onDone = done;
+        final String shown = text == null || text.isBlank() ? ""
+                : what == null || what.isBlank() ? text : text + "\n" + what;
+        caption.setText(shown);
+        caption.setOpacity(0);
+        caption.setVisible(!shown.isEmpty());
+        caption.setManaged(caption.isVisible());
+
+        final double size = UiScale.px(96);
+        final StackPane die = new StackPane();
+        die.getStyleClass().addAll("die", "planar-die");
+        die.setMinSize(size, size);
+        die.setPrefSize(size, size);
+        die.setMaxSize(size, size);
+        // El brillo de la cara de arriba: una mancha clara que no se mueve con
+        // el simbolo, como la luz de la mesa sobre un dado de verdad.
+        final javafx.scene.layout.Region shine = new javafx.scene.layout.Region();
+        shine.getStyleClass().add("planar-die-shine");
+        shine.setMouseTransparent(true);
+        final javafx.scene.shape.SVGPath symbol = new javafx.scene.shape.SVGPath();
+        symbol.getStyleClass().add("planar-die-symbol");
+        // La caja del simbolo es de 100 x 100; ocupa el 84 % de la cara.
+        final double k = size * 0.84 / 100.0;
+        symbol.setScaleX(k);
+        symbol.setScaleY(k);
+        // Una caja fija, para que el escalado no mueva el centro segun el simbolo.
+        final javafx.scene.Group holder = new javafx.scene.Group(symbol);
+        final StackPane centered = new StackPane(holder);
+        centered.setMouseTransparent(true);
+        die.getChildren().addAll(shine, centered);
+        row.getChildren().setAll(die);
+        setOpacity(0);
+        setVisible(true);
+        setManaged(true);
+        requestLayout();
+
+        final Random rnd = new Random();
+        final Timeline tumble = new Timeline();
+        final int steps = 9;
+        double t = 0;
+        // Cada paso, una cara distinta de la anterior: si no, con cuatro en
+        // blanco el dado se quedaria quieto y no pareceria que rueda.
+        final String[] last = {null};
+        for (int s = 0; s < steps; s++) {
+            t += 45 + s * 12;
+            final boolean end = s == steps - 1;
+            tumble.getKeyFrames().add(new KeyFrame(Duration.millis(t), e -> {
+                String f = end ? forge.neo.match.PlanarDieArt.face(face) : null;
+                while (f == null || (!end && f.equals(last[0]))) {
+                    f = forge.neo.match.PlanarDieArt.tumbling(rnd.nextInt(6));
+                }
+                last[0] = f;
+                final String p = forge.neo.match.PlanarDieArt.path(f);
+                symbol.setContent(p == null ? "" : p);
+                symbol.setVisible(p != null);
+            }));
+        }
+        final double lift = UiScale.px(60);
+        final double turns = (rnd.nextBoolean() ? -1 : 1) * (360 + rnd.nextInt(180));
+        die.setRotate(turns);
+        tumble.getKeyFrames().add(new KeyFrame(Duration.ZERO,
+                new KeyValue(die.rotateProperty(), turns),
+                new KeyValue(die.translateYProperty(), 0)));
+        tumble.getKeyFrames().add(new KeyFrame(Duration.millis(t * 0.4),
+                new KeyValue(die.translateYProperty(), -lift, Interpolator.EASE_OUT)));
+        tumble.getKeyFrames().add(new KeyFrame(Duration.millis(t),
+                new KeyValue(die.rotateProperty(), 0, Interpolator.EASE_OUT),
+                new KeyValue(die.translateYProperty(), 0, Interpolator.EASE_IN)));
+        tumble.setOnFinished(e -> {
+            final String f = forge.neo.match.PlanarDieArt.face(face);
+            die.pseudoClassStateChanged(PLANESWALK, forge.neo.match.PlanarDieArt.PLANESWALK.equals(f));
+            die.pseudoClassStateChanged(CHAOS, forge.neo.match.PlanarDieArt.CHAOS.equals(f));
+        });
+
+        final FadeTransition in = new FadeTransition(Duration.millis(150), this);
+        in.setFromValue(0);
+        in.setToValue(1);
+        final FadeTransition says = new FadeTransition(Duration.millis(150), caption);
+        says.setFromValue(0);
+        says.setToValue(1);
+        // Un poco mas que los numericos: aqui hay dos lineas que leer.
+        final PauseTransition hold = new PauseTransition(Duration.millis(1100));
+        final FadeTransition out = new FadeTransition(Duration.millis(220), this);
+        out.setFromValue(1);
+        out.setToValue(0);
+
+        running = new SequentialTransition(in, tumble, says, hold, out);
+        running.setOnFinished(e -> finish());
+        running.play();
+    }
+
     /** Los quita y avisa, si quedaba alguien esperando. */
     public void finish() {
         if (running != null) {
@@ -184,4 +292,6 @@ public final class DiceRoll extends VBox {
 
     private static final javafx.css.PseudoClass MAX = javafx.css.PseudoClass.getPseudoClass("max");
     private static final javafx.css.PseudoClass MIN = javafx.css.PseudoClass.getPseudoClass("min");
+    private static final javafx.css.PseudoClass PLANESWALK = javafx.css.PseudoClass.getPseudoClass("planeswalk");
+    private static final javafx.css.PseudoClass CHAOS = javafx.css.PseudoClass.getPseudoClass("chaos");
 }

@@ -109,7 +109,12 @@ public final class RogueScriptedPrompts implements RoguePrompts {
     @Override
     public SanctumAnswer sanctum(final SanctumOffer offer, final RogueRun run) {
         lastRestEnabled = offer.restEnabled();
-        lastRestNoLife = run != null && run.getDescensionLevel() >= 6;
+        // Sin vida que ganar: Descension 6, o el contrato de Street of Greed
+        // ("You cannot gain Life during the Run"; salio en la bateria del
+        // 30-11-2026, por azar del camino).
+        lastRestNoLife = run != null && (run.getDescensionLevel() >= 6
+                || run.getActiveEventEffects().contains(
+                        forge.gamemodes.rogue.effect.EventEffect.STREET_OF_GREED_ACCEPT));
         return new SanctumAnswer(offer.restEnabled() ? SanctumPick.HEAL : SanctumPick.REFLECT, null);
     }
 

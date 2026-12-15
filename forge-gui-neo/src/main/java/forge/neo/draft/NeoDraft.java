@@ -72,6 +72,17 @@ public final class NeoDraft implements PackSource {
         return seats;
     }
 
+    /**
+     * Sienta a estos rivales en vez de repartirlos de nuevo: los de una
+     * temporada ({@link DraftSeason}) son los mismos en todos sus drafts. Solo
+     * si cuadran con los asientos del motor; si no, se quedan los repartidos.
+     */
+    public void useSeats(final List<DraftSeats.Seat> fixed) {
+        if (fixed != null && !fixed.isEmpty() && seats != null && fixed.size() == seats.size()) {
+            seats = new java.util.ArrayList<>(fixed);
+        }
+    }
+
     @Override
     public String passNote() {
         return DraftSeats.passNote(seats, round());

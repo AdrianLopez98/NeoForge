@@ -250,6 +250,33 @@ public final class QuestCupCheck {
                 "tres rondas: cuartos, semifinal y final");
         r = NeoQuestCup.record(true);
         ok &= check(r != null && r.stage == NeoQuestCup.Stage.CHAMPION, "y se gana");
+        NeoQuestCup.dismiss();
+
+        // 5. Un mundo al azar (Random Pioneer): su gestor de duelos es el LDA de
+        //    Forge, cuyo getAllDuels() sale VACIO. El cuadro se sorteaba y luego
+        //    no salia el mazo de ningun rival (Discord, 10-12-2026).
+        forge.gamemodes.quest.QuestWorld lda = null;
+        for (final forge.gamemodes.quest.QuestWorld w : NeoQuestWorlds.all()) {
+            if (forge.gamemodes.quest.QuestWorld.PIONEERWORLDNAME.equals(w.getName())) {
+                lda = w;
+            }
+        }
+        if (check(lda != null && NeoQuestWorlds.travelTo(lda), "se viaja a Random Pioneer")) {
+            ok &= check(FModel.getQuest().getDuelsManager() instanceof forge.gamemodes.quest.QuestEventLDADuelManager,
+                    "con el gestor de duelos al azar de Forge");
+            FModel.getQuest().getAssets().addCredits(50_000);
+            final String problem = NeoQuestCup.deckProblem();
+            ok &= check(problem == null, "el mazo vale ahi" + (problem == null ? "" : ": " + problem));
+            ok &= check(NeoQuestCup.pay(), "se entra al torneo de Random Pioneer");
+            ok &= check(NeoQuestCup.seatNames().size() == 8, "8 asientos: " + NeoQuestCup.seatNames());
+            ok &= check(NeoQuestCup.myRivals().size() == 1 && NeoQuestCup.rivalDecks().size() == 1,
+                    "el rival trae su mazo: " + NeoQuestCup.rivalNames());
+            final List<Integer> others = NeoQuestCup.watchableTables();
+            ok &= check(!others.isEmpty() && NeoQuestCup.tableDecks(others.get(0)).size() == 2,
+                    "y las otras mesas tambien se pueden mirar");
+        } else {
+            ok = false;
+        }
         return ok;
     }
 }

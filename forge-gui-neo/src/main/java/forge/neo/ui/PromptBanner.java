@@ -517,6 +517,21 @@ public class PromptBanner extends VBox {
      * una partida local: el espejo del stack se repinta con cada evento, y el
      * evento que levanta el aviso trae otro detras.
      */
+    /**
+     * La carta grande del cartel si ahora mismo ensenya {@code cv}, o null. De
+     * ahi salen las flechas a los objetivos de un hechizo del stack (su carta
+     * no esta en la mesa): ver {@code TableScreen.STACK_ARROWS}.
+     */
+    public javafx.scene.Node cardShowing(final forge.game.card.CardView cv) {
+        final forge.game.card.CardView shown = card.getCard();
+        if (cv == null || shown == null || !isVisible() || getScene() == null
+                || !body.getChildren().contains(card)) {
+            return null;
+        }
+        final boolean same = cv.getId() > 0 ? cv.getId() == shown.getId() : cv == shown;
+        return same ? card : null;
+    }
+
     public boolean isAlerting() {
         return onOk != null;
     }

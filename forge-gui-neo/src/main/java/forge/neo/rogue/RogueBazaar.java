@@ -94,32 +94,34 @@ class RogueBazaar {
         RogueEffectComposite.INSTANCE.onBeforeBazaar(bazaarCtx, currentRun);
         NPCEncounterComposite.INSTANCE.onBeforeBazaar(bazaarCtx, currentRun, RogueMetaProgress.getInstance());
 
-        CardSelectionContext selCtx = createBazaarSelectionContext(currentRun);
-        int freeRerolls = selCtx.freeRerolls;
-        int rerollCount = 0;
+        int paidRerollCount = 0;
         int selectedBazaarTab = 0;
         RoguePrompts.BazaarAnswer dialogResult;
+        boolean rerollRequested;
         do {
+            CardSelectionContext selCtx = CardRewardHelper.createCardSelectionContext(currentRun, paidRerollCount, true);
             List<BazaarItem> inventory = buildOrdinaryBazaarRollInventory(currentRun, rogueDeck, bazaarCtx, selCtx);
             if (inventory.isEmpty()) {
                 Logger.error("No cards available in Bazaar inventory.");
                 return List.of();
             }
 
-            String rerollLabel = CardRewardHelper.buildRerollLabel(freeRerolls, rerollCount);
-            boolean rerollEnabled =
-                CardRewardHelper.canAffordReroll(freeRerolls, rerollCount, currentRun.getCurrentGold());
+            boolean rerollEnabled = selCtx.rerollLabel != null && currentRun.hasEnoughGold(selCtx.rerollCost);
             CodexHelper.recordBazaarInventory(currentRun, inventory);
-            dialogResult =
-                showBazaarDialog(inventory, currentRun, bazaarCtx, rerollLabel, rerollEnabled, selectedBazaarTab);
+            dialogResult = showBazaarDialog(inventory, currentRun, bazaarCtx, selCtx.rerollLabel, rerollEnabled,
+                selectedBazaarTab);
             selectedBazaarTab = dialogResult.tab();
             rogueDeck.discardRewardOptions(getRewardPoolCards(inventory));
 
-            if (dialogResult.reroll()) {
-                spendRerollCostIfNeeded(currentRun, freeRerolls, rerollCount);
-                rerollCount++;
+            rerollRequested = rerollEnabled && dialogResult.reroll();
+            if (rerollRequested) {
+                if (selCtx.rerollCost > 0) {
+                    currentRun.spendGold(selCtx.rerollCost);
+                    paidRerollCount++;
+                }
+                RogueEffectComposite.INSTANCE.onCardOfferReroll(selCtx.rerollCost, currentRun);
             }
-        } while (dialogResult.reroll());
+        } while (rerollRequested);
 
         List<PaperCard> purchasedDeckCards = applyBazaarPurchases(currentRun, rogueDeck, bazaarCtx,
             dialogResult.bought(), false);
@@ -144,15 +146,6 @@ class RogueBazaar {
         RoguePrompts.BazaarAnswer answer = map.prompts().bazaar(inventory, currentRun, bazaarCtx.title,
             rerollLabel, rerollEnabled, selectedBazaarTab);
         return answer == null ? new RoguePrompts.BazaarAnswer(false, Set.of(), selectedBazaarTab) : answer;
-    }
-
-    private void spendRerollCostIfNeeded(RogueRun currentRun, int freeRerolls, int rerollCount) {
-        if (rerollCount < freeRerolls) {
-            return;
-        }
-
-        int cost = CardRewardHelper.getRerollCost(rerollCount - freeRerolls);
-        currentRun.spendGold(cost);
     }
 
     private void showNpcBazaarPurchaseDialogs(BazaarContext bazaarCtx) {
@@ -186,12 +179,6 @@ class RogueBazaar {
         BazaarContext bazaarCtx = new BazaarContext();
         bazaarCtx.title = Localizer.getInstance().getMessage("lblRogueBazaar");
         return bazaarCtx;
-    }
-
-    private CardSelectionContext createBazaarSelectionContext(RogueRun currentRun) {
-        CardSelectionContext selCtx = new CardSelectionContext();
-        RogueEffectComposite.INSTANCE.onCardSelection(selCtx, currentRun);
-        return selCtx;
     }
 
     private List<BazaarItem> buildOrdinaryBazaarInventory(RogueRun currentRun, RogueDeck rogueDeck,

@@ -127,18 +127,12 @@ final class RogueCardEffects {
     }
 
     private static void addSelectedCommanders(EffectResultContext ctx, Deck deck, List<PaperCard> added) {
+        forge.deck.CardPool commandZone = deck.getOrCreate(DeckSection.Commander);
         if (ctx.replaceCurrentCardsInAddSection) {
-            List<PaperCard> removedCommanders = new ArrayList<>(deck.getCommanders());
-            if (!removedCommanders.isEmpty()) {
-                for (PaperCard commander : removedCommanders) {
-                    deck.getOrCreate(DeckSection.Commander).remove(commander);
-                }
-                ctx.removedCards = removedCommanders;
-            }
+            ctx.removedCards = deck.getCommanders();
+            commandZone.clear();
         }
-        for (PaperCard card : added) {
-            deck.getOrCreate(DeckSection.Commander).add(card);
-        }
+        commandZone.addAllFlat(added);
     }
 
     private static void handleCardRewardTrigger(final RoguePrompts prompts, EffectResultContext ctx,

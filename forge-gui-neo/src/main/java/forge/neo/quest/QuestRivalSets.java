@@ -9,9 +9,11 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import forge.deck.Deck;
+import forge.deck.DeckFormat;
 import forge.gamemodes.quest.QuestEvent;
 import forge.localinstance.properties.ForgeConstants;
 import forge.model.FModel;
+import forge.neo.deck.GeneratedDecks;
 
 /**
  * <b>Los rivales, con las expansiones de la Quest</b>: marcado al crearla y
@@ -194,9 +196,14 @@ public final class QuestRivalSets {
     /**
      * El mazo de un rival de mesa (torneo, Coliseo) con las expansiones de la
      * Quest si los rivales estan marcados, como en los duelos de siempre; si
-     * no, el mismo. Determinista por {@code key} y expansiones.
+     * no, el mismo. Determinista por {@code key} y expansiones. Y sin las
+     * vetadas ({@link #withoutBanned}), marcados o no.
      */
     public static Deck limitDeck(final String key, final Deck original) {
+        return withoutBanned(limitToSets(key, original));
+    }
+
+    private static Deck limitToSets(final String key, final Deck original) {
         final Set<String> codes = original == null ? null : sets();
         if (codes == null) {
             return original;
@@ -225,6 +232,21 @@ public final class QuestRivalSets {
         }
     }
 
+    /**
+     * El mazo de un rival sin las cartas vetadas
+     * ({@link GeneratedDecks#RIVAL_BANNED}, una basica en su sitio): lo mismo
+     * que en Ascenso, pedido despues para la Quest (Discord, 12-12-2026). Con
+     * la marca o sin ella, y despues de convertir. Si no lleva ninguna devuelve
+     * el mismo mazo; si la lleva, una copia: el de Forge no se toca.
+     */
+    static Deck withoutBanned(final Deck deck) {
+        if (deck == null) {
+            return null;
+        }
+        return GeneratedDecks.without(deck, deck.has(forge.deck.DeckSection.Commander)
+                ? DeckFormat.Commander : DeckFormat.Constructed, GeneratedDecks.RIVAL_BANNED);
+    }
+
     /** El mazo convertido, o null si no se deja (o sale vacio). */
     private static Deck convert(final QuestEvent event, final Deck original, final Set<String> codes) {
         final boolean commander = FModel.getQuest().getDeckConstructionRules()
@@ -240,25 +262,26 @@ public final class QuestRivalSets {
     }
 
     /**
-     * Convierte el mazo del rival de este duelo, si toca. Devuelve lo que hay
-     * que hacer al acabar (volver a poner el original); nunca null.
+     * Convierte el mazo del rival de este duelo, si toca, y le quita las
+     * vetadas ({@link #withoutBanned}) toque o no. Devuelve lo que hay que
+     * hacer al acabar (volver a poner el original); nunca null.
      */
     public static Runnable apply(final QuestEvent event) {
-        final Set<String> codes = sets();
-        if (event == null || codes == null) {
-            return () -> { };
-        }
-        final Deck original = safeDeck(event);
+        final Deck original = event == null ? null : safeDeck(event);
         if (original == null) {
             return () -> { };
         }
+        final Set<String> codes = sets();
         try {
-            final Deck converted = convert(event, original, codes);
-            if (converted == null) {
+            final Deck converted = codes == null ? null : convert(event, original, codes);
+            final Deck played = withoutBanned(converted == null ? original : converted);
+            if (played == original) {
                 return () -> { };
             }
-            event.setEventDeck(converted);
-            System.out.println("[quest] rival " + event.getTitle() + " con las expansiones " + codes);
+            event.setEventDeck(played);
+            if (converted != null) {
+                System.out.println("[quest] rival " + event.getTitle() + " con las expansiones " + codes);
+            }
             return () -> event.setEventDeck(original);
         } catch (final RuntimeException e) {
             // Un mazo que no se deja convertir juega como siempre: mejor un

@@ -123,6 +123,56 @@ public class DraftSetupScreen extends BorderPane {
     /** Cual de las tres preguntas esta contestando ahora mismo. */
     private Mode mode = Mode.SET;
 
+    /**
+     * Cuantos drafts tiene la temporada que se empieza, o 0 para un draft
+     * suelto, que es lo de siempre y lo de fabrica (Discord, 03-12-2026; ver
+     * {@link forge.neo.draft.DraftSeason}). Lo lee quien abre los sobres.
+     */
+    private int seasonDrafts = Integer.getInteger("neo.draft.season", 0);
+
+    public int seasonDrafts() {
+        return seasonDrafts;
+    }
+
+    /**
+     * "Temporada: Un draft · 3 · 5 · 7". Con pastillas, como el resto de la
+     * pantalla; la explicacion, en la ayuda de la etiqueta.
+     */
+    private HBox seasonRow() {
+        final Label label = new Label(NeoText.get("draftNew.season"));
+        label.getStyleClass().add("caption");
+        final javafx.scene.control.Tooltip tip = new javafx.scene.control.Tooltip(
+                NeoText.get("draftNew.season.tip"));
+        tip.setWrapText(true);
+        tip.setMaxWidth(UiScale.px(420));
+        label.setTooltip(tip);
+        final HBox row = new HBox(6, label);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setId("draft-season");
+        final List<Button> segments = new ArrayList<>();
+        final int[] values = new int[forge.neo.draft.DraftSeason.LENGTHS.length + 1];
+        for (int i = 0; i < forge.neo.draft.DraftSeason.LENGTHS.length; i++) {
+            values[i + 1] = forge.neo.draft.DraftSeason.LENGTHS[i];
+        }
+        for (final int value : values) {
+            final Button b = new Button(value == 0 ? NeoText.get("draftNew.season.off")
+                    : NeoText.get("draftNew.season.n", value));
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.setTooltip(tip);
+            b.pseudoClassStateChanged(SELECTED, value == seasonDrafts);
+            b.setOnAction(e -> {
+                seasonDrafts = value;
+                for (final Button x : segments) {
+                    x.pseudoClassStateChanged(SELECTED, x == b);
+                }
+            });
+            segments.add(b);
+        }
+        row.getChildren().addAll(segments);
+        return row;
+    }
+
     public DraftSetupScreen(final Actions actions) {
         getStyleClass().addAll("table-root", "home");
 
@@ -223,7 +273,7 @@ public class DraftSetupScreen extends BorderPane {
         final HBox neighborsRow = new HBox(10, neighbors, editNeighbors);
         neighborsRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(neighbors, Priority.SOMETIMES);
-        final VBox left = new VBox(4, chosenLabel, neighborsRow);
+        final VBox left = new VBox(4, chosenLabel, neighborsRow, seasonRow());
         left.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(left, Priority.SOMETIMES);
 

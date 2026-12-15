@@ -243,7 +243,8 @@ public class SettingsPanel extends VBox {
                         v.endsWith("%") ? Integer.parseInt(v.replace("%", "")) : 100)));
 
         // --- el tamanyo de la mano (GitHub #2, 28-11-2026) ---
-        final int[] handPcts = {100, 125, 150, 175, 200};
+        // Y por debajo del 100 % (Discord, 07-12-2026): mas sitio para la mesa.
+        final int[] handPcts = {50, 75, 100, 125, 150, 175, 200};
         final String[] handLabels = new String[handPcts.length];
         for (int i = 0; i < handPcts.length; i++) {
             handLabels[i] = handPcts[i] + "%";
@@ -395,6 +396,26 @@ public class SettingsPanel extends VBox {
         getChildren().add(toggleRow(NeoText.get("settings.ptCardStyle"),
                 NeoSettings.getBool(forge.neo.card.PtBoxStyle.CARD_STYLE, false), on -> {
                     NeoSettings.setBool(forge.neo.card.PtBoxStyle.CARD_STYLE, on);
+                    NeoSettings.save();
+                }));
+
+        // --- las cartas de la mesa con solo el arte ---
+        //
+        // GitHub #9, 06-12-2026 (como en Arena). Apagado de fabrica. Se nota en
+        // el siguiente refresco. Ver forge.neo.card.CardNode.ART_ONLY.
+        getChildren().add(toggleRow(NeoText.get("settings.tableArtOnly"),
+                NeoSettings.getBool(forge.neo.card.CardNode.ART_ONLY, false), on -> {
+                    NeoSettings.setBool(forge.neo.card.CardNode.ART_ONLY, on);
+                    NeoSettings.save();
+                }));
+
+        // --- la lealtad abajo a la derecha, encima de la impresa ---
+        //
+        // Discord, 02-12-2026 (un mazo de 19 planeswalkers). Apagado de
+        // fabrica (Ana). Ver forge.neo.card.CounterHelp.LOYALTY_BOTTOM_RIGHT.
+        getChildren().add(toggleRow(NeoText.get("settings.loyaltyBottomRight"),
+                NeoSettings.getBool(forge.neo.card.CounterHelp.LOYALTY_BOTTOM_RIGHT, false), on -> {
+                    NeoSettings.setBool(forge.neo.card.CounterHelp.LOYALTY_BOTTOM_RIGHT, on);
                     NeoSettings.save();
                 }));
 
@@ -726,6 +747,15 @@ public class SettingsPanel extends VBox {
         getChildren().add(toggleRow(NeoText.get("settings.confirmHandAbility"),
                 NeoSettings.confirmHandAbility(), on -> {
                     NeoSettings.setBool(NeoSettings.CONFIRM_HAND_ABILITY, on);
+                    NeoSettings.save();
+                }));
+
+        // --- y antes de cerrar la ventana con una partida a medias ---
+        // (idea del fork de un jugador, 08-12-2026). Encendido de fabrica:
+        // cerrar no se deshace. Ver CloseGuard.
+        getChildren().add(toggleRow(NeoText.get("settings.closeGuard"),
+                CloseGuard.enabled(), on -> {
+                    NeoSettings.setBool(CloseGuard.SETTING, on);
                     NeoSettings.save();
                 }));
 
@@ -1136,6 +1166,14 @@ public class SettingsPanel extends VBox {
                     NeoSettings.save();
                     host.refreshTable();
                 }));
+        // Las fases abajo, como MTGO (Discord, 03-12-2026).
+        getChildren().add(toggleRow(NeoText.get("settings.railAtBottom"),
+                NeoSettings.getBool(NeoSettings.RAIL_AT_BOTTOM, false),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.RAIL_AT_BOTTOM, on);
+                    NeoSettings.save();
+                    host.refreshTable();
+                }));
 
         // --- la carta grande del stack en mitad de la mesa ---
         //
@@ -1157,6 +1195,15 @@ public class SettingsPanel extends VBox {
                     NeoSettings.setBool(NeoSettings.STACK_BANNER_BRIEF, on);
                     NeoSettings.save();
                     host.refreshTable();
+                }));
+        // Flechas del hechizo de arriba del stack a sus objetivos (idea del
+        // fork de un jugador, 08-12-2026). Encendido de fabrica: es la flecha
+        // que ya tienen las habilidades de la mesa. Ver TableScreen.stackNodeOf.
+        getChildren().add(toggleRow(NeoText.get("settings.stackArrows"),
+                NeoSettings.getBool(TableScreen.STACK_ARROWS, true),
+                on -> {
+                    NeoSettings.setBool(TableScreen.STACK_ARROWS, on);
+                    NeoSettings.save();
                 }));
         getChildren().add(toggleRow(NeoText.get("settings.stackBanner.edit"),
                 NeoSettings.stackBannerEditable(),
@@ -1191,6 +1238,19 @@ public class SettingsPanel extends VBox {
                 NeoSettings.stackSameCards(),
                 on -> {
                     NeoSettings.setBool(NeoSettings.STACK_SAME, on);
+                    NeoSettings.save();
+                    host.refreshTable();
+                }));
+
+        // --- las tierras, por el mana que dan ---
+        //
+        // Discord, 01-12-2026: en Commander la fila de tierras es larguisima y
+        // muchas son duales que en la mesa hacen lo mismo. Apagado de fabrica.
+        // Ver LandOrder.manaStackKey.
+        getChildren().add(toggleRow(NeoText.get("settings.stackLandsByMana"),
+                NeoSettings.stackLandsByMana(),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.STACK_LANDS_BY_MANA, on);
                     NeoSettings.save();
                     host.refreshTable();
                 }));
@@ -1619,6 +1679,20 @@ public class SettingsPanel extends VBox {
         handNote.setMaxWidth(UiScale.px(560));
         handNote.setMinHeight(Region.USE_PREF_SIZE);
         getChildren().add(handNote);
+        // Si la ventana se congela, apuntar que hacia cada hilo (FreezeWatch;
+        // idea del fork de un jugador, 08-12-2026). Encendido de fabrica: no
+        // se ve nada mientras la ventana va bien.
+        getChildren().add(toggleRow(NeoText.get("settings.freezeReport"),
+                NeoSettings.getBool(forge.neo.platform.FreezeWatch.SETTING, true),
+                on -> {
+                    NeoSettings.setBool(forge.neo.platform.FreezeWatch.SETTING, on);
+                    NeoSettings.save();
+                    if (on) {
+                        forge.neo.platform.FreezeWatch.start();
+                    } else {
+                        forge.neo.platform.FreezeWatch.stop();
+                    }
+                }));
         final Label detailNote = new Label(NeoText.get("settings.detailLog.note",
                 forge.neo.match.DetailLog.file().getPath()));
         detailNote.getStyleClass().add("home-subtitle");
@@ -1712,7 +1786,7 @@ public class SettingsPanel extends VBox {
 
         // --- volumen ---
         getChildren().add(sliderRow(NeoText.get("settings.sfx"),
-                0, 100, NeoSettings.getInt(NeoSettings.SOUND_VOLUME, NeoSettings.SOUND_VOLUME_DEFAULT), 5,
+                0, 100, NeoSettings.getInt(NeoSettings.SOUND_VOLUME, NeoSettings.SOUND_VOLUME_DEFAULT), 2,
                 v -> {
                     NeoSettings.setInt(NeoSettings.SOUND_VOLUME, (int) Math.round(v));
                     NeoSettings.save();
@@ -1721,7 +1795,7 @@ public class SettingsPanel extends VBox {
                 v -> String.format(java.util.Locale.ROOT, "%.0f", v)));
 
         getChildren().add(sliderRow(NeoText.get("settings.music"),
-                0, 100, NeoSettings.getInt(NeoSettings.MUSIC_VOLUME, NeoSettings.MUSIC_VOLUME_DEFAULT), 5,
+                0, 100, NeoSettings.getInt(NeoSettings.MUSIC_VOLUME, NeoSettings.MUSIC_VOLUME_DEFAULT), 2,
                 v -> {
                     NeoSettings.setInt(NeoSettings.MUSIC_VOLUME, (int) Math.round(v));
                     NeoSettings.save();

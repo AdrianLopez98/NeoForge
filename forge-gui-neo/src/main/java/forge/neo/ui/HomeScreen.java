@@ -901,7 +901,7 @@ et}) y no se tocan.
                 replaceDeck(deck, r.saved());
                 select(r.saved());
                 fillGrid();
-                Toast.show(NeoText.get("home.updateLink.done", deck.getName(), r.added()));
+                Toast.show(NeoText.get("home.updateLink.done", r.saved().getName(), r.added()));
             });
         }, "neo-update-link");
         t.setDaemon(true);
@@ -2169,7 +2169,6 @@ et}) y no se tocan.
                             resizeTeams();
                             showArchenemyChoice();
                             showTwoHeadedChoice();
-                            showDuelChoice();
                             rebuildOpponentRow();
                             updateSummary();
                         }),
@@ -2852,9 +2851,31 @@ et}) y no se tocan.
                 final List<Deck> from = ready.isEmpty() ? pool : ready;
                 pick = from.get(i % from.size());
             }
+            // Duel Commander (03-12-2026): con su lista de prohibidas (Sol Ring)
+            // casi ningun mazo de fabrica es legal, y el rival acababa con TU
+            // mazo. Ahi, como el lobby de Forge (RandomDeckGenerator), uno
+            // generado por Forge con las reglas del formato.
+            if (format == forge.neo.match.NeoFormat.DUEL_COMMANDER
+                    && (pick == null || (mine != null && mine.getName().equals(pick.getName())))) {
+                final Deck generated = generatedDuelCommanderDeck();
+                if (generated != null) {
+                    pick = generated;
+                }
+            }
             out.add(pick);
         }
         return out;
+    }
+
+    /** Un mazo de Duel Commander generado por Forge para la IA, o null si falla. */
+    private static Deck generatedDuelCommanderDeck() {
+        try {
+            // El de siempre (selector de rival, torneo, sala en red): Forge y limpio.
+            return forge.neo.deck.GeneratedDecks.commanderDeck(true, forge.game.GameType.DuelCommander);
+        } catch (final RuntimeException e) {
+            System.err.println("[neo] Duel Commander: no se pudo generar un mazo para la IA: " + e);
+            return null;
+        }
     }
 
     /**
@@ -2915,8 +2936,7 @@ et}) y no se tocan.
     private Region variantChoice() {
         final Label label = new Label(NeoText.get("home.variant"));
         label.getStyleClass().add("caption");
-        final VBox box = new VBox(4, label, planechaseChoice(), archenemyChoice(), twoHeadedChoice(),
-                duelChoice());
+        final VBox box = new VBox(4, label, planechaseChoice(), archenemyChoice(), twoHeadedChoice());
         box.setAlignment(Pos.CENTER_LEFT);
         final boolean applies = forge.neo.match.Planechase.appliesTo(format.getGameType());
         box.setVisible(applies);
@@ -3009,43 +3029,6 @@ et}) y no se tocan.
         twoHeadedRow = row;
         showTwoHeadedChoice();
         return row;
-    }
-
-    /**
-     * <b>Duel Commander</b> (GitHub #5): un boton que se enciende y se apaga,
-     * solo en Commander con un rival. 20 vidas cada uno; lo demas, el Commander
-     * de siempre. Ver {@code forge.neo.match.DuelCommander}.
-     */
-    private Region duelChoice() {
-        final Button b = new Button(NeoText.get("home.duelCommander"));
-        b.setId("home-duel-commander");
-        b.getStyleClass().add("segment");
-        b.setMinWidth(Region.USE_PREF_SIZE);
-        b.pseudoClassStateChanged(SELECTED, NeoSettings.duelCommander());
-        b.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("home.duelCommander.tip")));
-        b.setOnAction(e -> {
-            final boolean on = !NeoSettings.duelCommander();
-            NeoSettings.setBool(NeoSettings.DUEL_COMMANDER, on);
-            NeoSettings.save();
-            b.pseudoClassStateChanged(SELECTED, on);
-            updateSummary();
-        });
-        final HBox row = new HBox(4, b);
-        row.setAlignment(Pos.CENTER_LEFT);
-        duelRow = row;
-        showDuelChoice();
-        return row;
-    }
-
-    private Region duelRow;
-
-    /** Duel Commander solo en Commander con un rival. */
-    private void showDuelChoice() {
-        if (duelRow != null) {
-            final boolean show = opponents == 1 && format.getGameType() == forge.game.GameType.Commander;
-            duelRow.setVisible(show);
-            duelRow.setManaged(show);
-        }
     }
 
     private Button twoHeadedButton;

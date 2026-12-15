@@ -92,4 +92,123 @@ public final class LandOrder {
         out.sort(Comparator.comparing(keys::get));
         return out;
     }
+
+    // ---------------------------------------------------------------
+    // Apilar las tierras por el mana que dan (Discord, 01-12-2026: "stack
+    // lands by mana they produce and not by name ... Lands make a very long
+    // line on the bottom in commander-like formats"). Ajuste apagado de
+    // fabrica: NeoSettings.STACK_LANDS_BY_MANA.
+    // ---------------------------------------------------------------
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> MANA_KEYS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Lo que dice "esta tierra hace lo mismo que aquella": las opciones de maná
+     * que da al girarla, ordenadas ("B,G"), o {@code null} si no se puede
+     * apilar con otras de nombre distinto. Un Forest y una tierra que solo
+     * dice "{T}: Add {G}" dan "G"; Overgrown Tomb (tipos Swamp Forest) y
+     * Woodland Cemetery ("Combo B G") dan "B,G"; Gruul Turf ("R G" de una
+     * vez) da "RG", que no es lo mismo.
+     *
+     * <p>Solo si girarla para maná es <b>lo unico</b> que hace en la mesa:
+     * sin otras habilidades activadas (Rogue's Passage), sin coste mas que
+     * {T}, sin nada detras del maná (las de dolor: Karplusan Forest te hace
+     * daño), sin estaticas (Urborg) ni disparos que no sean al entrar. Lo de
+     * entrar girada ("unless you control...") da igual: ya ha entrado. Y nunca
+     * si ahora es criatura. Se mira el GUION (por nombre, una vez), no lo que
+     * la carta tiene ahora: con Blood Moon seguirian apiladas por lo impreso.
+     */
+    public static String manaStackKey(final CardView cv) {
+        final CardStateView st = cv == null ? null : cv.getCurrentState();
+        if (st == null || st.getName() == null || st.getName().isEmpty()) {
+            return null;
+        }
+        final CardTypeView type = st.getType();
+        if (type == null || !type.isLand() || type.isCreature()) {
+            return null;
+        }
+        final String key = MANA_KEYS.computeIfAbsent(st.getName(), LandOrder::scriptManaKey);
+        return key.isEmpty() ? null : key;
+    }
+
+    /** "" si no se apila por maná. */
+    static String scriptManaKey(final String name) {
+        try {
+            final CardRules rules = forge.StaticData.instance().getCommonCards().getRules(name, false);
+            if (rules == null || rules.getOtherPart() != null) {
+                return "";
+            }
+            return manaKeyOf(rules.getMainPart());
+        } catch (final RuntimeException e) {
+            return "";
+        }
+    }
+
+    /** La clave de una cara, o "" (publica para el comprobador). */
+    public static String manaKeyOf(final forge.card.ICardFace face) {
+        if (face == null || face.getType() == null || !face.getType().isLand()) {
+            return "";
+        }
+        final java.util.TreeSet<String> options = new java.util.TreeSet<>();
+        for (int i = 0; i < BASIC_TYPES.length; i++) {
+            if (face.getType().hasSubtype(BASIC_TYPES[i])) {
+                options.add(MagicColor.toShortString(BASIC_COLORS[i]));
+            }
+        }
+        for (final String a : face.getAbilities()) {
+            final Map<String, String> params = params(a);
+            if (!"Mana".equals(params.get("AB")) || !"T".equals(params.get("Cost"))) {
+                return "";
+            }
+            for (final String k : params.keySet()) {
+                if (!ALLOWED_MANA_PARAMS.contains(k)) {
+                    return "";
+                }
+            }
+            final String produced = params.get("Produced");
+            if (produced == null || produced.isBlank()) {
+                return "";
+            }
+            final String amount = params.getOrDefault("Amount", "1");
+            if (produced.startsWith("Combo ") && "1".equals(amount)) {
+                for (final String one : produced.substring(6).trim().split("\\s+")) {
+                    options.add(one);
+                }
+            } else {
+                options.add(produced.replace(" ", "") + ("1".equals(amount) ? "" : "x" + amount));
+            }
+        }
+        if (face.getStaticAbilities() != null && face.getStaticAbilities().iterator().hasNext()) {
+            return "";
+        }
+        for (final String t : face.getTriggers()) {
+            final Map<String, String> params = params(t);
+            if (!"ChangesZone".equals(params.get("Mode")) || !"Battlefield".equals(params.get("Destination"))
+                    || !"Card.Self".equals(params.get("ValidCard"))) {
+                return "";
+            }
+        }
+        for (final String k : face.getKeywords()) {
+            if (!k.toLowerCase(Locale.ROOT).contains("cycling")) {
+                return "";
+            }
+        }
+        return options.isEmpty() ? "" : String.join(",", options);
+    }
+
+    private static final java.util.Set<String> ALLOWED_MANA_PARAMS =
+            java.util.Set.of("AB", "Cost", "Produced", "Amount", "SpellDescription", "AILogic");
+
+    /** "AB$ Mana | Cost$ T | Produced$ G" -> {AB=Mana, Cost=T, Produced=G}. */
+    private static Map<String, String> params(final String line) {
+        final Map<String, String> out = new HashMap<>();
+        for (final String part : line.split("\\|")) {
+            final int d = part.indexOf('$');
+            if (d > 0) {
+                out.put(part.substring(0, d).trim(), part.substring(d + 1).trim());
+            }
+        }
+        return out;
+    }
 }

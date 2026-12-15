@@ -168,8 +168,7 @@ public final class DraftDeckContext implements DeckContext {
 
     /** Visible en el paquete: lo usa tambien {@link NetPoolContext}. */
     static boolean isBasic(final PaperCard card) {
-        return card != null && card.getRules() != null
-                && card.getRules().getType().isBasicLand();
+        return forge.neo.deck.DeckEditor.isFreeBasic(card);
     }
 
     /** Igual que {@code DeckEditor.normalized}: junta aventura y hechizo, o carta de ambientacion. */

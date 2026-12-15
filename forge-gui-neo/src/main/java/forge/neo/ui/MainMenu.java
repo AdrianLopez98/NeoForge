@@ -1210,7 +1210,8 @@ public class MainMenu extends BorderPane {
                 : format == NeoFormat.OATHBREAKER ? ModeArt.Mode.OATHBREAKER
                 : ModeArt.Mode.STANDARD;
         return modeCard(art, format.getLabel(), format.getDescription(),
-                count == 0 ? NeoText.get("menu.noDecks") : NeoText.get("menu.deckCount", count),
+                count == 0 ? NeoText.get("menu.noDecks")
+                        : count == 1 ? NeoText.get("home.deckCount.one") : NeoText.get("menu.deckCount", count),
                 true, () -> actions.play(format));
     }
 

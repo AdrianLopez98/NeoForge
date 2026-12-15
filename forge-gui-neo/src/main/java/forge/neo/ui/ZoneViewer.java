@@ -355,6 +355,28 @@ public class ZoneViewer extends VBox {
         getChildren().addAll(heading, scroll, footer);
     }
 
+    /**
+     * Varios visores en pestanyas: la fila de pestanyas encima y el visor de
+     * la elegida debajo. Ver {@code TableScreen.showZones}. Es su propia clase
+     * para que quien cierra "el visor de zona" la reconozca igual.
+     */
+    public static final class Tabs extends javafx.scene.layout.StackPane {
+        private final javafx.scene.Node row;
+
+        public Tabs(final javafx.scene.Node row) {
+            this.row = row;
+            setMaxWidth(Region.USE_PREF_SIZE);
+            setMaxHeight(Region.USE_PREF_SIZE);
+            setPickOnBounds(false);
+        }
+
+        /** Pone el visor de la pestanya elegida, con la fila de pestanyas DENTRO, en lugar del titulo. */
+        public void show(final ZoneViewer viewer) {
+            viewer.getChildren().set(0, row);
+            getChildren().setAll(viewer);
+        }
+    }
+
     private static String summary(final int total, final int hidden) {
         if (hidden == 0) {
             return total == 1 ? NeoText.get("count.card")

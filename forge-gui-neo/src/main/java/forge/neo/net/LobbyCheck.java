@@ -160,16 +160,31 @@ public final class LobbyCheck {
             Deck hostDeck = null;
             Deck guestDeck = null;
             if (needsDeck) {
-                final List<Deck> decks = format.decks();
+                final List<Deck> decks = new java.util.ArrayList<>(format.decks());
                 System.out.printf(Locale.ROOT, "  Mazos de %s disponibles: %d%n",
                         format, decks.size());
+                // Duel Commander (GitHub #11): con su lista de prohibidas casi
+                // ningun preconstruido es legal y en unos datos limpios queda
+                // uno. Lo que falte, generado por Forge, como hace la sala
+                // para la IA (NeoLobby.generateDeck). El generado va al
+                // ANFITRION: el invitado busca el suyo por nombre en sus datos,
+                // y uno generado no esta alli.
+                final int stored = decks.size();
+                while (decks.size() < 2) {
+                    final Deck generated = NeoLobby.generateDeck(format);
+                    if (generated == null) {
+                        break;
+                    }
+                    decks.add(generated);
+                }
                 if (decks.size() < 2) {
                     System.out.printf(Locale.ROOT,
                             "  FALLO: hacen falta al menos 2 mazos de %s%n", format);
                     return;
                 }
-                hostDeck = decks.get(0);
-                guestDeck = decks.get(1);
+                final boolean generatedOne = stored < 2;
+                hostDeck = decks.get(generatedOne ? 1 : 0);
+                guestDeck = decks.get(generatedOne ? 0 : 1);
                 System.out.printf(Locale.ROOT, "  Anfitrion: %s | Invitado: %s%n",
                         hostDeck.getName(), guestDeck.getName());
             } else {
@@ -210,6 +225,23 @@ public final class LobbyCheck {
                         NeoLobby.variants(lobby).contains(GameType.Commander));
             }
 
+            // -Dneo.lobby.check.2hg=together|apart (05-12-2026, Discord): la
+            // partida de Two-Headed Giant. Las parejas las pone la sala por
+            // asiento (0+1 contra 2+3) y el invitado se sienta en el primer
+            // hueco libre: con "apart" se sienta antes una IA en el 1, asi el
+            // invitado cae en el 2 y juega CONTRA el anfitrion.
+            final String twoHeadedWanted = System.getProperty("neo.lobby.check.2hg", "").trim();
+            final boolean twoHeaded = !twoHeadedWanted.isEmpty();
+            final boolean twoHeadedApart = "apart".equalsIgnoreCase(twoHeadedWanted);
+            if (twoHeadedApart) {
+                lobby.applyToSlot(1, NeoLobby.aiSeatEvent(lobby));
+                if (hostDeck != null) {
+                    lobby.applyToSlot(1, UpdateLobbyPlayerEvent.deckUpdate(hostDeck));
+                }
+                lobby.applyToSlot(1, UpdateLobbyPlayerEvent.isReadyUpdate(true));
+                lobby.addSlot();
+            }
+
             // ---- 2. el invitado, en su propio proceso ----
             final AtomicReference<String> guestResult = new AtomicReference<>();
             // El invitado se llama IGUAL que el anfitrion, y es deliberado:
@@ -227,7 +259,7 @@ public final class LobbyCheck {
                 return;
             }
 
-            final boolean sat = waitUntil(() -> NeoLobby.activeSlots(lobby).size() >= 2, 180_000);
+            final boolean sat = waitUntil(() -> seatOf(lobby, LobbySlotType.REMOTE) >= 0, 180_000);
             System.out.printf(Locale.ROOT, "  Lobby: %s%n", NeoLobby.describe(lobby));
             ok &= check("el invitado se ha sentado", sat);
             if (!sat) {
@@ -361,6 +393,25 @@ public final class LobbyCheck {
             // bandera para que la prueba de siempre siga siendo la de siempre.
             final boolean teams = Boolean.getBoolean("neo.lobby.check.teams");
             int ai2Seat = -1;
+            if (twoHeaded && !twoHeadedApart) {
+                lobby.addSlot();
+                ai2Seat = lobby.getNumberOfSlots() - 1;
+                lobby.applyToSlot(ai2Seat, NeoLobby.aiSeatEvent(lobby));
+                if (hostDeck != null) {
+                    lobby.applyToSlot(ai2Seat, UpdateLobbyPlayerEvent.deckUpdate(hostDeck));
+                }
+                lobby.applyToSlot(ai2Seat, UpdateLobbyPlayerEvent.isReadyUpdate(true));
+            }
+            if (twoHeaded) {
+                NeoLobby.setTwoHeaded(lobby, true);
+                ok &= check("Two-Headed Giant puesto en la sala", NeoLobby.twoHeadedOn(lobby));
+                ok &= check("cuatro asientos y los cuatro ocupados", NeoLobby.twoHeadedSeatsOk(lobby));
+                ok &= check("parejas por asiento, como Forge (" + teams(lobby) + ")",
+                        "0,0,1,1".equals(teams(lobby)));
+                final boolean together = lobby.getSlot(hostSeat).getTeam() == lobby.getSlot(guestSeat).getTeam();
+                ok &= check(twoHeadedApart ? "anfitrion e invitado en equipos CONTRARIOS"
+                        : "anfitrion e invitado en el MISMO equipo", together != twoHeadedApart);
+            }
             if (teams) {
                 lobby.addSlot();
                 ai2Seat = lobby.getNumberOfSlots() - 1;
@@ -445,9 +496,13 @@ public final class LobbyCheck {
             final int seated = hostUi.getGameView() == null ? 0
                     : hostUi.getGameView().getPlayers().size();
             System.out.printf(Locale.ROOT, "  Jugadores en la mesa: %d%n", seated);
-            ok &= check(teams ? "la partida ha arrancado con las dos IA (2 humanos + 2 IA)"
+            ok &= check(teams || twoHeaded ? "la partida ha arrancado con las dos IA (2 humanos + 2 IA)"
                             : "la partida ha arrancado CON la IA dentro (2 humanos + 1 IA)",
-                    seated == (teams ? 4 : 3));
+                    seated == (teams || twoHeaded ? 4 : 3));
+            if (twoHeaded) {
+                ok &= checkTwoHeadedReachedGame(hostUi, format == NeoFormat.COMMANDER,
+                        lobby.getSlot(guestSeat).getName(), !twoHeadedApart);
+            }
             if (teams) {
                 ok &= checkTeamsReachedGame(hostUi);
             }
@@ -534,6 +589,28 @@ public final class LobbyCheck {
                 // El registro del invitado se escribe con los eventos que le
                 // llegan (NeoMatchUI.feedGuestLog). Vacio = "Nothing has
                 // happened yet" tras una partida entera (itch.io, 29-09-2026).
+                if (twoHeaded) {
+                    // Two-Headed Giant visto desde SU mesa: el companyero, la
+                    // vida compartida y, si juega con el anfitrion, el turno
+                    // del anfitrion como suyo (NeoMatchUI.isMyTurn).
+                    ok &= check("el invitado ve a su companyero (" + field(res, "companyeros", "?") + ")",
+                            "1".equals(field(res, "companyeros", "?")));
+                    ok &= check("y su equipo con la vida de 2HG (" + field(res, "vidaEquipo", "?") + ")",
+                            String.valueOf(format == NeoFormat.COMMANDER ? 60 : 30)
+                                    .equals(field(res, "vidaEquipo", "?")));
+                    System.out.printf(Locale.ROOT,
+                            "  Invitado: %s muestras con vida distinta a su companyero, %s con el turno del companyero%n",
+                            field(res, "vidaDistinta", "?"), field(res, "turnosDeEquipo", "?"));
+                    ok &= check("y nunca con una vida distinta a la de su companyero",
+                            "0".equals(field(res, "vidaDistinta", "?")));
+                    // El motor publica como "del turno" al primero del equipo
+                    // (PhaseHandler.teamLead): jugando con el anfitrion es el
+                    // anfitrion, y el invitado tiene que verlo como suyo.
+                    if (!twoHeadedApart) {
+                        ok &= check("y ve el turno de su equipo cuando lo lleva su companyero",
+                                positiveField(res, "turnosDeEquipo"));
+                    }
+                }
                 final String entries = field(res, "registro", "0");
                 ok &= check("el registro del invitado tiene lo que ha pasado (" + entries + " entradas)",
                         !"0".equals(entries) && !"-1".equals(entries));
@@ -547,6 +624,7 @@ public final class LobbyCheck {
             ok &= checkFormats();
             ok &= checkArchenemyRules();
             ok &= checkPlanechaseRules();
+            ok &= checkTwoHeadedRules();
             ok &= checkServerPhrases();
             ok &= checkBuildStamp();
             ok &= checkHostChatHasAName();
@@ -702,6 +780,106 @@ public final class LobbyCheck {
         ok &= check("la partida siguiente se vuelven a sortear (no se repiten los mismos)",
                 l.getSlot(0).getDeck() != given);
         NeoLobby.setArchenemy(l, NeoLobby.Archenemy.OFF);
+        return ok;
+    }
+
+    /**
+     * <b>Two-Headed Giant en la partida</b>, desde el anfitrion: la variante,
+     * cada uno con un companyero y dos rivales, la vida de salida (30, o 60
+     * en Commander) igual en cada pareja, y el invitado donde tiene que estar.
+     */
+    private static boolean checkTwoHeadedReachedGame(final NeoMatchUI hostUi, final boolean commander,
+                                                     final String guestName, final boolean withHost) {
+        final forge.game.GameView gv = hostUi.getGameView();
+        if (gv == null || gv.getGame() == null) {
+            return check("hay partida para mirar Two-Headed Giant", false);
+        }
+        boolean ok = check("la partida es de Two-Headed Giant",
+                gv.getGame().getRules().hasAppliedVariant(GameType.TwoHeadedGiant));
+        final int life = commander ? 60 : 30;
+        boolean pairs = true;
+        boolean lives = true;
+        forge.game.player.PlayerView host = null;
+        forge.game.player.PlayerView guest = null;
+        for (final forge.game.player.PlayerView p : gv.getPlayers()) {
+            int mates = 0;
+            for (final forge.game.player.PlayerView o : gv.getPlayers()) {
+                if (o.getId() != p.getId() && p.sharesTeamWith(o)) {
+                    mates++;
+                    lives &= o.getLife() == p.getLife();
+                }
+            }
+            System.out.printf(Locale.ROOT, "  %s: %d companyero(s), %d rival(es), %d vidas%n",
+                    p.getName(), mates, p.getOpponents().size(), p.getLife());
+            pairs &= mates == 1 && p.getOpponents().size() == 2;
+            if (hostUi.isLocalPlayer(p)) {
+                host = p;
+            } else if (p.getName() != null && guestName != null && p.getName().contains(guestName)) {
+                guest = p;
+            }
+        }
+        ok &= check("cada uno con 1 companyero y 2 rivales", pairs);
+        ok &= check("cada pareja con la misma vida", lives);
+        ok &= check("la vida de 2HG (" + life + ")", host != null && host.getLife() == life);
+        if (host != null && guest != null) {
+            ok &= check(withHost ? "el invitado juega CON el anfitrion" : "el invitado juega CONTRA el anfitrion",
+                    host.sharesTeamWith(guest) == withHost);
+        }
+        return ok;
+    }
+
+    /**
+     * <b>Two-Headed Giant en la sala, en frio</b> (05-12-2026): las trampas de
+     * los equipos. Forge quita la variante al poner Planechase o Rumble pero
+     * deja las parejas, y cambiar de modo tampoco las toca.
+     */
+    private static boolean checkTwoHeadedRules() {
+        final ServerGameLobby l = new ServerGameLobby();
+        // [LOCAL, AI, AI, AI]
+        l.getSlot(1).setType(LobbySlotType.AI);
+        l.addSlot();
+        l.getSlot(2).setType(LobbySlotType.AI);
+        l.addSlot();
+        l.getSlot(3).setType(LobbySlotType.AI);
+        NeoLobby.setFormat(l, NeoFormat.COMMANDER);
+        boolean ok = check("2HG: apagado de salida", !NeoLobby.twoHeadedOn(l));
+        NeoLobby.setTwoHeaded(l, true);
+        ok &= check("2HG: se enciende, con las parejas por asiento (" + teams(l) + ")",
+                NeoLobby.twoHeadedOn(l) && "0,0,1,1".equals(teams(l)));
+        ok &= check("y sigue siendo Commander", NeoLobby.formatOf(l) == NeoFormat.COMMANDER);
+        NeoLobby.setFormat(l, NeoFormat.ESTANDAR);
+        ok &= check("pasar a Estandar lo conserva (" + teams(l) + ")",
+                NeoLobby.twoHeadedOn(l) && NeoLobby.formatOf(l) == NeoFormat.ESTANDAR
+                        && "0,0,1,1".equals(teams(l)));
+        NeoLobby.setFormat(l, NeoFormat.BRAWL);
+        ok &= check("en Brawl no hay 2HG, y cada uno a su equipo (" + teams(l) + ")",
+                !NeoLobby.twoHeadedOn(l) && NeoLobby.formatOf(l) == NeoFormat.BRAWL
+                        && "0,1,2,3".equals(teams(l)) && !NeoLobby.twoHeadedAllowed(NeoFormat.BRAWL));
+        NeoLobby.setFormat(l, NeoFormat.COMMANDER);
+        NeoLobby.setTwoHeaded(l, true);
+        NeoLobby.setPlanechase(l, true);
+        ok &= check("poner Planechase lo quita, con las parejas (" + teams(l) + ")",
+                NeoLobby.planechaseOn(l) && !NeoLobby.twoHeadedOn(l) && "0,1,2,3".equals(teams(l)));
+        NeoLobby.setTwoHeaded(l, true);
+        ok &= check("y ponerlo quita Planechase", NeoLobby.twoHeadedOn(l) && !NeoLobby.planechaseOn(l));
+        NeoLobby.setArchenemy(l, NeoLobby.Archenemy.ALL);
+        ok &= check("Archenemy Rumble lo quita, con las parejas (" + teams(l) + ")",
+                !NeoLobby.twoHeadedOn(l) && "0,1,2,3".equals(teams(l)));
+        NeoLobby.setTwoHeaded(l, true);
+        ok &= check("y ponerlo quita Archenemy",
+                NeoLobby.twoHeadedOn(l) && NeoLobby.archenemyOf(l) == NeoLobby.Archenemy.OFF
+                        && "0,0,1,1".equals(teams(l)));
+        NeoLobby.setFormat(l, NeoFormat.MOMIR);
+        ok &= check("en Momir no hay 2HG (" + teams(l) + ")",
+                !NeoLobby.twoHeadedOn(l) && "0,1,2,3".equals(teams(l)));
+        NeoLobby.setFormat(l, NeoFormat.COMMANDER);
+        NeoLobby.setTwoHeaded(l, true);
+        ok &= check("con cuatro asientos ocupados, vale", NeoLobby.twoHeadedSeatsOk(l));
+        l.getSlot(3).setType(LobbySlotType.OPEN);
+        ok &= check("con un hueco libre, no (Forge no deja empezar)", !NeoLobby.twoHeadedSeatsOk(l));
+        NeoLobby.setTwoHeaded(l, false);
+        ok &= check("y se apaga deshaciendo las parejas (" + teams(l) + ")",
+                !NeoLobby.twoHeadedOn(l) && "0,1,2,3".equals(teams(l)));
         return ok;
     }
 
@@ -897,6 +1075,22 @@ public final class LobbyCheck {
                     f.getLabel(), d == null ? "(sin mazo)" : d.getName());
             ok &= check("la IA encuentra mazo en " + f.getLabel(), d != null);
         }
+
+        // Duel Commander (GitHub #11): la variante de Forge puesta de verdad
+        // (sin ella startGame jugaria Commander a 40 vidas), y la IA con un
+        // mazo que pase SU lista de prohibidas, que es lo que mira startGame
+        // con ENFORCE_DECK_LEGALITY; si no, la partida no empieza.
+        NeoLobby.setFormat(l, NeoFormat.DUEL_COMMANDER);
+        ok &= check("Duel Commander: la variante esta aplicada y sin la de Commander",
+                NeoLobby.variants(l).contains(GameType.DuelCommander)
+                        && !NeoLobby.variants(l).contains(GameType.Commander));
+        ok &= check("y en Duel Commander no hay Two-Headed Giant (como en local)",
+                !NeoLobby.twoHeadedAllowed(NeoFormat.DUEL_COMMANDER));
+        final Deck duel = NeoLobby.randomAiDeck(NeoFormat.DUEL_COMMANDER);
+        final String duelProblem = duel == null ? "sin mazo"
+                : GameType.DuelCommander.getDeckFormat().getDeckConformanceProblem(duel);
+        ok &= check("y la IA lleva un mazo legal en Duel Commander"
+                + (duelProblem == null ? "" : " (" + duelProblem + ")"), duelProblem == null);
 
         // Los textos de la fila del modo y del enlace a la guia. Sin esto lo
         // que sale en pantalla es la clave, que es lo que pasa siempre que se

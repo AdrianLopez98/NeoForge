@@ -868,16 +868,21 @@ public class BattlefieldPane extends Pane {
         int unique = 0;
         for (final CardView cv : cards) {
             final String key;
-            if (cv != null && canGroup(cv) && (cv.isToken() || sameCardsStack(cv))) {
+            // Las tierras por el mana que dan, con el ajuste (Discord,
+            // 01-12-2026): un Forest y una que solo da {G} en la misma pila.
+            final String landMana = cv != null && !cv.isToken() && canGroup(cv) && landsByMana(cv)
+                    ? forge.neo.card.LandOrder.manaStackKey(cv) : null;
+            if (cv != null && canGroup(cv) && (landMana != null || cv.isToken() || sameCardsStack(cv))) {
                 final CardStateView st = cv.getCurrentState();
-                key = (cv.isToken() ? "tok|" : "same|") + (st == null ? "?" : st.getName())
-                        + "|" + countersKey(cv)
-                        + "|" + linkedKey(cv)
+                key = (landMana != null ? "land|" + landMana
+                        : (cv.isToken() ? "tok|" : "same|") + (st == null ? "?" : st.getName())
                         + "|" + (st == null ? "" : st.getPower() + "/" + st.getToughness())
                         // El tipo, los colores y lo que hace: una Soldier artefacto
                         // de Myrel no es la Soldier de Mobilize, aunque se llamen
                         // igual y las dos sean 1/1 (Discord, 02-11-2026).
-                        + "|" + (st == null ? "" : st.getType() + "|" + st.getColors() + "|" + st.getAbilityText())
+                        + "|" + (st == null ? "" : st.getType() + "|" + st.getColors() + "|" + st.getAbilityText()))
+                        + "|" + countersKey(cv)
+                        + "|" + linkedKey(cv)
                         + "|" + cv.isTapped()
                         + "|" + cv.isSick()
                         + "|" + cv.isAttacking()
@@ -911,6 +916,21 @@ public class BattlefieldPane extends Pane {
      * boca abajo, fuera de fase, copia de otra carta, el comandante, o sin id
      * estable.
      */
+    /**
+     * Si esta tierra se apila por el mana que da (NeoSettings.STACK_LANDS_BY_MANA):
+     * con las mismas excepciones que {@link #sameCardsStack}, pero aunque
+     * "Apilar las cartas iguales" este apagado.
+     */
+    private static boolean landsByMana(final CardView cv) {
+        if (!forge.neo.NeoSettings.stackLandsByMana() || cv.getId() < 0) {
+            return false;
+        }
+        if (cv.isFaceDown() || cv.isPhasedOut() || cv.isCloned() || cv.isCommander()) {
+            return false;
+        }
+        return !hasAttached(cv);
+    }
+
     private static boolean sameCardsStack(final CardView cv) {
         if (!forge.neo.NeoSettings.stackSameCards() || cv.getId() < 0) {
             return false;

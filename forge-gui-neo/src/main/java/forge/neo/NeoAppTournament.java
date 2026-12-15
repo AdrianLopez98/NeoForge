@@ -42,9 +42,10 @@ final class NeoAppTournament {
         app.scene.setRoot(new forge.neo.ui.TournamentSetupScreen(app.cardWidth,
                 new forge.neo.ui.TournamentSetupScreen.Actions() {
                     @Override
-                    public void start(final Deck deck, final int size, final NeoFormat format) {
+                    public void start(final Deck deck, final int size, final NeoFormat format,
+                                      final java.util.List<Deck> rivalPool) {
                         final forge.neo.tournament.NeoTournament t =
-                                forge.neo.tournament.NeoTournament.start(deck, size, format);
+                                forge.neo.tournament.NeoTournament.start(deck, size, format, rivalPool);
                         if (t == null) {
                             app.showMainMenu();
                             return;

@@ -72,6 +72,9 @@ public class CardStackNode extends Pane {
         Rtl.keepLtr(this);
         this.size = size;
         this.front = new CardNode(cardWidth);
+        // Solo el arte (CardNode.ART_ONLY) vale en la mesa; en la zona de mando,
+        // que tambien usa esto, lo descarta el propio nodo por la zona.
+        this.front.setArtOnlyEligible(true);
         this.front.setCard(card);
 
         setPickOnBounds(false);
@@ -231,6 +234,7 @@ public class CardStackNode extends Pane {
         attachments.clear();
         for (final CardView cv : now) {
             final CardNode n = new CardNode(cardWidth * ATTACH_SCALE);
+            n.setArtOnlyEligible(true);
             n.setCard(cv);
             n.setAttached(true);
             markExiled(n, cv);

@@ -14,7 +14,8 @@ import forge.item.PaperCard;
  * <p>Hace con la lista bajada lo mismo que el editor al actualizar
  * ({@code DeckBuilderScreen.applyImportUrl} con {@code replacing}): vacia el
  * principal y la zona de mando, pone el comandante, mete el principal con
- * {@link DeckEditor#addAnyway} y el companero. Lo demas del mazo — su nombre, su
+ * {@link DeckEditor#addAnyway} y el companero, y le pone el nombre que tenga
+ * alli ({@link DeckEditor#adoptName}, Discord 04-12-2026). Lo demas del mazo — su
  * coleccion, su enlace, la funda, el banquillo — se queda. Y solo guarda si el
  * mazo se puede guardar asi ({@link DeckEditor#blockingProblem}): si no, no
  * toca nada y dice por que, para arreglarlo en el editor.
@@ -53,6 +54,7 @@ public final class DeckUpdate {
                 break;
             }
         }
+        editor.adoptName(loaded.getName());
         final String blocking = editor.blockingProblem();
         if (blocking != null) {
             return new Result(null, added, blocking);

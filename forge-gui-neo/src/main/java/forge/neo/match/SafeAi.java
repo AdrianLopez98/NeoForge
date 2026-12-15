@@ -94,6 +94,16 @@ public final class SafeAi {
      * que una sesion futura pueda descartarlo si alguna vez tapa un fallo que
      * convenga ver.
      */
+    /**
+     * Cuantas veces seguidas se le deja volver a elegir a una IA cuya unica
+     * eleccion ya habia fallado este turno, antes de hacerla pasar. Ver
+     * {@code Guarded.alreadyFailed}.
+     */
+    private static final int FAILED_RETRIES = 3;
+
+    /** {@code -Dneo.ai.failTest=N}: ver {@code Guarded.failTest}. */
+    private static final int FAIL_TEST = Integer.getInteger("neo.ai.failTest", 0);
+
     private static final boolean GUARD =
             !"false".equalsIgnoreCase(System.getProperty("neo.ai.guard", "true"));
 
@@ -156,6 +166,10 @@ public final class SafeAi {
         if (game == null) {
             return 0;
         }
+        if (GUARD) {
+            // En cada partida: tiene que ser la de fuera (ver AttackLoopBreaker).
+            AttackLoopBreaker.install();
+        }
         int n = 0;
         for (final Player p : game.getPlayers()) {
             if (!(p.getController() instanceof PlayerControllerAi) || p.getController() instanceof Guarded) {
@@ -200,6 +214,8 @@ public final class SafeAi {
 
         @Override
         public void declareAttackers(final Player attacker, final Combat combat) {
+            // Lo de una decision anterior no cuenta (ver AttackLoopBreaker).
+            AttackLoopBreaker.takeTripped();
             try {
                 // El inyector pincha tambien aqui, y no solo en los bloqueos:
                 // declarar atacantes pasa TODOS los turnos, mientras que
@@ -217,7 +233,33 @@ public final class SafeAi {
                     throw e;
                 }
                 report(attacker, "declarar atacantes", e);
+            } finally {
+                loopBroken(attacker);
             }
+        }
+
+        /**
+         * Si en esta decision se ha cortado el bucle de "ataque invalido" de
+         * una simulacion ({@link AttackLoopBreaker}), se le apaga a esta IA la
+         * busqueda Monte Carlo del ataque el resto de la partida: la mesa sigue
+         * igual, y cada turno volveria a dar las mismas vueltas. Sigue
+         * atacando con su criterio de siempre.
+         */
+        private void loopBroken(final Player attacker) {
+            final String line = AttackLoopBreaker.takeTripped();
+            if (line == null) {
+                return;
+            }
+            RESCUES.incrementAndGet();
+            try {
+                getAi().setFlatMonteCarloAttackOverride(false);
+            } catch (final RuntimeException e) {
+                System.out.println("  [ia] no se ha podido apagar la busqueda de ataque: " + e);
+            }
+            System.out.printf(Locale.ROOT,
+                    "  [ia] %s: la simulacion de su ataque se quedaba dando vueltas (%s)."
+                            + " Ataca sin ella el resto de la partida.%n",
+                    attacker == null ? "una IA" : attacker.getName(), line);
         }
 
         @Override
@@ -237,15 +279,39 @@ public final class SafeAi {
 
         @Override
         public List<SpellAbility> chooseSpellAbilityToPlay() {
+            droppedFailed = false;
             try {
-                final List<SpellAbility> chosen = forbiddenToCast(super.chooseSpellAbilityToPlay());
+                final List<SpellAbility> chosen = forbiddenToCast(failTest(super.chooseSpellAbilityToPlay()));
                 if (chosen != null && !chosen.isEmpty()) {
+                    if (FAIL_TEST > 0 && (failedInARow > 0 || droppedFailed)) {
+                        System.out.println("[ia] prueba: " + getPlayer().getName() + " elige en su lugar " + chosen);
+                    }
+                    failedInARow = 0;
                     return chosen;
                 }
                 // Nada que hacer: el dado planar, que la IA no ve sola. Ver
                 // PlanarDiceAi.
                 final SpellAbility roll = PlanarDiceAi.pick(this);
-                return roll == null ? chosen : List.of(roll);
+                if (roll != null || !droppedFailed) {
+                    failedInARow = 0;
+                    return roll == null ? chosen : List.of(roll);
+                }
+                // Lo unico que eligio ya habia fallado. Lista vacia = el motor
+                // le vuelve a preguntar (PhaseHandler solo entiende null como
+                // "paso"), que es lo que hacia antes... pero entonces hasta 999
+                // veces. Aqui, unas pocas: la eleccion del Monte Carlo es al
+                // azar y a la segunda puede salir otra jugada buena, y no se
+                // quiere que la IA pase sin lanzar lo que si podia. Despues,
+                // null: pasa.
+                if (++failedInARow < FAILED_RETRIES) {
+                    return List.of();
+                }
+                if (FAIL_TEST > 0) {
+                    System.out.println("[ia] prueba: " + getPlayer().getName() + " pasa tras "
+                            + failedInARow + " elecciones ya fallidas");
+                }
+                failedInARow = 0;
+                return null;
             } catch (final RuntimeException | StackOverflowError e) {
                 // null es "no juego nada", que es justo lo que devuelve la IA
                 // cuando no encuentra jugada. O sea: pasa.
@@ -253,6 +319,7 @@ public final class SafeAi {
                     throw e;
                 }
                 report(getPlayer(), "elegir que jugar", e);
+                failedInARow = 0;
                 return null;
             }
         }
@@ -282,6 +349,14 @@ public final class SafeAi {
                 if (PhantomLandPlay.illegal(sa, getPlayer())) {
                     continue;
                 }
+                // Lo que ya fallo este turno, fuera: el motor lo iba a rechazar
+                // igual (ComputerUtil.handlePlayingSpellAbility mira esta misma
+                // memoria lo primero y devuelve false sin hacer nada). Ver
+                // alreadyFailed.
+                if (alreadyFailed(sa)) {
+                    droppedFailed = true;
+                    continue;
+                }
                 if (sa != null && sa.isSpell() && !sa.isCopied() && !mayCast(sa)) {
                     getAi().noteFailedCast(forge.ai.AiController.castKey(sa));
                     continue;
@@ -289,6 +364,90 @@ public final class SafeAi {
                 out.add(sa);
             }
             return out;
+        }
+
+        /** En esta eleccion se quito algo que ya habia fallado. */
+        private boolean droppedFailed;
+
+        /** Cuantas veces seguidas lo unico elegido ya habia fallado. */
+        private int failedInARow;
+
+        /** Elecciones con la prueba de fallos: cuenta para "cada N". */
+        private int failTestCount;
+
+        /**
+         * Solo con {@code -Dneo.ai.failTest=N}: cada N elecciones, la primera
+         * jugada que no sea tierra se apunta como fallida ANTES de filtrar, como
+         * si el motor la hubiera rechazado. Es la forma de ver el guarda de
+         * {@link #alreadyFailed} en partidas enteras, que de forma natural casi
+         * nunca salta.
+         */
+        private List<SpellAbility> failTest(final List<SpellAbility> chosen) {
+            if (FAIL_TEST <= 0 || chosen == null || ++failTestCount % FAIL_TEST != 0) {
+                return chosen;
+            }
+            for (final SpellAbility sa : chosen) {
+                if (sa != null && !sa.isLandAbility() && !sa.isCopied() && !sa.isTrigger()) {
+                    getAi().noteFailedCast(forge.ai.AiController.castKey(sa));
+                    System.out.println("[ia] prueba: " + sa.getHostCard() + " se da por fallida");
+                    break;
+                }
+            }
+            return chosen;
+        }
+
+        /** La ultima vez que se aviso de un intento repetido, para no llenar el registro. */
+        private String lastFailedNote;
+
+        /**
+         * <b>Si ya fallo este turno, no se vuelve a elegir</b> (Discord,
+         * 04-12-2026: la IA "se queda esperando un rato y luego sigue").
+         *
+         * <p>El registro lo cuenta entero: Anne elige <i>Bygone Marvels</i>, el
+         * motor ve que no tiene objetivos legales, no la lanza y la apunta como
+         * fallida ({@code AiController.noteFailedCast}). Pero la IA la vuelve a
+         * elegir: la heuristica ya no la aprueba ({@code canPlaySa} mira esa
+         * memoria), pero el Monte Carlo la recupera como "jugada descubierta"
+         * ({@code isLegalDiscovery} no descarta {@code CantPlayAi}, e
+         * {@code isStillCastable} solo mira que se pueda pagar), y
+         * {@code PlayerControllerAi.playChosenSpellAbility} devuelve
+         * {@code true} aunque no haya jugado nada, asi que el bucle de
+         * prioridad ({@code PhaseHandler}) cree que ha actuado y le vuelve a
+         * preguntar. Vuelve a elegir lo mismo, el motor lo vuelve a rechazar...
+         * 999 veces, que es el tope del motor ("AI looped too much"): hasta
+         * <b>tres minutos y medio</b> de mesa parada, con la IA pensando entera
+         * cada vuelta.
+         *
+         * <p>Quitarlo aqui no cambia ninguna jugada: es exactamente lo que el
+         * motor iba a rechazar sin hacer nada (mismas condiciones que
+         * {@code ComputerUtil.handlePlayingSpellAbility}, menos las tierras).
+         * Si era lo unico que habia elegido, se le deja volver a elegir hasta
+         * {@link SafeAi#FAILED_RETRIES} veces (el Monte Carlo es al azar y puede
+         * salir otra jugada buena) y luego pasa: tres vueltas en vez de 999.
+         * El caso de Bygone Marvels no se ha reproducido; se prueba forzandolo
+         * con {@code -Dneo.ai.failTest=N}.
+         */
+        private boolean alreadyFailed(final SpellAbility sa) {
+            try {
+                // Las mismas condiciones que ComputerUtil.handlePlayingSpellAbility,
+                // y las tierras fuera: esas se juegan sin pasar por ahi
+                // (PlayerControllerAi.playChosenSpellAbility), asi que el motor
+                // no las rechazaria.
+                if (sa == null || sa.isLandAbility() || sa.isCopied() || sa.isTrigger()
+                        || !getAi().hasFailedToCast(sa)) {
+                    return false;
+                }
+                final String key = forge.ai.AiController.castKey(sa);
+                if (!key.equals(lastFailedNote)) {
+                    lastFailedNote = key;
+                    System.out.println("[ia] " + getPlayer().getName() + ": " + sa.getHostCard()
+                            + " ya fallo este turno, no se vuelve a intentar");
+                }
+                return true;
+            } catch (final RuntimeException e) {
+                // Si no se sabe, lo de siempre: decide la IA.
+                return false;
+            }
         }
 
         private boolean mayCast(final SpellAbility sa) {

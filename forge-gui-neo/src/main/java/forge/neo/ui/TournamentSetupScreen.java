@@ -31,7 +31,8 @@ public class TournamentSetupScreen extends StackPane {
 
     /** Que puede hacer el jugador desde aqui. */
     public interface Actions {
-        void start(Deck deck, int size, NeoFormat format);
+        /** {@code rivalPool} null: los rivales los genera el motor. */
+        void start(Deck deck, int size, NeoFormat format, List<Deck> rivalPool);
 
         void back();
     }
@@ -42,6 +43,13 @@ public class TournamentSetupScreen extends StackPane {
     private Deck chosen;
     private int size;
     private NeoFormat format = NeoFormat.COMMANDER;
+    /** De donde salen los mazos de los rivales: "" generados, o la clave de una lista. */
+    private String rivalsKey = forge.neo.tournament.TournamentRivals.GENERATED;
+    private java.util.Map<String, List<Deck>> rivalPools = java.util.Collections.emptyMap();
+    private int rivalsPlayable;
+    private final Button rivalsGenerated = new Button(NeoText.get("tournament.rivals.generated"));
+    private final javafx.scene.control.MenuButton rivalsFrom = new javafx.scene.control.MenuButton();
+    private final Label rivalsNote = new Label();
 
     public TournamentSetupScreen(final double tileWidth, final Actions actions) {
         getStyleClass().addAll("table-root", "home");
@@ -63,7 +71,7 @@ public class TournamentSetupScreen extends StackPane {
         deckButton.setOnAction(e -> pickDeck());
         refreshDeckButton();
 
-        final VBox centre = new VBox(18, formatChoice(), deckButton, sizeChoice());
+        final VBox centre = new VBox(18, formatChoice(), deckButton, sizeChoice(), rivalsChoice());
         centre.setAlignment(Pos.CENTER);
         centre.setPadding(new Insets(10, 30, 10, 30));
 
@@ -72,7 +80,8 @@ public class TournamentSetupScreen extends StackPane {
         startButton.setDisable(true);
         startButton.setOnAction(e -> {
             if (chosen != null) {
-                actions.start(chosen, size, format);
+                actions.start(chosen, size, format, rivalsKey.isEmpty() ? null
+                        : rivalPools.getOrDefault(rivalsKey, java.util.Collections.emptyList()));
             }
         });
 
@@ -94,13 +103,14 @@ public class TournamentSetupScreen extends StackPane {
         getChildren().addAll(layout, overlay);
 
         CardZoom.install(this);
+        loadRivals();
     }
 
     private void refreshDeckButton() {
         deckButton.setText(chosen == null
                 ? NeoText.get("tournament.pickDeck")
                 : NeoText.get("tournament.chosenDeck", chosen.getName()));
-        startButton.setDisable(chosen == null);
+        startButton.setDisable(chosen == null || (!rivalsKey.isEmpty() && rivalsPlayable <= 0));
     }
 
     private void pickDeck() {
@@ -155,6 +165,7 @@ public class TournamentSetupScreen extends StackPane {
                 if (f != format) {
                     format = f;
                     chosen = null;
+                    loadRivals();
                     refreshDeckButton();
                 }
                 for (final Button other : buttons) {
@@ -202,6 +213,97 @@ public class TournamentSetupScreen extends StackPane {
         final VBox box = new VBox(4, label, row);
         box.setAlignment(Pos.CENTER);
         return box;
+    }
+
+    /**
+     * DE DONDE SACAN SU MAZO LOS RIVALES (Discord, 09-12-2026): generados por
+     * el motor, como siempre, o al azar de una lista — las mismas que el "Al
+     * azar de…" del rival en una partida normal, colecciones incluidas. Ver
+     * {@link forge.neo.tournament.TournamentRivals}.
+     */
+    private Region rivalsChoice() {
+        final Label label = new Label(NeoText.get("tournament.rivals"));
+        label.getStyleClass().add("caption");
+
+        rivalsGenerated.getStyleClass().add("segment");
+        rivalsGenerated.setMinWidth(Region.USE_PREF_SIZE);
+        rivalsGenerated.setOnAction(e -> chooseRivals(forge.neo.tournament.TournamentRivals.GENERATED));
+        rivalsFrom.setId("tournament-rivals-from");
+        rivalsFrom.getStyleClass().add("segment");
+        rivalsFrom.setMinWidth(Region.USE_PREF_SIZE);
+
+        final HBox row = new HBox(4, rivalsGenerated, rivalsFrom);
+        row.setAlignment(Pos.CENTER);
+
+        rivalsNote.getStyleClass().add("home-subtitle");
+        rivalsNote.setWrapText(true);
+        rivalsNote.setMaxWidth(UiScale.px(560));
+        rivalsNote.setAlignment(Pos.CENTER);
+        rivalsNote.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+
+        final VBox box = new VBox(4, label, row, rivalsNote);
+        box.setAlignment(Pos.CENTER);
+        return box;
+    }
+
+    /** Las listas de este formato y lo que estaba elegido para el. */
+    private void loadRivals() {
+        rivalPools = forge.neo.tournament.TournamentRivals.pools(format);
+        rivalsFrom.getItems().clear();
+        for (final java.util.Map.Entry<String, List<Deck>> e : rivalPools.entrySet()) {
+            if (e.getValue().isEmpty()) {
+                continue;
+            }
+            final javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(
+                    NeoText.get("picker.randomFrom.item",
+                            forge.neo.tournament.TournamentRivals.label(e.getKey()), e.getValue().size()));
+            final String key = e.getKey();
+            item.setOnAction(ev -> chooseRivals(key));
+            rivalsFrom.getItems().add(item);
+        }
+        rivalsFrom.setDisable(rivalsFrom.getItems().isEmpty());
+        String saved = forge.neo.tournament.TournamentRivals.saved(format);
+        // -Dneo.tournament.rivals=c:Nombre (solo pruebas): como elegirla en el menu.
+        final String forced = System.getProperty("neo.tournament.rivals");
+        if (forced != null) {
+            saved = forced;
+        }
+        if (!saved.isEmpty() && rivalPools.getOrDefault(saved, java.util.Collections.emptyList()).isEmpty()) {
+            // La lista ya no existe o se ha vaciado: vuelta a lo de siempre.
+            saved = forge.neo.tournament.TournamentRivals.GENERATED;
+        }
+        applyRivals(saved);
+    }
+
+    private void chooseRivals(final String key) {
+        applyRivals(key);
+        forge.neo.tournament.TournamentRivals.save(format, key);
+        refreshDeckButton();
+    }
+
+    private void applyRivals(final String key) {
+        rivalsKey = key == null ? forge.neo.tournament.TournamentRivals.GENERATED : key;
+        final boolean generated = rivalsKey.isEmpty();
+        rivalsGenerated.pseudoClassStateChanged(SELECTED, generated);
+        rivalsFrom.pseudoClassStateChanged(SELECTED, !generated);
+        if (generated) {
+            rivalsPlayable = 0;
+            rivalsFrom.setText(NeoText.get("picker.randomFrom"));
+            rivalsNote.setText(NeoText.get("tournament.rivals.generated.note"));
+        } else {
+            final List<Deck> pool = rivalPools.getOrDefault(rivalsKey, java.util.Collections.emptyList());
+            rivalsPlayable = forge.neo.tournament.TournamentRivals.playable(pool, format).size();
+            final String name = forge.neo.tournament.TournamentRivals.label(rivalsKey);
+            rivalsFrom.setText(NeoText.get("tournament.rivals.from", name));
+            rivalsNote.setText(rivalsPlayable <= 0
+                    ? NeoText.get("tournament.rivals.none", name)
+                    : NeoText.get("tournament.rivals.from.note", rivalsPlayable));
+        }
+        if (Boolean.getBoolean("neo.tournament.rivals.log")) {
+            System.out.println("[torneo rivales] " + (generated ? "generados" : rivalsKey)
+                    + " jugables=" + rivalsPlayable + " listas=" + rivalPools.keySet());
+        }
+        refreshDeckButton();
     }
 
     private static int clamp(final int n) {

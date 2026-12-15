@@ -30,6 +30,9 @@ import forge.neo.deck.AcquiredBook;
  * {@code <quest>/<nombre>.neo-adquiridas}. Si se borra solo se pierde el orden.
  * Las cartas que ya tenias cuando se empezo a llevar la cuenta, y las de salida
  * de una Quest nueva, no tienen hora: van detras, por nombre.
+ *
+ * <p>⚠️ <b>La cuenta se hace AL CARGAR la Quest</b> ({@link NeoQuest#load}), no
+ * en el primer guardado: ese primero es ya el del sobre que acabas de abrir.
  */
 public final class QuestAcquired {
 
@@ -52,8 +55,11 @@ public final class QuestAcquired {
                 book.write();
                 owner = name;
                 book.read(fileOf(name));
-                // Lo que ya habia al abrirla no se acaba de conseguir.
-                rebase = true;
+                // Sin registro, lo que hay se toma como esta: no se sabe cuando
+                // entro. CON registro no: lo que haya de mas ha entrado desde la
+                // ultima cuenta, y sin hora se iba al final del todo en vez de al
+                // principio (Discord, 13-12-2026).
+                rebase = book.isEmpty();
             }
             final Map<String, Integer> counts = new HashMap<>();
             for (final Map.Entry<PaperCard, Integer> e : FModel.getQuest().getCards().getCardpool()) {
@@ -73,8 +79,8 @@ public final class QuestAcquired {
     }
 
     /**
-     * Una Quest nueva, o cargada de nuevo: lo siguiente que se cuente se toma
-     * como esta, sin poner horas.
+     * Lo de memoria ya no vale (se va a cargar una Quest): lo siguiente que se
+     * cuente relee su registro.
      */
     static synchronized void forget() {
         book.write();

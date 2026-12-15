@@ -81,4 +81,30 @@ public final class QuietConcede {
             return false;
         }
     }
+
+    /**
+     * <b>Salir es perder, aunque Forge no te haya dejado rendirte.</b> Se llama
+     * justo antes de {@code Game.setGameOver(AllHumansLost)}, desde el hilo de
+     * la partida.
+     *
+     * <p>En el mulligan {@code AbstractGuiGame.concede()} se niega
+     * ({@code lblWaitingforActions}), y {@code setGameOver} le da la victoria a
+     * todo el que siga sin resultado ({@code Player.onGameOver}) — al jugador
+     * tambien, y como era el primero, el ganador era el. "Abandonar la run" en
+     * el mulligan de Ascenso daba el duelo por ganado, con su premio (07-12-2026,
+     * en Linux; igual en la Quest, el torneo y en Android). {@code Player.concede()}
+     * solo apunta el resultado: no ejecuta reglas. Si ya tienes resultado (has
+     * caido, o ya te habias rendido) no hace nada.
+     */
+    public static void concedeRemaining(final AbstractGuiGame gui) {
+        if (gui == null) {
+            return;
+        }
+        for (final IGameController c : gui.getOriginalGameControllers()) {
+            if (c instanceof PlayerControllerHuman human && human.getPlayer() != null
+                    && human.getPlayer().getOutcome() == null) {
+                human.getPlayer().concede();
+            }
+        }
+    }
 }

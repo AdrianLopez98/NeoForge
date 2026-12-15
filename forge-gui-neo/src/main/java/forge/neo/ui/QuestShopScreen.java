@@ -1690,6 +1690,9 @@ public class QuestShopScreen extends StackPane {
         }
         sellSpareOnly.setText(NeoText.get("shop.sell.spareOnly"));
         sellFreeOnly.setText(NeoText.get("shop.sell.freeOnly"));
+        // Que es "lo que sobra": con 1.231 cartas la lista salia vacia y parecia
+        // roto (Discord, 13-12-2026).
+        sellSpareOnly.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("shop.sell.spareWhy", NeoQuestSell.regularKeep())));
 
         final Label cap = new Label(NeoText.get("shop.sell.caption"));
         cap.getStyleClass().add("caption");
@@ -1906,8 +1909,12 @@ public class QuestShopScreen extends StackPane {
     private void paintSell() {
         sellGrid.getChildren().clear();
         if (sellShown.isEmpty()) {
-            final Label empty = new Label(NeoText.get(
-                    sellAllCards.isEmpty() ? "shop.sell.empty" : "shop.sell.noMatch"));
+            final boolean noSpares = !sellAllCards.isEmpty() && sellReview == null && sellSpareOnly.isSelected()
+                    && sellAllCards.stream().noneMatch(c -> NeoQuestSell.spareCopies(c) > 0);
+            final Label empty = new Label(noSpares
+                    ? NeoText.get("shop.sell.noSpare") + " "
+                            + NeoText.get("shop.sell.spareWhy", NeoQuestSell.regularKeep())
+                    : NeoText.get(sellAllCards.isEmpty() ? "shop.sell.empty" : "shop.sell.noMatch"));
             empty.getStyleClass().add("home-subtitle");
             sellGrid.getChildren().add(empty);
             return;

@@ -174,11 +174,30 @@ public final class NeoTournament {
      * @return el torneo, o null si el motor no ha podido generar los rivales
      */
     public static NeoTournament start(final Deck userDeck, final int size, final NeoFormat format) {
+        return start(userDeck, size, format, null);
+    }
+
+    /**
+     * Lo mismo, con los rivales sacados al azar de una lista de mazos en vez de
+     * generados (ver {@link TournamentRivals}). {@code rivalPool} null = los
+     * genera el motor, como siempre; una lista sin ningun mazo jugable en el
+     * formato devuelve null, igual que si el motor no pudiera generarlos.
+     */
+    public static NeoTournament start(final Deck userDeck, final int size, final NeoFormat format,
+                                      final List<Deck> rivalPool) {
         final int n = Math.max(2, Math.min(MAX_SIZE, Integer.highestOneBit(Math.max(1, size))));
 
         final List<Deck> decks = new ArrayList<>();
         decks.add(userDeck);
-        for (int i = 1; i < n; i++) {
+        if (rivalPool != null) {
+            final List<Deck> drawn = TournamentRivals.draw(rivalPool, n - 1, format, userDeck, MyRandom.getRandom());
+            if (drawn.size() < n - 1) {
+                System.err.println("[neo] torneo: la lista de rivales no tiene ningun mazo jugable");
+                return null;
+            }
+            decks.addAll(drawn);
+        }
+        for (int i = decks.size(); i < n; i++) {
             final Deck d = generateOpponent(format);
             if (d == null) {
                 return null;

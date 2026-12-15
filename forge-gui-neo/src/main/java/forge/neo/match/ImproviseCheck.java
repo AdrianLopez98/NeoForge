@@ -84,10 +84,57 @@ public final class ImproviseCheck {
         check(TapToPay.first() == null && TapToPay.holds() == 0,
                 "convocar lo ve ya el motor (Forge #12362), TapToPay no para (" + TapToPay.first() + ")");
 
+        // 5. Convocar con K'rrik (GitHub, 08-12-2026): las criaturas que Forge
+        // pone en un {B} que pagaria la vida pueden pasar al generico. Ver
+        // ConvokeForLife. Hoarding Broodlord {5}{B}{B}{B}.
+        convokeForLife();
+
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de improvisar han fallado");
         }
+    }
+
+    private static void convokeForLife() {
+        System.out.println("  Convocar para lo generico (ConvokeForLife)");
+        final forge.card.mana.ManaCost broodlord =
+                new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser("5 B B B"));
+        final forge.card.mana.ManaCostShard b = forge.card.mana.ManaCostShard.BLACK;
+        final forge.card.mana.ManaCostShard g = forge.card.mana.ManaCostShard.GENERIC;
+        // Cinco criaturas negras: Forge pone tres en {B}{B}{B} y dos en generico.
+        final java.util.Map<String, forge.card.mana.ManaCostShard> five = new java.util.LinkedHashMap<>();
+        five.put("a", b);
+        five.put("b", b);
+        five.put("c", b);
+        five.put("d", g);
+        five.put("e", g);
+        check(ConvokeForLife.movable(five.values(), broodlord, true) == 3,
+                "con K'rrik, las tres del {B} pueden pasar al generico (quedan 3 de {5})");
+        check(ConvokeForLife.movable(five.values(), broodlord, false) == 0,
+                "sin K'rrik no se pregunta nada");
+        final java.util.Map<String, forge.card.mana.ManaCostShard> moved =
+                ConvokeForLife.toGeneric(five, 3, true);
+        check(moved.values().stream().allMatch(s -> s == g) && moved.size() == 5,
+                "las cinco pagan {5} y el {B}{B}{B} queda para la vida (" + moved + ")");
+        // Ocho criaturas: tres en {B} y cinco en generico; no queda generico.
+        final java.util.List<forge.card.mana.ManaCostShard> eight =
+                java.util.List.of(b, b, b, g, g, g, g, g);
+        check(ConvokeForLife.movable(eight, broodlord, true) == 0,
+                "con el generico ya pagado no se pregunta");
+        // Tres criaturas en {B}: quedan {5}, se pueden mover las tres.
+        check(ConvokeForLife.movable(java.util.List.of(b, b, b), broodlord, true) == 3,
+                "tres en {B} con {5} por pagar: las tres");
+        // Pirexiano sin K'rrik: {1}{B/P} con una criatura negra en el pip.
+        final forge.card.mana.ManaCost phyrexian =
+                new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser("1 B/P"));
+        check(ConvokeForLife.movable(java.util.List.of(forge.card.mana.ManaCostShard.BP),
+                        phyrexian, false) == 1,
+                "un pip pirexiano tambien se puede pasar al generico");
+        final java.util.Map<String, forge.card.mana.ManaCostShard> two = new java.util.LinkedHashMap<>();
+        two.put("a", b);
+        two.put("b", b);
+        final java.util.Map<String, forge.card.mana.ManaCostShard> one = ConvokeForLife.toGeneric(two, 1, true);
+        check(one.get("a") == g && one.get("b") == b, "mover una deja la otra en {B} (" + one + ")");
     }
 
     private static void play(final String title, final String hand, final String battlefield,

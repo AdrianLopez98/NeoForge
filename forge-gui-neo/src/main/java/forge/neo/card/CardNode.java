@@ -201,6 +201,31 @@ public class CardNode extends StackPane {
     private static final double FOIL_TILT = 22;
 
     private final ImageView art = new ImageView();
+
+    /**
+     * <b>Cartas de la mesa: solo el arte</b> (GitHub #9, 06-12-2026: <i>"hide
+     * the card text box ... so permanents only show their art and
+     * power/toughness"</i>, como en Arena). Apagado de fabrica.
+     *
+     * <p>La carta ocupa <b>lo mismo</b>: solo cambia lo que se pinta dentro (el
+     * recuadro del dibujo agrandado y el nombre en una tira abajo). Achicar la
+     * baldosa, como en Android (su decision 73), tocaria el reparto entero de la
+     * mesa — las filas, lo enganchado, la pila «xN», la carta girada —, y eso
+     * es justo lo que no se puede romper. Solo en la mesa: la mano, la carta
+     * ampliada, los visores y el catalogo siguen con la carta entera. Lo pide
+     * quien crea el nodo ({@link #setArtOnlyEligible}).
+     */
+    public static final String ART_ONLY = "tableArtOnly";
+
+    /** Si este nodo es de la mesa y puede ir con solo el arte. Ver {@link #ART_ONLY}. */
+    private boolean artOnlyEligible;
+
+    /** Si ahora mismo se pinta solo el arte. */
+    private boolean artOnly;
+
+    /** El nombre de la carta, en una tira abajo, con solo el arte. */
+    private final Label artName = new Label();
+
     private final Rectangle clip = new Rectangle();
     private final Rectangle foilTint = new Rectangle();
     private final Rectangle foilShine = new Rectangle();
@@ -252,6 +277,16 @@ public class CardNode extends StackPane {
      */
     private final javafx.scene.shape.SVGPath fbIcon = new javafx.scene.shape.SVGPath();
     private String fbIconPath;
+    /**
+     * Las cartas de Rogue Commander (rasgos, maldiciones, el dado planar...)
+     * llevan en ese hueco una silueta de las reliquias de Ascenso con su tono
+     * ({@link forge.neo.rogue.RogueEmblems}; Discord, 29-11-2026). Se dibuja a
+     * {@link #EMBLEM_BASE} y se escala con la carta, como el icono.
+     */
+    private final javafx.scene.Group fbEmblem = new javafx.scene.Group();
+    private String fbEmblemKey;
+    private StackPane fbSpacer;
+    private static final double EMBLEM_BASE = 100;
     private String fbColour;
     private final Label fbType = new Label();
     private final Label fbPt = new Label();
@@ -290,6 +325,19 @@ public class CardNode extends StackPane {
      * ampliarla ({@link AffectedBy}, "Provocada por X"), como pidio Ana.
      */
     private final Label goadTag = new Label("⚔");
+    /**
+     * <b>Mareo de invocacion</b>: un reloj abajo a la izquierda (Discord,
+     * 08-12-2026). Hasta entonces la carta se apagaba al 72 %, y se quejaron
+     * dos veces: en la mesa apenas se notaba, y el apagado se llevaba tambien
+     * a la carta ampliada al pasar el raton, que se leia peor. El icono es un
+     * dibujo y no una letra: un reloj de fuente puede salir como un cuadrado
+     * en Mac o Linux. El de Forge ({@code IMG_SUMMONSICK}) es un remolino azul
+     * que no dice "todavia no". Lo que significa va al ampliarla
+     * ({@code zoom.sick}).
+     */
+    private final Label sickTag = new Label();
+    /** El reloj y la espada, juntos: una provocada recien llegada lleva los dos. */
+    private final HBox statusTags = new HBox(2, sickTag, goadTag);
     /**
      * EL TINTE DE "QUE LE VA A PASAR" (Discord, 06-11-2026: sacrifico una
      * carta sin saber que la eleccion era para sacrificar). Encima de la carta
@@ -405,6 +453,13 @@ public class CardNode extends StackPane {
         // lado. Solo esas: el recorte de arte (UI_CARD_ART_FORMAT) tambien es
         // ancho y no hay que girarlo. CardZoom gira la carta entera para leerla.
         art.imageProperty().addListener((o, was, now) -> updateSideways());
+        // Con solo el arte la ventana va en pixeles de la imagen: la copia
+        // nitida tiene otro tamanyo, asi que se recalcula con cada imagen.
+        art.imageProperty().addListener((o, was, now) -> {
+            if (artOnly) {
+                fitArt();
+            }
+        });
         // LA COPIA NITIDA, TAMBIEN SI LA IMAGEN YA ESTABA EN CACHE (Discord,
         // 20-11-2026, tienda de la Quest: "a nicer smoothing effect the first
         // time the screen loads, but it breaks when the shop is loaded again or
@@ -457,7 +512,10 @@ public class CardNode extends StackPane {
         fbIcon.setOpacity(0.75);
         fbIcon.setMouseTransparent(true);
         // En un Group: la escala cuenta para el tamanyo, y el StackPane lo centra.
-        final StackPane spacer = new StackPane(new javafx.scene.Group(fbIcon));
+        fbEmblem.setMouseTransparent(true);
+        fbEmblem.setVisible(false);
+        final StackPane spacer = new StackPane(new javafx.scene.Group(fbIcon), new javafx.scene.Group(fbEmblem));
+        fbSpacer = spacer;
         spacer.setMinHeight(0);
         VBox.setVgrow(spacer, javafx.scene.layout.Priority.ALWAYS);
         fallback.getChildren().addAll(fbName, fbCost, fbType, spacer, fbPt);
@@ -513,7 +571,19 @@ public class CardNode extends StackPane {
         goadTag.getStyleClass().add("card-goad-tag");
         goadTag.setVisible(false);
         goadTag.setMouseTransparent(true);
-        StackPane.setAlignment(goadTag, Pos.BOTTOM_LEFT);
+        goadTag.managedProperty().bind(goadTag.visibleProperty());
+        sickTag.getStyleClass().add("card-sick-tag");
+        sickTag.setGraphic(sickClock());
+        sickTag.setContentDisplay(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY);
+        sickTag.setVisible(false);
+        sickTag.setMouseTransparent(true);
+        sickTag.managedProperty().bind(sickTag.visibleProperty());
+        statusTags.setAlignment(Pos.BOTTOM_LEFT);
+        statusTags.setMouseTransparent(true);
+        statusTags.setPickOnBounds(false);
+        // Del tamano de lo que lleva: si no, el StackPane la estira a la carta entera.
+        statusTags.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(statusTags, Pos.BOTTOM_LEFT);
 
         // Danyo y fuerza/resistencia JUNTOS, y en la esquina donde van
         // impresos. Separados (el danyo en la otra punta) hay que mirar dos
@@ -552,8 +622,16 @@ public class CardNode extends StackPane {
 
         relicFace.setVisible(false);
 
-        getChildren().addAll(fallback, relicFace, art, foilTint, foilShine, border,
-                counters, markers, keywords, ptRow, rankBadge, taxBadge, originTag, goadTag, hintTag,
+        // Abajo: arriba ya estan los contadores, los marcadores y los iconos de
+        // habilidad. La P/T va encima de la tira (se anyade despues).
+        artName.getStyleClass().add("card-art-name");
+        artName.setVisible(false);
+        artName.setMouseTransparent(true);
+        artName.setMaxWidth(Double.MAX_VALUE);
+        StackPane.setAlignment(artName, Pos.BOTTOM_LEFT);
+
+        getChildren().addAll(fallback, relicFace, art, foilTint, foilShine, border, artName,
+                counters, markers, keywords, ptRow, rankBadge, taxBadge, originTag, statusTags, hintTag,
                 bigCost, actionTint);
         bigCost.getStyleClass().add("card-big-cost");
         bigCost.setMouseTransparent(true);
@@ -764,6 +842,14 @@ public class CardNode extends StackPane {
     private void fitArt() {
         final double w = cardWidth;
         final double h = w * ASPECT;
+        if (artOnly && !sideways.get()) {
+            art.setViewport(artWindow(art.getImage()));
+            art.setFitWidth(w);
+            art.setFitHeight(h);
+            art.setRotate(0);
+            return;
+        }
+        art.setViewport(null);
         if (sideways.get()) {
             art.setFitWidth(h);
             art.setFitHeight(w);
@@ -773,6 +859,65 @@ public class CardNode extends StackPane {
             art.setFitHeight(h);
             art.setRotate(upsideDown ? 180 : 0);
         }
+    }
+
+    /**
+     * El trozo de la imagen que se ve con solo el arte, en sus pixeles: el
+     * recuadro del dibujo de un marco normal, del 7,2 al 93 % del ancho y del 16
+     * al 55,2 % del alto (medido en Android sobre escaneos de verdad, su decision
+     * 73; el 16 de arriba deja fuera el nombre impreso de las de arte completo),
+     * y de ahi la parte central con la forma de la carta. Una imagen apaisada ya
+     * es un recorte de arte: se usa entera. Publica para comprobarla sin ventana.
+     */
+    public static javafx.geometry.Rectangle2D artWindow(final Image img) {
+        if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) {
+            return null;
+        }
+        final double iw = img.getWidth();
+        final double ih = img.getHeight();
+        final boolean crop = iw > ih;
+        final double x = crop ? 0 : iw * 0.072;
+        final double y = crop ? 0 : ih * 0.16;
+        final double rw = crop ? iw : iw * (0.93 - 0.072);
+        final double rh = crop ? ih : ih * (0.552 - 0.16);
+        final double shape = 1 / ASPECT;
+        if (rw / rh > shape) {
+            final double nw = rh * shape;
+            return new javafx.geometry.Rectangle2D(x + (rw - nw) / 2, y, nw, rh);
+        }
+        final double nh = rw / shape;
+        return new javafx.geometry.Rectangle2D(x, y + (rh - nh) / 2, rw, nh);
+    }
+
+    /**
+     * Lo pide quien pinta la MESA ({@code CardStackNode}). Ver {@link #ART_ONLY}.
+     */
+    public void setArtOnlyEligible(final boolean on) {
+        if (artOnlyEligible != on) {
+            artOnlyEligible = on;
+            refresh();
+        }
+    }
+
+    /**
+     * Si esta carta va con solo el arte. No las que no tienen el dibujo donde el
+     * marco normal: las que se leen de lado (batallas, partidas, habitaciones),
+     * la flip girada, Sagas y Clases (el dibujo va en vertical a un lado), boca
+     * abajo, y una imagen tuya (no se sabe su marco). Esas, enteras.
+     */
+    private boolean wantsArtOnly(final CardStateView st, final boolean hasArt) {
+        if (!artOnlyEligible || !hasArt || card == null || st == null
+                || card.getZone() != ZoneType.Battlefield || card.isFaceDown()
+                || !(Boolean.getBoolean("neo.artOnly") || forge.neo.NeoSettings.getBool(ART_ONLY, false))) {
+            return false;
+        }
+        final forge.card.CardTypeView t = st.getType();
+        if (Sideways.reads(card, t) || Sideways.upsideDown(card, st)
+                || t != null && (t.hasSubtype("Saga") || t.hasSubtype("Class"))) {
+            return false;
+        }
+        final String key = st.getImageKey();
+        return key == null || !OwnImage.isOwn(key);
     }
 
     public final void setCardWidth(final double w) {
@@ -829,6 +974,9 @@ public class CardNode extends StackPane {
         final double iconScale = w * 0.46 / TypeIcons.BOX;
         fbIcon.setScaleX(iconScale);
         fbIcon.setScaleY(iconScale);
+        final double emblemScale = w * 0.5 / EMBLEM_BASE;
+        fbEmblem.setScaleX(emblemScale);
+        fbEmblem.setScaleY(emblemScale);
         final double fs = Math.max(7, w * 0.085);
         fbName.setStyle("-fx-font-size:" + fs + "px;");
         fbCost.setStyle("-fx-font-size:" + (fs * 0.85) + "px;");
@@ -838,6 +986,7 @@ public class CardNode extends StackPane {
         // cualquier otra pastilla.
         ptBadge.setFontSize(fs * 1.2);
         ptClassic.setStyle("-fx-font-size:" + (fs * 1.2) + "px;");
+        artName.setStyle("-fx-font-size:" + (fs * 0.95) + "px;");
         damageBadge.setStyle("-fx-font-size:" + (fs * 1.05) + "px;");
         rankBadge.setStyle("-fx-font-size:" + (fs * 1.05) + "px;");
         taxBadge.setStyle("-fx-font-size:" + (fs * 1.15) + "px;");
@@ -855,10 +1004,16 @@ public class CardNode extends StackPane {
                 iv.setFitHeight(w * BIG_COST_SIZE);
             }
         }
-        StackPane.setMargin(goadTag, new javafx.geometry.Insets(0, 0, w * 0.035, w * 0.035));
+        final javafx.scene.Node clock = ((javafx.scene.Group) sickTag.getGraphic()).getChildren().get(0);
+        clock.setScaleX(fs * 1.05 / SICK_CLOCK_BOX);
+        clock.setScaleY(fs * 1.05 / SICK_CLOCK_BOX);
+        placeStatusTags();
         counterFontPx = fs * 0.95;
         for (final javafx.scene.Node n : counters.getChildren()) {
             applyCounterFont((Label) n);
+        }
+        if (cornerLoyalty != null) {
+            applyCounterFont(cornerLoyalty);
         }
         for (final javafx.scene.Node n : markers.getChildren()) {
             ((Label) n).setStyle("-fx-font-size:" + (counterFontPx * 0.92) + "px;");
@@ -1064,8 +1219,16 @@ public class CardNode extends StackPane {
         if (sc == null || sc.getWindow() == null) {
             return null;
         }
-        final double fw = art.getFitWidth();
-        final double fh = art.getFitHeight();
+        double fw = art.getFitWidth();
+        double fh = art.getFitHeight();
+        // Con solo el arte se ve un TROZO agrandado: la copia tiene que ser de
+        // la imagen entera al tamanyo al que se ve ese trozo, o saldria borroso.
+        final javafx.geometry.Rectangle2D vp = art.getViewport();
+        final Image shown = art.getImage();
+        if (vp != null && shown != null && vp.getWidth() > 0 && shown.getWidth() > 0) {
+            fw = fw * shown.getWidth() / vp.getWidth();
+            fh = fw * shown.getHeight() / shown.getWidth();
+        }
         if (fw <= 0 || fh <= 0) {
             return null;
         }
@@ -1141,6 +1304,21 @@ public class CardNode extends StackPane {
         updateSideways();
         final boolean hasArt = art.getImage() != null;
         art.setVisible(hasArt);
+        final boolean onlyArt = wantsArtOnly(st, hasArt);
+        if (onlyArt != artOnly) {
+            artOnly = onlyArt;
+            fitArt();
+            sharpenArt();
+        }
+        if (artOnly && badgesVisible) {
+            artName.setText(CardText.nameOf(card));
+            // A la derecha deja sitio a la P/T, que va encima de la tira.
+            final double fs = Math.max(7, cardWidth * 0.085);
+            artName.setPadding(new javafx.geometry.Insets(fs * 0.15, st.isCreature() ? cardWidth * 0.42 : fs * 0.4,
+                    fs * 0.2, fs * 0.4));
+        }
+        artName.setVisible(artOnly && badgesVisible);
+        placeStatusTags();
 
         // --- si es una carta NUESTRA, su cara dibujada ---
         //
@@ -1200,7 +1378,10 @@ public class CardNode extends StackPane {
             fbType.setText(CardText.typeOf(st));
             fbPt.setText(st.isCreature() ? st.getPower() + " / " + st.getToughness() : "");
             // Su tipo en grande y su color de fondo (Discord, 07-11-2026).
-            final String iconPath = TypeIcons.pathFor(st.getType());
+            final forge.neo.rogue.RogueEmblems.Emblem emblem = forge.neo.rogue.RogueEmblems.of(
+                    st.getName(), st.getType() == null ? null : st.getType().toString());
+            showRogueEmblem(emblem);
+            final String iconPath = emblem != null ? null : TypeIcons.pathFor(st.getType());
             if (iconPath == null) {
                 fbIcon.setVisible(false);
             } else {
@@ -1523,6 +1704,34 @@ public class CardNode extends StackPane {
         return colours.hasRed() ? "card-fb-r" : "card-fb-g";
     }
 
+    /** La silueta de una carta de Rogue en el hueco del respaldo, o nada. Ver {@link #fbEmblem}. */
+    private void showRogueEmblem(final forge.neo.rogue.RogueEmblems.Emblem emblem) {
+        if (emblem == null) {
+            if (fbEmblem.isVisible()) {
+                fbEmblem.setVisible(false);
+                fbSpacer.setStyle("");
+                fbEmblemKey = null;
+            }
+            return;
+        }
+        final String key = emblem.key();
+        if (!key.equals(fbEmblemKey)) {
+            RelicEmblem.Motif motif;
+            try {
+                motif = RelicEmblem.Motif.valueOf(emblem.motif);
+            } catch (final IllegalArgumentException e) {
+                motif = RelicEmblem.Motif.SIGIL;
+            }
+            fbEmblem.getChildren().setAll(RelicEmblem.of(motif, EMBLEM_BASE,
+                    javafx.scene.paint.Color.web(emblem.tone.ink), javafx.scene.paint.Color.web(emblem.tone.hole)));
+            // El resplandor de la ventana del arte, como RelicArt.
+            fbSpacer.setStyle("-fx-background-color: radial-gradient(center 50% 45%, radius 62%, "
+                    + emblem.tone.frame + "55, " + emblem.tone.hole + "D9); -fx-background-radius: 3;");
+            fbEmblemKey = key;
+        }
+        fbEmblem.setVisible(true);
+    }
+
     private void setFallbackColour(final String cls) {
         if (cls.equals(fbColour)) {
             return;
@@ -1627,6 +1836,7 @@ public class CardNode extends StackPane {
     private void refreshCounters() {
         final Multiset<CounterType> all = card == null ? null : card.getCounters();
         final boolean inPlay = card != null && ZoneType.Battlefield == card.getZone();
+        setCornerLoyalty(null);
         if (!inPlay || !countersVisible || all == null || all.isEmpty()) {
             counters.getChildren().clear();
             counters.setVisible(false);
@@ -1636,6 +1846,29 @@ public class CardNode extends StackPane {
         // La lealtad primero: es el numero que se mira. Luego +1/+1 y -1/-1,
         // que son los que cambian el combate, y despues el resto por nombre.
         final List<CounterType> types = new ArrayList<>(all.elementSet());
+        // Con el ajuste, la lealtad se va a la esquina de abajo, encima de la
+        // impresa (CounterHelp.LOYALTY_BOTTOM_RIGHT): sale de la fila de arriba.
+        // -Dneo.loyaltyBottomRight=true lo enciende sin tocar los ajustes (fotos).
+        if (Boolean.getBoolean("neo.loyaltyBottomRight")
+                || forge.neo.NeoSettings.getBool(CounterHelp.LOYALTY_BOTTOM_RIGHT, false)) {
+            for (final java.util.Iterator<CounterType> it = types.iterator(); it.hasNext(); ) {
+                final CounterType t = it.next();
+                if (CounterHelp.isLoyalty(t)) {
+                    it.remove();
+                    final Label pill = pill(String.valueOf(all.count(t)),
+                            Color.rgb(t.getRed(), t.getGreen(), t.getBlue()));
+                    pill.getStyleClass().add("card-counter-loyalty");
+                    applyCounterFont(pill);
+                    setCornerLoyalty(pill);
+                    break;
+                }
+            }
+            if (types.isEmpty()) {
+                counters.getChildren().clear();
+                counters.setVisible(false);
+                return;
+            }
+        }
         types.sort(Comparator.comparingInt(CardNode::counterRank)
                 .thenComparing(CounterType::getName));
 
@@ -1702,6 +1935,38 @@ public class CardNode extends StackPane {
     private void refreshGoad() {
         goadTag.setVisible(card != null && ZoneType.Battlefield == card.getZone() && badgesVisible
                 && !card.isFaceDown() && AffectedBy.isGoaded(card.getId()));
+        // Boca abajo tambien: que acaba de llegar lo ve todo el mundo. Y no
+        // depende del ajuste de los iconos de habilidad ni de que haya arte:
+        // es lo unico que dice que no puede atacar.
+        sickTag.setVisible(card != null && badgesVisible && card.isSick());
+        statusTags.setVisible(sickTag.isVisible() || goadTag.isVisible());
+    }
+
+    /** El lado del dibujo del reloj, antes de escalarlo. */
+    private static final double SICK_CLOCK_BOX = 12;
+
+    /**
+     * El reloj: una esfera y dos agujas, en trazo. Dos {@code Group}: se escala
+     * el de dentro, y el de fuera mide el dibujo ya escalado (la escala de un
+     * nodo no cuenta en su propio tamano, la de sus hijos si).
+     */
+    private static javafx.scene.Group sickClock() {
+        final javafx.scene.shape.Circle face = new javafx.scene.shape.Circle(6, 6, 5);
+        face.getStyleClass().add("card-sick-clock");
+        final javafx.scene.shape.Polyline hands = new javafx.scene.shape.Polyline(6, 2.8, 6, 6, 8.4, 7.4);
+        hands.getStyleClass().add("card-sick-clock");
+        return new javafx.scene.Group(new javafx.scene.Group(face, hands));
+    }
+
+    /**
+     * Abajo a la izquierda, y con la tira del nombre (solo el arte, GitHub #9)
+     * justo encima de ella: si no, la tapaba.
+     */
+    private void placeStatusTags() {
+        final double w = cardWidth;
+        final double fs = Math.max(7, w * 0.085);
+        final double bottom = artName.isVisible() ? fs * 1.75 : w * 0.035;
+        StackPane.setMargin(statusTags, new javafx.geometry.Insets(0, 0, bottom, w * 0.035));
     }
 
     private void refreshKeywords() {
@@ -1941,6 +2206,26 @@ public class CardNode extends StackPane {
         }
         return out;
     }
+
+    /**
+     * La lealtad en la esquina de abajo a la derecha, al final de la fila de la
+     * P/T (ajuste {@link CounterHelp#LOYALTY_BOTTOM_RIGHT}). {@code null} la
+     * quita. Comparte fila con la P/T para un planeswalker que es criatura, y
+     * con ella sube si asoma equipo por debajo ({@link #setBottomInset}).
+     */
+    private void setCornerLoyalty(final Label pill) {
+        if (cornerLoyalty != null) {
+            ptRow.getChildren().remove(cornerLoyalty);
+        }
+        cornerLoyalty = pill;
+        if (pill != null) {
+            ptRow.getChildren().add(pill);
+        }
+        ptRow.setVisible(ptBadge.isVisible() || ptClassic.isVisible() || damageBadge.isVisible()
+                || cornerLoyalty != null);
+    }
+
+    private Label cornerLoyalty;
 
     private static int counterRank(final CounterType t) {
         if (t.is(CounterEnumType.LOYALTY) || t.is(CounterEnumType.DEFENSE)) {

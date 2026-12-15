@@ -382,7 +382,12 @@ public final class NeoQuestShop {
             // are available in Forge to Quest"): las cartas de playtest del
             // evento, sin sobre en Forge. Como MB2. Es "Funny": si quitas las
             // Un-sets en Expansiones excluidas, no sale (editions()).
-            "UNK", 12);
+            "UNK", 12,
+            // March of the Machine: The Aftermath (Discord, 09-12-2026: "add march
+            // of the machine: the aftermath to quest shop"): se vendia en "Epilogue
+            // Boosters" de 5 cartas y Forge no le da plantilla. Sin comunes: una
+            // rara o mitica y el resto infrecuentes o de cualquiera.
+            "MAT", 5);
 
     /** Si la tienda le monta un sobre propio: un set de Commander o uno de {@link #BUILT_PACKS}. */
     public static boolean hasBuiltPack(final CardEdition e) {

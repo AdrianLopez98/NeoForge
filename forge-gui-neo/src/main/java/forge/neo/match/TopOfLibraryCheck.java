@@ -58,6 +58,7 @@ public final class TopOfLibraryCheck {
     public static void run() {
         passed = 0;
         failed = 0;
+        holdCheck();
 
         final TutorialLesson lesson = position();
         final TutorialState state = new TutorialState(lesson.getState());
@@ -213,6 +214,27 @@ public final class TopOfLibraryCheck {
                 "aiexile=",
                 "aicommand=");
         return new TutorialLesson("topOfLibrary", state, List.of());
+    }
+
+    /**
+     * La de arriba sin parpadeo (TopCardHold, video del 02-12-2026): un "no se
+     * ve" suelto con la misma carta arriba no la esconde; uno que dura, si.
+     */
+    private static void holdCheck() {
+        final TopCardHold h = new TopCardHold();
+        final boolean seen = h.show(7, true, 1000);
+        final boolean blink = h.show(7, false, 1200);
+        final boolean heldBlink = h.held();
+        final boolean back = h.show(7, true, 1300);
+        check(seen && blink && heldBlink && back,
+                "un 'no se ve' suelto con la misma carta arriba no la esconde (el motor la tapa y destapa en cada repaso)",
+                "la de arriba parpadea: " + seen + " " + blink + " " + heldBlink + " " + back);
+        final boolean late = h.show(7, false, 1300 + TopCardHold.GRACE_MS);
+        check(!late && !h.held(), "si deja de verse de verdad, se esconde pasado el margen",
+                "sigue a la vista sin poder verse");
+        h.show(7, true, 5000);
+        check(!h.show(8, false, 5100), "otra carta arriba que no se puede ver sale boca abajo en el acto",
+                "ensenya una carta nueva que no se puede ver");
     }
 
     private static void check(final boolean ok, final String good, final String bad) {

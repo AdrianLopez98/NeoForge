@@ -733,6 +733,9 @@ public class AscentSetupScreen extends StackPane {
         l.getStyleClass().add("ascent-info-text");
         l.setWrapText(true);
         l.setMaxWidth(UiScale.px(620));
+        // Sin esto el VBox la encoge a una linea y la corta con "..." (itch.io,
+        // 29-11-2026: en Commander, la de "Mesas de cuatro" y la del escudo).
+        l.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         l.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
         l.setAlignment(Pos.CENTER);
         return l;
@@ -1851,6 +1854,9 @@ public class AscentSetupScreen extends StackPane {
             for (final forge.neo.ascent.AscentPool p : saved) {
                 final Button use = choice(forge.neo.ascent.AscentPoolPresets.label(p), p.equals(now));
                 use.setId("ascent-pool-preset-" + i++);
+                // Tope de ancho por si acaso: la pastilla y su x tienen que
+                // caber siempre (GitHub, 09-12-2026).
+                use.setMaxWidth(UiScale.px(640));
                 use.setTooltip(new javafx.scene.control.Tooltip(presetTip(p)));
                 use.setOnAction(e -> applyPool(p));
                 final Button forget = new Button("\u00d7");

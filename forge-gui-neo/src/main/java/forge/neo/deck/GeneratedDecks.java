@@ -605,6 +605,44 @@ public final class GeneratedDecks {
         return total;
     }
 
+    /**
+     * <b>Lo que no lleva ningun rival nuestro</b>: en Ascenso desde el acto 2
+     * ({@code AscentBattle.withoutBanned}) y en la Quest siempre
+     * ({@code QuestRivalSets.withoutBanned}). Pedido en Discord el 12-12-2026.
+     * Aetherflux Reservoir se paga con 50 de vida y hace 50 de daño; es la
+     * unica carta de Forge que cobra 50 de golpe. En tu mazo sigue valiendo.
+     */
+    public static final Set<String> RIVAL_BANNED = Set.of("Aetherflux Reservoir");
+
+    /**
+     * Ese mazo sin las cartas con esos nombres, cambiadas por su basica como en
+     * {@link #fixCopyLimits}. Si no lleva ninguna devuelve <b>el mismo</b>; si
+     * las lleva, una copia: el que llega puede ser un preconstruido de Forge, y
+     * ese lo comparte toda la aplicacion.
+     */
+    public static Deck without(final Deck deck, final DeckFormat format, final Set<String> names) {
+        if (deck == null) {
+            return null;
+        }
+        Deck out = deck;
+        final List<String> removed = new ArrayList<>();
+        int total = 0;
+        for (final String name : names) {
+            final int copies = deck.getMain().countByName(name);
+            if (copies == 0) {
+                continue;
+            }
+            if (out == deck) {
+                out = new Deck(deck, deck.getName());
+            }
+            removeByName(out.getMain(), name, copies);
+            total += copies;
+            removed.add(copies > 1 ? name + " x" + copies : name);
+        }
+        refill(out, format, total, removed);
+        return out;
+    }
+
     /** Pone {@code total} basicas en el hueco de lo quitado, y lo apunta. */
     private static void refill(final Deck deck, final DeckFormat format, final int total,
                                final List<String> removed) {

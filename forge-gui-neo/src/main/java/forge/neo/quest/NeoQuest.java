@@ -249,6 +249,7 @@ public final class NeoQuest {
         NeoQuestCup.deleteSaved(name);
         NeoDailyPack.deleteSaved(name);
         QuestAcquired.deleteSaved(name);
+        QuestCovers.deleteSaved(name);
         QuestLowLife.deleteSaved(name);
         QuestRivalSets.deleteSaved(name);
         QuestClassicRivals.deleteSaved(name);
@@ -413,6 +414,8 @@ public final class NeoQuest {
             // abrir esta Quest saldria siempre como estaba (15-10-2026).
             final boolean aligned = alignName(data, name);
             FModel.getQuest().load(data);
+            // Forge no guarda la portada de los mazos de la Quest: va aparte.
+            QuestCovers.restore();
             QuestAcquired.forget();
             oneGamePerDuel();
             // Las cuatro arreglan algo guardado mal; las cuatro, antes de guardar.
@@ -421,6 +424,9 @@ public final class NeoQuest {
             if (dropSideboards() | renamed | aligned | restored) {
                 save();
             }
+            // Ya, con lo que hay: si esperase al primer guardado, ese seria el del
+            // primer sobre que abras y sus cartas contarian como de antes.
+            QuestAcquired.sync();
             forgetDuels();
             remember(name);
             return true;
@@ -615,6 +621,8 @@ public final class NeoQuest {
         FModel.getQuest().save();
         // Cuando entro cada carta, para "lo ultimo primero" (QuestAcquired).
         QuestAcquired.sync();
+        // Y la portada de cada mazo, que el .dat de Forge pierde (QuestCovers).
+        QuestCovers.sync();
     }
 
     /** true si hay una aventura cargada ahora mismo. */
@@ -646,6 +654,7 @@ public final class NeoQuest {
         NeoQuestCup.deleteSaved(name);
         NeoDailyPack.deleteSaved(name);
         QuestAcquired.deleteSaved(name);
+        QuestCovers.deleteSaved(name);
         QuestLowLife.deleteSaved(name);
         QuestClassicRivals.deleteSaved(name);
         NeoQuestTrophies.deleteSaved(name);
@@ -660,7 +669,7 @@ public final class NeoQuest {
     }
 
     /** Lo que se le cuelga al nombre de una Quest, aparte de su .dat y su .dat.bak. */
-    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX, QuestClassicRivals.SUFFIX};
+    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX, QuestClassicRivals.SUFFIX, QuestCovers.SUFFIX};
 
     /** Lo que no puede llevar un nombre de fichero en Windows (y una Quest es un fichero). */
     private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]");
@@ -1092,19 +1101,31 @@ public final class NeoQuest {
         // cartas, que es lo que se buscaba. La lista se ordena en vez de
         // filtrarse para que un mazo con menos de doce tierras siga saliendo
         // con doce cartas: encogerlo es lo que hace que el duelo dure un minuto.
-        final List<forge.item.PaperCard> orden = new ArrayList<>(keep.size());
+        // Y SOLO BASICAS (03-12-2026): una tierra tambien mata. Firestorm, con
+        // sus doce tierras, bajo al humano de 20 a 4 sin lanzar un hechizo
+        // (las que hacen dano o se vuelven criatura). Doce basicas, sacadas
+        // de su mazo si las tiene; si no, Llanuras.
+        final List<forge.item.PaperCard> basicas = new ArrayList<>();
         for (final forge.item.PaperCard c : keep) {
-            if (c.getRules().getType().isLand()) {
-                orden.add(c);
+            if (c.getRules().getType().isBasicLand() && !basicas.contains(c)) {
+                basicas.add(c);
             }
         }
-        for (final forge.item.PaperCard c : keep) {
-            if (!c.getRules().getType().isLand()) {
-                orden.add(c);
+        if (basicas.isEmpty()) {
+            final forge.item.PaperCard plains = FModel.getMagicDb().getCommonCards().getCard("Plains");
+            if (plains != null) {
+                basicas.add(plains);
             }
         }
-        for (int i = 0; i < Math.min(12, orden.size()); i++) {
-            small.getMain().add(orden.get(i));
+        for (int i = 0; i < 12 && !basicas.isEmpty(); i++) {
+            small.getMain().add(basicas.get(i % basicas.size()));
+        }
+        // ⚠️ Y SIN COMANDANTE. En una Quest de Commander el rival lo lanzaba
+        // desde la zona de mando igual: Jaws o Vivien Reid mataban al humano
+        // (que en AUTO_PLAY no hace nada) por dano de comandante antes de
+        // quedarse sin biblioteca. questcheck rojo el 02 y el 03-12-2026.
+        if (small.has(forge.deck.DeckSection.Commander)) {
+            small.get(forge.deck.DeckSection.Commander).clear();
         }
         return small;
     }
@@ -1420,6 +1441,57 @@ public final class NeoQuest {
      * ademas las de Commander si la modalidad lo es). Aqui no se comprueba
      * nada a mano.
      */
+    /**
+     * <b>Si esta carta esta prohibida en los mazos de ESTA Quest</b> (Discord,
+     * 02-12-2026: un draft de Unlimited le dejo elegir Ancestral Recall de
+     * premio, y luego no podia meterlo en el mazo).
+     *
+     * <p>Mira lo mismo que {@code QuestUtil.getDeckConformanceProblemsBeforeGame}
+     * mira de cada carta: en una Quest de Commander, la lista de Commander (la
+     * tuya, si la has editado: {@code forge.neo.deck.BanList}); y con las reglas
+     * del mundo activas, las prohibidas del formato de la Quest. Solo
+     * <b>prohibidas</b>: lo de expansiones permitidas no, que un draft de una
+     * expansion vieja se quedaria sin premio.
+     */
+    public static boolean bannedHere(final PaperCard pc) {
+        final QuestController q = FModel.getQuest();
+        if (pc == null || q == null || q.getAssets() == null) {
+            return false;
+        }
+        try {
+            if (q.getDeckConstructionRules() == DeckConstructionRules.Commander
+                    && !forge.deck.DeckFormat.Commander.isLegalCard(pc)) {
+                return true;
+            }
+            if (FModel.getQuestPreferences().getPrefInt(QuestPreferences.QPref.WORLD_RULES_CONFORMANCE) == 1
+                    && q.getFormat() != null
+                    && q.getFormat().getBannedCardNames().contains(pc.getName())) {
+                return true;
+            }
+        } catch (final RuntimeException e) {
+            System.out.println("[quest] no se sabe si " + pc.getName() + " esta prohibida: " + e);
+        }
+        return false;
+    }
+
+    /**
+     * Las cartas de un premio a elegir, sin las prohibidas en esta Quest
+     * ({@link #bannedHere}). Si lo estuvieran todas, la lista tal cual: un premio
+     * vacio seria peor que uno que no se puede jugar.
+     */
+    public static List<PaperCard> withoutBanned(final List<PaperCard> choices) {
+        if (choices == null || choices.isEmpty()) {
+            return choices;
+        }
+        final List<PaperCard> out = new ArrayList<>();
+        for (final PaperCard pc : choices) {
+            if (!bannedHere(pc)) {
+                out.add(pc);
+            }
+        }
+        return out.isEmpty() ? choices : out;
+    }
+
     public static String problemWith(final Deck deck) {
         if (deck == null) {
             return forge.neo.NeoText.get("quest.noDeck");

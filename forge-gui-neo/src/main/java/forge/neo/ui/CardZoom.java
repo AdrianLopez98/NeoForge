@@ -472,6 +472,16 @@ public final class CardZoom {
             box.getChildren().add(l);
         }
 
+        // Lo que quiere decir el reloj de la mesa (CardNode.sickTag).
+        if (card.isSick()) {
+            final Label l = new Label(NeoText.get("zoom.sick"));
+            l.getStyleClass().addAll("zoom-line", "zoom-sick");
+            UiScale.fixedFont(l, 13);
+            l.setWrapText(true);
+            l.setMaxWidth(width);
+            box.getChildren().add(l);
+        }
+
         final Region keywords = keywordsBlock(card, width);
         if (keywords != null) {
             box.getChildren().add(keywords);

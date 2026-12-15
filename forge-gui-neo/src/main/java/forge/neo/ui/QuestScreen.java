@@ -59,6 +59,9 @@ public class QuestScreen extends StackPane {
 
         void collection();
 
+        /** La coleccion por lo que te falta del mundo (la casilla que lo cuenta). */
+        void missingFromWorld();
+
         /** Editar el mazo con el que juegas ahora. */
         void editDeck();
 
@@ -303,7 +306,7 @@ public class QuestScreen extends StackPane {
                             String.format(java.util.Locale.getDefault(), "%,d", progress.owned),
                             String.format(java.util.Locale.getDefault(), "%,d", progress.total),
                             progress.world)));
-            row.getChildren().add(3, clickable(worldTile, actions::collection));
+            row.getChildren().add(3, clickable(worldTile, actions::missingFromWorld));
         }
 
         final Region grow = tierPanel();

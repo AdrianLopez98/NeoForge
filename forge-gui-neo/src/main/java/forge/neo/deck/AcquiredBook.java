@@ -67,6 +67,11 @@ public class AcquiredBook {
         return e == null ? 0 : e[1];
     }
 
+    /** Si no hay nada apuntado todavia: un registro que empieza. */
+    public boolean isEmpty() {
+        return entries.isEmpty();
+    }
+
     public synchronized void clear() {
         entries.clear();
         dirty = true;

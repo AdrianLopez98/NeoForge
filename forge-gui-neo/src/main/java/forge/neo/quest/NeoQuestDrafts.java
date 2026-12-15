@@ -637,7 +637,8 @@ public final class NeoQuestDrafts {
                 cards.addAll(p.individualCards);
             }
             if (p.selectRareFromSets()) {
-                rares = new ArrayList<>(p.selectRareCards);
+                // Sin las prohibidas en esta Quest (Discord, 02-12-2026).
+                rares = NeoQuest.withoutBanned(new ArrayList<>(p.selectRareCards));
             }
         }
         final boolean token = place == 1;

@@ -207,7 +207,9 @@ public final class NeoSettings {
         } else {
             pct = getInt(HAND_SCALE, 100);
         }
-        return Math.max(100, Math.min(200, pct)) / 100.0;
+        // Desde el 50 % (Discord, 07-12-2026: "reduce the scale of the cards
+        // <100%. Like 75%, 50%"): una mano mas pequenya deja mas mesa.
+        return Math.max(50, Math.min(200, pct)) / 100.0;
     }
 
     /**
@@ -316,21 +318,6 @@ public final class NeoSettings {
      * {@code forge.neo.match.TwoHeadedGiant}.
      */
     public static final String TWO_HEADED_GIANT = "twoHeadedGiant";
-
-    /**
-     * Duel Commander (GitHub #5): Commander a uno contra uno con 20 vidas. En
-     * el pie del inicio, recordado y apagado de fabrica. {@code -Dneo.duelCommander=true}
-     * lo fuerza. Ver {@code forge.neo.match.DuelCommander}.
-     */
-    public static final String DUEL_COMMANDER = "duelCommander";
-
-    public static boolean duelCommander() {
-        final String forced = System.getProperty("neo.duelCommander");
-        if (forced != null && !forced.isEmpty()) {
-            return Boolean.parseBoolean(forced);
-        }
-        return getBool(DUEL_COMMANDER, false);
-    }
 
     public static boolean twoHeadedGiant() {
         final String forced = System.getProperty("neo.2hg");
@@ -792,6 +779,24 @@ public final class NeoSettings {
     }
 
     /**
+     * Apilar las TIERRAS por el mana que dan, no por el nombre (Discord,
+     * 01-12-2026: en Commander la fila de tierras es larguisima y la mitad son
+     * duales distintas que en la mesa hacen lo mismo). Un Forest y una tierra
+     * que solo da {G} van en la misma pila; ver
+     * {@link forge.neo.card.LandOrder#manaStackKey}. Apagado de fabrica.
+     * {@code -Dneo.stackLandsByMana=true} lo enciende sin tocar las preferencias.
+     */
+    public static final String STACK_LANDS_BY_MANA = "stackLandsByMana";
+
+    public static boolean stackLandsByMana() {
+        final String forced = System.getProperty("neo.stackLandsByMana");
+        if (forced != null && !forced.isBlank()) {
+            return Boolean.parseBoolean(forced);
+        }
+        return getBool(STACK_LANDS_BY_MANA, false);
+    }
+
+    /**
      * Si lo enganchado va apilado detras de su anfitriona.
      *
      * <p>{@code -Dneo.attachStacked=true|false} lo fuerza sin tocar las
@@ -945,6 +950,13 @@ public final class NeoSettings {
      * fila de tu barra lleva los botones).
      */
     public static final String SELF_BAR_BESIDE_HAND = "selfBarBesideHand";
+
+    /**
+     * El rail de fases abajo, entre tu mesa y tu barra, en vez de arriba del
+     * todo (Discord, 03-12-2026: "similar to MTGO"). Apagado de fabrica: arriba
+     * es como Arena y como se ha jugado siempre. Ver {@code TableScreen}.
+     */
+    public static final String RAIL_AT_BOTTOM = "railAtBottom";
 
     /**
      * Poder mover y agrandar esa carta (arrastrar, rueda, esquina). <b>Apagado

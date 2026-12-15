@@ -169,6 +169,14 @@ public class LobbyScreen extends BorderPane
     private final VBox planechaseBox = new VBox(6);
     private boolean lastPlanechase;
 
+    /** La fila de Two-Headed Giant (ver {@link #twoHeadedRow}), igual que la de Planechase. */
+    private final Button twoHeadedOff = new Button(NeoText.get("lobby.archenemy.off"));
+    private final Button twoHeadedOn = new Button(NeoText.get("lobby.planechase.on"));
+    private final Label twoHeadedNote = new Label();
+    private final Label twoHeadedSeats = new Label();
+    private final VBox twoHeadedBox = new VBox(6);
+    private boolean lastTwoHeaded;
+
     private final VBox seatBox = new VBox(8);
     private final VBox chatLines = new VBox(2);
     private final ScrollPane chatScroll = new ScrollPane(chatLines);
@@ -224,7 +232,7 @@ public class LobbyScreen extends BorderPane
 
         // Archenemy y Planechase lado a lado: la cabecera no tiene scroll y
         // cada fila de mas aprieta los asientos.
-        final HBox variants = new HBox(36, archenemyRow(), planechaseRow());
+        final HBox variants = new HBox(36, archenemyRow(), planechaseRow(), twoHeadedRow());
         variants.setAlignment(Pos.TOP_LEFT);
         final VBox box = new VBox(10, words, formatRow(), variants, eventRow());
         if (host) {
@@ -391,6 +399,97 @@ public class LobbyScreen extends BorderPane
             return;
         }
         addChatLine(NeoText.get(on ? "lobby.planechase.changed.on" : "lobby.planechase.changed.off"));
+    }
+
+    /**
+     * <b>Two-Headed Giant</b> (Discord, 05-12-2026), como Planechase: si o no.
+     * Las parejas las pone la sala de Forge por orden de asiento, asi que la
+     * nota dice cuales son y cada fila lleva su equipo fijo
+     * ({@link #twoHeadedTeamCell}). Lo que hace de verdad vive en
+     * {@link NeoLobby#setTwoHeaded}.
+     */
+    private Region twoHeadedRow() {
+        final Label caption = new Label(NeoText.get("home.2hg"));
+        caption.getStyleClass().add("caption");
+        for (final Label note : new Label[] {twoHeadedNote, twoHeadedSeats}) {
+            note.setWrapText(true);
+            note.setMaxWidth(UiScale.px(420));
+            note.setMinHeight(Region.USE_PREF_SIZE);
+        }
+        twoHeadedNote.getStyleClass().add("mode-tile-note");
+        twoHeadedNote.setText(NeoText.get("lobby.2hg.note"));
+        // En ambar, como el aviso de CGNAT: no es un fallo, es lo que falta.
+        twoHeadedSeats.getStyleClass().add("lobby-warn");
+        if (!host) {
+            twoHeadedBox.getChildren().setAll(caption, twoHeadedNote, twoHeadedSeats);
+            return twoHeadedBox;
+        }
+        final HBox picks = new HBox(6);
+        picks.setAlignment(Pos.CENTER_LEFT);
+        for (final Button b : new Button[] {twoHeadedOff, twoHeadedOn}) {
+            final boolean on = b == twoHeadedOn;
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            if (on) {
+                b.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("lobby.2hg.note")));
+            }
+            b.setOnAction(e -> {
+                final GameLobby l = lobby;
+                if (l != null && !l.isMatchActive() && NeoLobby.twoHeadedOn(l) != on) {
+                    NeoLobby.setTwoHeaded(l, on);
+                    refresh();
+                }
+            });
+            picks.getChildren().add(b);
+        }
+        twoHeadedBox.getChildren().setAll(caption, picks, twoHeadedNote, twoHeadedSeats);
+        return twoHeadedBox;
+    }
+
+    /** Pone al dia la fila de Two-Headed Giant. Hilo de JavaFX. Como {@link #showPlanechase}. */
+    private void showTwoHeaded(final GameLobby l) {
+        final boolean on = NeoLobby.twoHeadedOn(l);
+        final boolean allowed = !forge.neo.net.NeoNetEvent.isLimited(l) && NeoLobby.twoHeadedAllowed(format);
+        final boolean show = allowed && (host || on);
+        twoHeadedBox.setVisible(show);
+        twoHeadedBox.setManaged(show);
+        twoHeadedOff.pseudoClassStateChanged(SELECTED, !on);
+        twoHeadedOn.pseudoClassStateChanged(SELECTED, on);
+        twoHeadedOff.setDisable(failed || l.isMatchActive());
+        twoHeadedOn.setDisable(failed || l.isMatchActive());
+        twoHeadedNote.setVisible(on);
+        twoHeadedNote.setManaged(on);
+        // Lo que pide la sala de Forge para empezar, dicho ANTES de darle a
+        // Empezar: cuatro asientos y los cuatro ocupados.
+        final boolean seatsBad = on && !NeoLobby.twoHeadedSeatsOk(l);
+        twoHeadedSeats.setText(seatsBad ? NeoText.get("lobby.2hg.seats",
+                NeoLobby.activeSlots(l).size(), l.getNumberOfSlots()) : "");
+        twoHeadedSeats.setVisible(seatsBad);
+        twoHeadedSeats.setManaged(seatsBad);
+    }
+
+    /** Lo que se anuncia en el chat cuando cambia, en el idioma de cada lado. */
+    private void announceTwoHeaded(final GameLobby l) {
+        final boolean on = NeoLobby.twoHeadedOn(l);
+        final boolean changed = on != lastTwoHeaded;
+        lastTwoHeaded = on;
+        if (!changed || first || forge.neo.net.NeoNetEvent.isLimited(l)) {
+            return;
+        }
+        addChatLine(NeoText.get(on ? "lobby.2hg.changed.on" : "lobby.2hg.changed.off"));
+    }
+
+    /**
+     * El equipo del asiento con Two-Headed Giant: fijo, sin desplegable. La
+     * sala de Forge vuelve a poner las parejas en cada cambio de asiento
+     * ({@code applyVariantTeams}), asi que un desplegable mentiria.
+     */
+    private Region twoHeadedTeamCell(final LobbySlot slot) {
+        final Label team = new Label(forge.util.Localizer.getInstance().getMessage("lblTeam")
+                + " " + (Math.max(0, slot.getTeam()) + 1));
+        team.getStyleClass().add("mode-tile-note");
+        team.setMinWidth(Region.USE_PREF_SIZE);
+        return team;
     }
 
     private static String archenemyLabel(final NeoLobby.Archenemy a) {
@@ -828,6 +927,7 @@ public class LobbyScreen extends BorderPane
         // limitado su fila ni se ve (no habria forma de quitarlo).
         NeoLobby.setArchenemy(l, NeoLobby.Archenemy.OFF);
         NeoLobby.setPlanechase(l, false);
+        NeoLobby.setTwoHeaded(l, false);
         server.setLimitedMode(true);
     }
 
@@ -1457,9 +1557,12 @@ public class LobbyScreen extends BorderPane
             row.getChildren().add(deckCell(l, index, slot));
             // Con uno contra todos los equipos los pone el motor (el
             // archienemigo en uno, los demas en otro): en su sitio, quien lo es.
-            row.getChildren().add(NeoLobby.archenemyOf(l) == NeoLobby.Archenemy.ONE
-                    && !forge.neo.net.NeoNetEvent.isLimited(l)
-                    ? archenemyCell(l, index, slot) : teamCell(l, index, slot));
+            // Con Two-Headed Giant, las parejas las pone la sala por asiento.
+            final boolean limitedRoom = forge.neo.net.NeoNetEvent.isLimited(l);
+            row.getChildren().add(NeoLobby.archenemyOf(l) == NeoLobby.Archenemy.ONE && !limitedRoom
+                    ? archenemyCell(l, index, slot)
+                    : NeoLobby.twoHeadedOn(l) && !limitedRoom ? twoHeadedTeamCell(slot)
+                    : teamCell(l, index, slot));
 
             final Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
@@ -2043,6 +2146,10 @@ public class LobbyScreen extends BorderPane
             if (Boolean.getBoolean("neo.lobby.planechase")) {
                 NeoLobby.setPlanechase(lobby, true);
             }
+            // -Dneo.lobby.2hg=true: lo mismo con Two-Headed Giant.
+            if (Boolean.getBoolean("neo.lobby.2hg")) {
+                NeoLobby.setTwoHeaded(lobby, true);
+            }
         }
         refresh();
     }
@@ -2116,6 +2223,7 @@ public class LobbyScreen extends BorderPane
             }
             announceArchenemy(l);
             announcePlanechase(l);
+            announceTwoHeaded(l);
             // Hasta que no hay asientos, lo que se esta leyendo no es el modo
             // de la sala: es el lobby vacio del invitado, que nace sin
             // variantes (o sea "Estandar") y se rellena cuando llega el primer
@@ -2125,6 +2233,7 @@ public class LobbyScreen extends BorderPane
             showFormat(l);
             showArchenemy(l);
             showPlanechase(l);
+            showTwoHeaded(l);
             showEvent(l);
             rebuildSeats();
             status.setText(statusText(l));
@@ -2136,7 +2245,10 @@ public class LobbyScreen extends BorderPane
                 startButton.setDisable(failed || l.isMatchActive()
                         || l.findFirstUnreadySlot() != null
                         || someoneWithoutDeck(l)
-                        || NeoLobby.activeSlots(l).size() < NeoLobby.MIN_SEATS);
+                        || NeoLobby.activeSlots(l).size() < NeoLobby.MIN_SEATS
+                        // 2HG: cuatro asientos y los cuatro ocupados (la nota
+                        // ambar de su fila dice cuantos faltan).
+                        || (NeoLobby.twoHeadedOn(l) && !NeoLobby.twoHeadedSeatsOk(l)));
             }
             if (l.isMatchActive() && started.compareAndSet(false, true)) {
                 actions.gameStarting();

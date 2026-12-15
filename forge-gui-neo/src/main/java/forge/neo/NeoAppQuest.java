@@ -181,6 +181,11 @@ final class NeoAppQuest {
             }
 
             @Override
+            public void missingFromWorld() {
+                showQuestCollection(forge.neo.ui.QuestCollectionScreen.Show.MISSING);
+            }
+
+            @Override
             public void editDeck() {
                 showQuestDeckBuilder(forge.neo.quest.NeoQuest.currentDeck());
             }
@@ -802,10 +807,16 @@ final class NeoAppQuest {
 
     /** Que cartas tienes. Solo mirar: montar mazo es otra pantalla. */
     void showQuestCollection() {
+        // -Dneo.collection.show=WORLD|MISSING la abre con ese filtro (capturas).
+        showQuestCollection(forge.neo.ui.QuestCollectionScreen.Show.valueOf(
+                System.getProperty("neo.collection.show", "ALL")));
+    }
+
+    void showQuestCollection(final forge.neo.ui.QuestCollectionScreen.Show show) {
         quest = null;
         setup = null;
         shop = null;
-        collection = new forge.neo.ui.QuestCollectionScreen(app.cardWidth, this::showQuestHome);
+        collection = new forge.neo.ui.QuestCollectionScreen(app.cardWidth, show, this::showQuestHome);
         app.scene.setRoot(collection);
         app.applyScale();
     }

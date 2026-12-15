@@ -52,6 +52,8 @@ public class OtherFormatsScreen extends BorderPane {
         // dejarle su sitio a Ascenso. Encaja: es un formato de construido mas
         // y responde la MISMA pregunta que sus vecinos — elige un mazo y juega.
         NeoFormat.TINY_LEADERS, NeoFormat.PREMODERN, NeoFormat.OLD_SCHOOL, NeoFormat.PREDH,
+        // Duel Commander, desde que lo trajo Forge (#12090; 03-12-2026).
+        NeoFormat.DUEL_COMMANDER,
     };
 
     /** Los que se montan el mazo solos (la auditoría del motor, apartado C4): tocar y jugar. */
@@ -192,6 +194,7 @@ public class OtherFormatsScreen extends BorderPane {
         }
         // decks() ya deja solo los legales en el pozo del formato.
         final int legal = format.decks().size();
-        return legal == 0 ? NeoText.get("menu.noDecks") : NeoText.get("menu.deckCount", legal);
+        return legal == 0 ? NeoText.get("menu.noDecks")
+                : legal == 1 ? NeoText.get("home.deckCount.one") : NeoText.get("menu.deckCount", legal);
     }
 }

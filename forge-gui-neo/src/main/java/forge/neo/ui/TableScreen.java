@@ -190,7 +190,10 @@ public class TableScreen extends Pane {
      * Pedido por quien pidio las macros: con solo teclas no llego a usarlas.
      * Encima del registro, en la misma esquina muerta.
      */
-    private final Button macroRecordButton = new Button(NeoText.get("macro.record"));
+    /**
+     * "Repetir acciones": el bucle de las macros de Forge. Desde #13234
+     * (11-12-2026) no hay boton de grabar: el motor apunta solo lo del turno.
+     */
     private final Button macroPlayButton = new Button(NeoText.get("macro.play"));
 
     /** "Scryfall nos ha limitado, vuelve en Ns." Ver {@link ImageCooldownBadge}. */
@@ -355,6 +358,9 @@ public class TableScreen extends Pane {
     /** Quien se entera de los gestos de la interfaz. Solo lo usa el tutorial. */
     private Consumer<String> gestureSpy;
 
+    /** El prompt corto de -Dneo.table.longPromptMs, como el de la captura de GitHub. */
+    private static final String SHORT_TEST_PROMPT = "YOUR TURN\nTurn 15 · End combat";
+
     public TableScreen(final double cardWidth, final double sideWidth) {
         // Arabe (de derecha a izquierda): la MESA no se espeja, es geometria
         // de juego. Ver Rtl.
@@ -444,14 +450,12 @@ public class TableScreen extends Pane {
         promptBanner = new PromptBanner(cardWidth * 1.55);
         turnBanner = new TurnBanner();
         logButton.getStyleClass().add("log-button");
-        for (final Button b : List.of(macroRecordButton, macroPlayButton)) {
-            b.getStyleClass().addAll("log-button", "macro-button");
-            // Sin foco: el Espacio siguiente es un atajo de partida, no "pulsar esto".
-            b.setFocusTraversable(false);
-        }
+        macroPlayButton.getStyleClass().addAll("log-button", "macro-button");
+        // Sin foco: el Espacio siguiente es un atajo de partida, no "pulsar esto".
+        macroPlayButton.setFocusTraversable(false);
+        macroPlayButton.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("macro.play.tip")));
         // Solo sale cuando hay una persona jugando (lo enciende NeoMatchUI al
         // conectarlo): en una partida vista o una maqueta no haria nada.
-        macroRecordButton.setVisible(false);
         macroPlayButton.setVisible(false);
         // El chat, solo en red: lo enciende enableChat.
         chatButton.getStyleClass().add("log-button");
@@ -505,6 +509,43 @@ public class TableScreen extends Pane {
             later.play();
         }
 
+        // -Dneo.table.longPromptMs=N (con la columna plegada): a los N ms un
+        // prompt de doce lineas, a los 2N uno de dos, y a los 3N dice el alto
+        // de la barra en cada momento. La de despues tiene que volver a la de
+        // antes (30-11-2026: crecia y no encogia en toda la partida).
+        final Integer longPromptMs = Integer.getInteger("neo.table.longPromptMs");
+        if (longPromptMs != null) {
+            final double[] seen = new double[3];
+            actionBar.setPrompt(SHORT_TEST_PROMPT);
+            final javafx.animation.PauseTransition first =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(longPromptMs));
+            first.setOnFinished(e -> {
+                seen[0] = selfBar.getHeight();
+                actionBar.setPrompt(String.join("\n", java.util.Collections.nCopies(12,
+                        "When this creature enters, each opponent reveals a card from their hand.")));
+                final javafx.animation.PauseTransition second =
+                        new javafx.animation.PauseTransition(javafx.util.Duration.millis(longPromptMs));
+                second.setOnFinished(e2 -> {
+                    seen[1] = selfBar.getHeight();
+                    actionBar.setPrompt(SHORT_TEST_PROMPT);
+                    final javafx.animation.PauseTransition third =
+                            new javafx.animation.PauseTransition(javafx.util.Duration.millis(longPromptMs));
+                    third.setOnFinished(e3 -> {
+                        seen[2] = selfBar.getHeight();
+                        System.out.printf(java.util.Locale.ROOT,
+                                "[barra] antes %.0f, con el prompt largo %.0f, despues %.0f (techo %.0f): %s%n",
+                                seen[0], seen[1], seen[2], actionBar.steadyCap(),
+                                seen[1] > seen[0] + 1
+                                        && seen[2] <= Math.max(seen[0], actionBar.steadyCap()) + 1
+                                        ? "vuelve" : "NO vuelve");
+                    });
+                    third.play();
+                });
+                second.play();
+            });
+            first.play();
+        }
+
         playmat.setPreserveRatio(false);
         playmat.setMouseTransparent(true);
         playmatVeil.setMouseTransparent(true);
@@ -535,7 +576,7 @@ public class TableScreen extends Pane {
         spotlight.setFill(javafx.scene.paint.Color.TRANSPARENT);
 
         getChildren().addAll(opponentTabs, opponentBar, viewport,
-                selfBar, hand, commandZone, phaseRail, side, combatOverlay, impactLayer, attachFan, logButton, turnButton, viewButton, menuButton, chatButton, macroRecordButton, macroPlayButton, cooldownBadge,
+                selfBar, hand, commandZone, phaseRail, side, combatOverlay, impactLayer, attachFan, logButton, turnButton, viewButton, menuButton, chatButton, macroPlayButton, cooldownBadge,
                 stackChip, promptBanner, notices, turnBanner, coinFlip, diceRoll, playerDetails, zoomBadge, macroBadge, spotlight,
                 handPeek, overlay, menuOverlay, zoomOverlay, curtain);
         curtain.getStyleClass().add("hotseat-curtain");
@@ -644,7 +685,7 @@ public class TableScreen extends Pane {
             }
         });
 
-        combatOverlay.setLocator(this::boundsOf);
+        combatOverlay.setLocator(this::arrowBoundsOf);
         impactLayer.setLocator(this::impactBoundsOf);
         // Se coloca a mano en layoutChildren; sin esto, cada fotograma de un
         // destello pediria recolocar la mesa entera.
@@ -721,6 +762,8 @@ public class TableScreen extends Pane {
             setFolded(wantFold);
         }
         slimBars = forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.SLIM_BARS, false);
+        railAtBottom = Boolean.getBoolean("neo.table.railAtBottom")
+                || forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.RAIL_AT_BOTTOM, false);
         barBesideHand = !folded && (Boolean.getBoolean("neo.table.barBesideHand")
                 || forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.SELF_BAR_BESIDE_HAND, false));
         // La ficha es la barra en su forma compacta, la de los rivales en fila:
@@ -741,6 +784,13 @@ public class TableScreen extends Pane {
      */
     private boolean barBesideHand;
 
+    /**
+     * El rail de fases abajo, entre tu mesa y tu barra, en vez de arriba del
+     * todo (ajuste {@code RAIL_AT_BOTTOM}, Discord 03-12-2026: "similar to
+     * MTGO"). Las paradas, las pestanyas y el plano van con el.
+     */
+    private boolean railAtBottom;
+
     @Override
     protected void layoutChildren() {
         syncSpaceSettings();
@@ -758,10 +808,18 @@ public class TableScreen extends Pane {
         // del jugador; su alto manda sobre el de esa barra si es mayor.
         double abW = 0;
         double abH = 0;
+        double abSteady = 0;
         double chipW = 0;
         if (folded) {
             abW = Math.min(UiScale.px(620), Math.max(UiScale.px(400), contentW * 0.40));
-            abH = steadyActionBarH.of(actionBar.prefHeight(abW), abW);
+            // Lo que recuerda la fila es hasta tres lineas de prompt; lo que
+            // pase de ahi (una carta de texto largo, botones de jugador) la
+            // agranda MIENTRAS esta y luego vuelve (30-11-2026: "the
+            // Player portion of the UI grows larger and larger ... until the
+            // game is over"). Ver SteadyHeight.
+            final double abNow = actionBar.prefHeight(abW);
+            abSteady = steadyActionBarH.of(Math.min(abNow, actionBar.steadyCap()), abW);
+            abH = Math.max(abSteady, abNow);
             chipW = stackChip.prefWidth(-1);
             selfBar.setRightReserve(abW + chipW + PAD * 3);
         }
@@ -797,7 +855,7 @@ public class TableScreen extends Pane {
         // como un grupo, y a lo ancho se meterian en la mano.
         double cornerTop = h - lbH - PAD;
         double mbW = Math.max(Math.max(lbW, chatButton.prefWidth(-1)),
-                Math.max(macroRecordButton.prefWidth(-1), macroPlayButton.prefWidth(-1)));
+                macroPlayButton.prefWidth(-1));
         if (turnButton.isVisible()) {
             mbW = Math.max(mbW, turnButton.prefWidth(-1));
         }
@@ -809,7 +867,7 @@ public class TableScreen extends Pane {
         if (menuButton.isVisible()) {
             mbW = Math.max(mbW, menuButton.prefWidth(-1));
         }
-        for (final Button b : List.of(turnButton, viewButton, menuButton, chatButton, macroRecordButton, macroPlayButton)) {
+        for (final Button b : List.of(turnButton, viewButton, menuButton, chatButton, macroPlayButton)) {
             if (b.isVisible()) {
                 final double bh = b.prefHeight(mbW);
                 cornerTop -= bh + 4;
@@ -886,7 +944,8 @@ public class TableScreen extends Pane {
                 : 0;
         final double cardH = barBesideHand ? selfBar.prefHeight(cardW) : 0;
         final double selfBarH = barBesideHand ? 0
-                : steadySelfBarH.of(Math.max(selfBar.prefHeight(contentW), abH), contentW * 10 + (folded ? 1 : 0));
+                : Math.max(abH, steadySelfBarH.of(Math.max(selfBar.prefHeight(contentW), abSteady),
+                        contentW * 10 + (folded ? 1 : 0)));
         // El techo crece con el tamanyo de la mano (GitHub #2), hasta el 40 %.
         double handH = Math.min(hand.prefHeight(contentW),
                 h * Math.min(0.40, 0.205 * forge.neo.NeoSettings.handScale()));
@@ -910,8 +969,14 @@ public class TableScreen extends Pane {
         final double selfH = fieldsH - oppH;
 
         final double phaseH = railH;
-        phaseRail.resizeRelocate(0, coachH, contentW, phaseH);
-        double y = coachH + phaseH;
+        // Arriba, como Arena; o abajo, entre tu mesa y tu barra, como MTGO
+        // (ajuste RAIL_AT_BOTTOM). Lo que se reparte es lo mismo: solo cambia
+        // el orden de las franjas.
+        double y = coachH;
+        if (!railAtBottom) {
+            phaseRail.resizeRelocate(0, y, contentW, phaseH);
+            y += phaseH;
+        }
         if (tabsH > 0) {
             opponentTabs.resizeRelocate(0, y, contentW, tabsH);
             y += tabsH;
@@ -967,6 +1032,10 @@ public class TableScreen extends Pane {
 
         selfField.resizeRelocate(0, y - boardTop, contentW, selfH);
         y += selfH;
+        if (railAtBottom) {
+            phaseRail.resizeRelocate(0, y, contentW, phaseH);
+            y += phaseH;
+        }
 
         // El aviso de "estas mirando de cerca", en la esquina del visor. Es la
         // unica forma de volver sin adivinar: se clica y se deshace.
@@ -996,7 +1065,10 @@ public class TableScreen extends Pane {
             selfBar.resizeRelocate(0, y, contentW, selfBarH);
         }
         if (folded) {
-            actionBar.resizeRelocate(w - abW - PAD, y + (selfBarH - abH) / 2, abW, abH);
+            // Hasta el borde: su lado derecho cae encima del de tu barra, que si
+            // no dejaba una rendija de PAD entre los dos (Discord, 13-12-2026).
+            // Se ENSANCHA, no se mueve: ni la ficha del stack ni el alto cambian.
+            actionBar.resizeRelocate(w - abW - PAD, y + (selfBarH - abH) / 2, abW + PAD, abH);
             final double chipH = stackChip.prefHeight(chipW);
             stackChip.resizeRelocate(w - abW - PAD - 8 - chipW, y + (selfBarH - chipH) / 2, chipW, chipH);
             // El stack entero, encima de la barra, solo mientras se mira.
@@ -1199,8 +1271,8 @@ public class TableScreen extends Pane {
     private final NoticeStack notices = new NoticeStack();
 
     /**
-     * "● REC" mientras se graba una macro. Grabar sin saberlo es la forma de
-     * repetir luego algo que no querias, asi que se ve mientras dura.
+     * "▶ Repitiendo" mientras el motor repite acciones (la macro): la mesa se
+     * mueve sola, y tiene que verse por que y que Cancelar lo para.
      */
     private final javafx.scene.control.Label macroBadge = macroBadge();
 
@@ -1213,33 +1285,30 @@ public class TableScreen extends Pane {
         return l;
     }
 
-    public void setMacroRecording(final boolean on) {
-        setMacroState(on, macroPlayButton.isVisible() || on);
-    }
-
     /**
      * Grabando o no, y si hay una macro que repetir. El boton de grabar cambia
      * de nombre ("Parar") mientras graba, y el de repetir solo esta cuando hay
      * algo que repetir y no se esta grabando.
      */
-    public void setMacroState(final boolean recording, final boolean hasMacro) {
-        macroBadge.setVisible(recording);
-        macroRecordButton.setText(NeoText.get(recording ? "macro.stop" : "macro.record"));
-        macroRecordButton.pseudoClassStateChanged(RECORDING, recording);
-        macroPlayButton.setVisible(hasMacro && !recording);
-        requestLayout();
-    }
-
-    public Button getMacroRecordButton() {
-        return macroRecordButton;
+    public void setMacroState(final boolean replaying, final boolean canRepeat) {
+        if (macroBadge.isVisible() != replaying) {
+            macroBadge.setVisible(replaying);
+            requestLayout();
+        }
+        macroPlayButton.pseudoClassStateChanged(REPLAYING, replaying);
+        // Sin bucle, a media luz pero CLICABLE: al pulsarlo dice que hacer
+        // (macro.nothing). Desactivado no enseñaria ni su ayuda.
+        macroPlayButton.pseudoClassStateChanged(EMPTY, !canRepeat && !replaying);
     }
 
     public Button getMacroPlayButton() {
         return macroPlayButton;
     }
 
-    private static final javafx.css.PseudoClass RECORDING =
-            javafx.css.PseudoClass.getPseudoClass("recording");
+    private static final javafx.css.PseudoClass REPLAYING =
+            javafx.css.PseudoClass.getPseudoClass("replaying");
+    private static final javafx.css.PseudoClass EMPTY =
+            javafx.css.PseudoClass.getPseudoClass("empty");
 
     /** "Esto te acaba de pasar", sin parar la partida. */
     public void showNotice(final String text) {
@@ -1394,6 +1463,12 @@ public class TableScreen extends Pane {
      * alto que ha necesitado con ese ancho y no vuelve a encoger: se reparte
      * una vez y se queda quieta. Con otro ancho (otra ventana, otro numero de
      * rivales) se vuelve a medir.
+     *
+     * <p>⚠️ Pero no SIN TECHO (30-11-2026, con captura: <i>"grows
+     * larger and larger ... half my board becomes invisible ... until the game
+     * is over"</i>): un solo prompt largo dejaba la barra enorme para el resto
+     * de la partida. El prompt recuerda hasta tres lineas
+     * ({@link ActionBar#steadyCap}); lo de encima crece solo mientras esta.
      */
     private static final class SteadyHeight {
         private double max;
@@ -1589,8 +1664,28 @@ public class TableScreen extends Pane {
      * {@code run.cmd topcheck}.
      */
     public void setSelfLibraryPile(final int size, final CardView top) {
-        selfField.setLibrary(size, top != null && mayView.test(top) ? top : null);
+        // Sin parpadeo (TopCardHold): el motor la tapa y la destapa en cada
+        // repaso de sus estaticas, y si leemos en medio sale el reverso.
+        final boolean show = topHold.show(top == null ? -1 : top.getId(),
+                top != null && mayView.test(top), System.currentTimeMillis());
+        selfField.setLibrary(size, show ? top : null);
+        if (topHold.held()) {
+            // Sostenida sin verla: si de verdad ya no se ve, que se esconda
+            // aunque no vuelva a repintarse nada.
+            if (topRecheck == null) {
+                topRecheck = new javafx.animation.PauseTransition(
+                        javafx.util.Duration.millis(forge.neo.match.TopCardHold.GRACE_MS + 100));
+            }
+            topRecheck.setOnFinished(e -> setSelfLibraryPile(size, top));
+            topRecheck.playFromStart();
+        } else if (topRecheck != null) {
+            // Ya ha llegado otra mas nueva: la vieja no puede pisarla.
+            topRecheck.stop();
+        }
     }
+
+    private final forge.neo.match.TopCardHold topHold = new forge.neo.match.TopCardHold();
+    private javafx.animation.PauseTransition topRecheck;
 
     /** La ultima mano que llego, para volver a pintarla al cambiar el ajuste. */
     private List<CardView> lastHand = List.of();
@@ -3630,6 +3725,12 @@ public class TableScreen extends Pane {
         if (owner == null) {
             return;
         }
+        menuOverlay.show(zoneViewerFor(owner, zone));
+        gesture(Gesture.ZONE_OPEN);
+    }
+
+    /** El visor de una zona, con lo elegible, lo lanzable y lo ya elegido marcado. */
+    private ZoneViewer zoneViewerFor(final PlayerView owner, final forge.game.zone.ZoneType zone) {
         final List<CardView> cards = new ArrayList<>();
         final var view = zone == forge.game.zone.ZoneType.Library && librarySource != null
                 ? librarySource.apply(owner) : owner.getCards(zone);
@@ -3638,10 +3739,61 @@ public class TableScreen extends Pane {
                 cards.add(cv);
             }
         }
-        menuOverlay.show(new ZoneViewer(forge.neo.match.PlayerName.of(owner), zone, cards,
+        return new ZoneViewer(forge.neo.match.PlayerName.of(owner), zone, cards,
                 mayView, cardWidth * 1.15, selectable, playableOutside, this::pickedInZone,
                 menuOverlay::hide).letTry(tryOutside, this::pickedInZone)
-                .markPicked(cv -> highlighted != null && highlighted.test(cv)));
+                .markPicked(cv -> highlighted != null && highlighted.test(cv));
+    }
+
+    /**
+     * <b>Varias zonas con algo que elegir, en pestanyas</b> (Discord,
+     * 06-12-2026: con Reanimate a cuatro se abria solo TU cementerio, y para
+     * coger la criatura de un rival habia que cerrarlo y abrir el suyo a mano;
+     * el mismo jugador pidio las pestanyas). Cada pestanya es el visor de
+     * siempre de esa zona, con su numero de elegibles; se abre en
+     * {@code first}. Con una sola zona no se llama: sale el visor de siempre.
+     *
+     * @param zones dueño y zona de cada pestanya, en orden
+     * @param counts cuantas elegibles hay en cada una
+     */
+    public void showZones(final List<java.util.Map.Entry<PlayerView, forge.game.zone.ZoneType>> zones,
+                          final List<Integer> counts, final int first) {
+        if (zones == null || zones.isEmpty()) {
+            return;
+        }
+        if (zones.size() == 1) {
+            showZone(zones.get(0).getKey(), zones.get(0).getValue());
+            return;
+        }
+        final javafx.scene.control.ToggleGroup group = new javafx.scene.control.ToggleGroup();
+        // Con seis jugadores no caben en una fila: bajan a la siguiente.
+        final javafx.scene.layout.FlowPane tabs = new javafx.scene.layout.FlowPane(6, 6);
+        tabs.setAlignment(Pos.CENTER_LEFT);
+        tabs.setPrefWrapLength(900);
+        final ZoneViewer.Tabs box = new ZoneViewer.Tabs(tabs);
+        final List<javafx.scene.control.ToggleButton> buttons = new ArrayList<>();
+        for (int i = 0; i < zones.size(); i++) {
+            final PlayerView owner = zones.get(i).getKey();
+            final forge.game.zone.ZoneType zone = zones.get(i).getValue();
+            final int n = i < counts.size() ? counts.get(i) : 0;
+            final javafx.scene.control.ToggleButton b = new javafx.scene.control.ToggleButton(
+                    NeoText.get("zoneViewer.of", ZoneViewer.nameOf(zone), forge.neo.match.PlayerName.of(owner))
+                            + (n > 0 ? "  (" + n + ")" : ""));
+            b.getStyleClass().add("segment");
+            b.setToggleGroup(group);
+            b.setOnAction(e -> {
+                // Una pestanya pulsada no se despulsa: siempre hay una zona a la vista.
+                b.setSelected(true);
+                box.show(zoneViewerFor(owner, zone));
+            });
+            buttons.add(b);
+            tabs.getChildren().add(b);
+        }
+        // -Dneo.zoneTabs.first=N: abre en esa pestanya, para capturarla sin raton.
+        final int start = Math.max(0, Math.min(Integer.getInteger("neo.zoneTabs.first", first), zones.size() - 1));
+        buttons.get(start).setSelected(true);
+        box.show(zoneViewerFor(zones.get(start).getKey(), zones.get(start).getValue()));
+        menuOverlay.show(box);
         gesture(Gesture.ZONE_OPEN);
     }
 
@@ -3789,7 +3941,8 @@ public class TableScreen extends Pane {
     /** Cierra el visor de zona, si es lo que hay puesto. */
     public void hideZoneViewer() {
         if (menuOverlay.isShowing() && !menuOverlay.getChildren().isEmpty()
-                && menuOverlay.getChildren().get(0) instanceof ZoneViewer) {
+                && (menuOverlay.getChildren().get(0) instanceof ZoneViewer
+                        || menuOverlay.getChildren().get(0) instanceof ZoneViewer.Tabs)) {
             menuOverlay.hide();
         }
     }
@@ -4322,6 +4475,13 @@ public class TableScreen extends Pane {
     public void rollDice(final int sides, final java.util.List<Integer> results,
                          final String caption, final Runnable done) {
         diceRoll.roll(sides, results, caption, done);
+        requestLayout();
+    }
+
+    /** El dado planar ({@link DiceRoll#rollPlanar}): la cara que ha salido y que significa. */
+    public void rollPlanarDie(final String face, final String caption, final String what,
+                              final Runnable done) {
+        diceRoll.rollPlanar(face, caption, what, done);
         requestLayout();
     }
 
@@ -5574,6 +5734,60 @@ public class TableScreen extends Pane {
         return boundsOfNode(node);
     }
 
+    /**
+     * Lo de {@link #boundsOf} y, para las FLECHAS, la carta de lo de arriba del
+     * stack ({@link #stackNodeOf}). Aparte y no dentro de {@code boundsOf}:
+     * los destellos tambien lo usan, y su proyectil tiene que seguir saliendo
+     * de quien lanza, no del cartel.
+     */
+    private Bounds arrowBoundsOf(final Object entity) {
+        final Bounds b = boundsOf(entity);
+        if (b != null || !(entity instanceof CardView cv)) {
+            return b;
+        }
+        final Node node = stackNodeOf(cv);
+        return node == null || node.getScene() == null ? null : boundsOfNode(node);
+    }
+
+    /**
+     * Las flechas de un hechizo del stack a sus objetivos, encendidas
+     * (idea del fork de un jugador, 08-12-2026). Ver {@link #stackNodeOf}.
+     */
+    public static final String STACK_ARROWS = "stackArrows";
+
+    /**
+     * Donde se ve la carta de lo de ARRIBA del stack, si esa carta no esta en
+     * la mesa: la carta grande del cartel o, sin cartel, su fila del stack.
+     *
+     * <p>Las flechas de objetivo salen de la carta de origen
+     * ({@code TableBinder.links}). Una habilidad de un permanente la tiene en la
+     * mesa, pero un hechizo esta en el stack, que no es la mesa: hasta ahora su
+     * flecha no tenia de donde salir y no se pintaba. Solo lo de arriba —lo que
+     * se va a resolver—: con quince cosas esperando, quince haces de flechas
+     * desde la columna serian ruido; esas se ven al pasar el raton por su fila
+     * (el borde rojo de sus objetivos).
+     */
+    private Node stackNodeOf(final CardView cv) {
+        // -Dneo.stackArrows=true|false manda sobre el ajuste (para capturar
+        // las dos cosas sin tocar las preferencias del jugador).
+        final String forced = System.getProperty("neo.stackArrows");
+        if (lastStack.isEmpty() || !(forced != null ? Boolean.parseBoolean(forced)
+                : forge.neo.NeoSettings.getBool(STACK_ARROWS, true))) {
+            return null;
+        }
+        final StackItemView top = lastStack.get(0);
+        final CardView src = top.getSourceCard();
+        if (src == null || (cv.getId() > 0 ? cv.getId() != src.getId() : cv != src)) {
+            return null;
+        }
+        final Node banner = promptBanner.cardShowing(cv);
+        if (banner != null) {
+            return banner;
+        }
+        final Region row = stackRows.get(top.getId());
+        return row != null && row.isVisible() && stackBox.isVisible() ? row : null;
+    }
+
     /** El rectangulo de ese nodo en la mesa, recortado a la fila que lo ensenya. */
     private Bounds boundsOfNode(final Node node) {
         final Bounds bounds = sceneToLocal(node.localToScene(node.getBoundsInLocal()));
@@ -6086,7 +6300,10 @@ public class TableScreen extends Pane {
         peeking = over;
         final double contentW = getWidth() - side.getWidth();
         final double handTop = hand.getBoundsInParent().getMinY();
-        final double top = phaseRail.getBoundsInParent().getMaxY() + PAD;
+        // Con el rail abajo, lo de arriba es la banda del tutorial (o nada).
+        final double top = railAtBottom
+                ? (coach != null && coach.isVisible() ? coach.getBoundsInParent().getMaxY() : 0) + PAD
+                : phaseRail.getBoundsInParent().getMaxY() + PAD;
         double pw = Math.min(contentW / 3, Math.max(over.getWidth() * 2.2, UiScale.px(260)));
         if (pw * CardNode.ASPECT > handTop - top - PAD) {
             pw = Math.max(over.getWidth(), (handTop - top - PAD) / CardNode.ASPECT);

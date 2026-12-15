@@ -273,6 +273,17 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     /**
+     * Si cerrar ahora la ventana perderia una partida que el jugador esta
+     * jugando: ni mirando a las IA, ni una repeticion, ni una partida acabada.
+     * Lo pregunta {@code forge.neo.ui.CloseGuard}.
+     */
+    public boolean hasGameAtStake() {
+        final GameView gv = getGameView();
+        return mode != Mode.OBSERVE && !finished.get() && !isReplay()
+                && gv != null && !gv.isGameOver();
+    }
+
+    /**
      * Rendir esta partida y seguir el partido: la pantalla de derrota de
      * siempre, con "Siguiente partida". {@code exitAction} se queda en null, que
      * es lo que hace que {@code finishGame} la ensenye en vez de salir. El como,
@@ -371,7 +382,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                 // En una mesa de tres o mas, rendirse SIN tocar las reglas
                 // desde este hilo (QuietConcede): el resto lo remata
                 // endTheGameForReal desde un hilo de partida.
-                if (!QuietConcede.tryConcede(this)) {
+                // En el mulligan Forge NO concede ("lblWaitingforActions", con su
+                // dialogo de error): ahi la rendicion la pone endTheGameForReal.
+                if (!QuietConcede.tryConcede(this) && !inMulligan()) {
                     concede();
                 }
             } catch (final RuntimeException e) {
@@ -438,11 +451,24 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
         game.getAction().invoke(() -> {
             try {
+                // ⚠️ SALIR ES PERDER, aunque Forge no te haya dejado rendirte
+                // (en el mulligan): ver QuietConcede.concedeRemaining.
+                QuietConcede.concedeRemaining(this);
                 game.setGameOver(forge.game.GameEndReason.AllHumansLost);
             } catch (final RuntimeException e) {
                 System.out.println("[neo] no se ha podido cerrar la partida: " + e);
             }
         });
+    }
+
+    /** Si el motor esta en el mulligan (o en "jugar o robar", que va antes). */
+    private boolean inMulligan() {
+        try {
+            final GameView gv = getGameView();
+            return gv != null && gv.isMulligan();
+        } catch (final RuntimeException e) {
+            return false;
+        }
     }
 
     public Exit getExitAction() {
@@ -1602,7 +1628,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         super.applyMacroState(state);
         runOnUi(() -> {
             if (table != null) {
-                table.setMacroState(isMacroRecording(), hasMacro());
+                table.setMacroState(isMacroReplaying(), canRepeatMacro());
             }
         });
     }
@@ -1672,6 +1698,73 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         respondLater(() -> getGameController().selectButtonOk());
     }
 
+    /**
+     * La llave de {@link EffectAutoYes} si lo que se pregunta ahora es el
+     * "puedes" de dentro de un disparo tuyo; null si no. El texto y los botones
+     * tienen que ser de la MISMA pregunta: un {@code InputConfirm} manda los
+     * botones antes que el texto y aqui llegan aparcados (earlyButtons), asi
+     * que se exige que el texto llegara con esta misma pregunta pendiente.
+     */
+    private String effectYesKey(final String okLabel, final String cancelLabel,
+                                final boolean okEnabled, final boolean cancelEnabled) {
+        if (!okEnabled || !cancelEnabled || payingMana || isSelecting() || !interactive() || finished.get()) {
+            return null;
+        }
+        final Object input = pendingInput(getGameController());
+        if (!(input instanceof forge.gamemodes.match.input.InputConfirm) || input != lastPromptInput) {
+            return null;
+        }
+        final StackItemView top = topOfStack();
+        return EffectAutoYes.keyOf(top, top != null && isMe(top.getActivatingPlayer()),
+                lastPrompt, okLabel, cancelLabel);
+    }
+
+    /** El boton "Si a todo" de un "puedes" de dentro de un disparo: recordarlo y contestar a este. */
+    private void effectYesToAll(final String key) {
+        if (key == null || !interactive() || finished.get()) {
+            return;
+        }
+        didDetail("pressed yes to all (effect)");
+        effectYes.remember(key);
+        final StackItemView top = topOfStack();
+        final String name = top == null || top.getSourceCard() == null ? ""
+                : forge.neo.card.CardText.nameOf(top.getSourceCard());
+        if (table != null) {
+            table.getActionBar().setWarning(NeoText.get("shortcuts.autoYield.yes", name), false);
+        }
+        if (Boolean.getBoolean("neo.effectYes.log")) {
+            System.out.println("[si a todo] recordado: " + key.replace('\n', '|'));
+        }
+        respondLater(() -> getGameController().selectButtonOk());
+    }
+
+    /**
+     * Contesta "si" a una pregunta ya recordada, tras un momento para que se vea,
+     * como los disparos de las reliquias. Solo si sigue siendo LA MISMA pregunta.
+     */
+    private void answerEffectYesSoon(final String key) {
+        final IGameController gc = getGameController();
+        final int asked = askGen.get();
+        final Object input = pendingInput(gc);
+        if (Boolean.getBoolean("neo.effectYes.log")) {
+            System.out.println("[si a todo] contestado solo: " + key.replace('\n', '|'));
+        }
+        final Runnable press = () -> {
+            if (askGen.get() == asked && !finished.get() && pendingInput(gc) == input) {
+                respondLater(() -> {
+                    if (pendingInput(gc) == input) {
+                        gc.selectButtonOk();
+                    }
+                });
+            }
+        };
+        if (AUTO_PAY_DELAY_MS <= 0) {
+            press.run();
+        } else {
+            forge.util.ThreadUtil.delay((int) AUTO_PAY_DELAY_MS, press);
+        }
+    }
+
     // ---- lo que piden los atajos de teclado (ver forge.neo.NeoShortcuts) ----
 
     /**
@@ -1734,94 +1827,111 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     /**
-     * Empezar a grabar una macro, o pararla.
+     * "Repetir acciones": el bucle de las macros de Forge (#13234, 11-12-2026).
      *
-     * <p>Todo lo hace el motor ({@code IGameController.macros()}, que en una
-     * partida local es {@code RecordActionsMacroSystem}): graba lo que el
-     * jugador hace y, al pararla, pregunta cuantas veces repetirla — igual que
-     * el boton del Forge de escritorio. Se llama por {@code respondLater}, el
-     * mismo camino que un click, porque la reproduccion tira del input vivo.
-     *
-     * @return true si queda grabando, false si se ha parado, null si no hay partida
+     * <p>Desde esa version ya no se GRABA: el motor apunta solo lo que haces en
+     * el turno, y el tramo entre dos prioridades con la pila vacia es el bucle
+     * que se ofrece repetir. Al pulsar, el motor pregunta (por nuestros
+     * dialogos de siempre) desde que paso empieza, cual de los bucles guardados
+     * y cuantas veces. Mientras se repite, OK es "Pausa" / "Siguiente paso"
+     * ({@code PlayerControllerHuman.selectButtonOk} → {@code pauseOrStepPlayback})
+     * y Cancelar lo para. Se llama por {@code respondLater}, el mismo camino que
+     * un click, porque la reproduccion tira del input vivo.
      */
-    public Boolean toggleMacroRecording() {
-        if (!interactive() || finished.get()) {
-            return null;
-        }
-        final IGameController gc = getGameController();
-        if (gc == null || gc.macros() == null) {
-            return null;
-        }
-        final boolean willRecord = !gc.macros().isRecording();
-        if (willRecord) {
-            macroChoices.clear();
-        }
-        respondLater(() -> {
-            if (willRecord) {
-                holdAutoPassForMacro(gc);
-            }
-            gc.macros().setRememberedActions();
-            syncMacroAutoPass(gc);
-        });
-        return willRecord;
-    }
-
-    /** Repetir la macro grabada. El motor pregunta cuantas veces, o avisa si no hay. */
     public boolean playMacro() {
         if (!interactive() || finished.get()) {
             return false;
         }
         final IGameController gc = getGameController();
-        if (gc == null || gc.macros() == null) {
+        if (gc == null || gc.macros() == null || !gc.macros().canRepeat()) {
             return false;
         }
-        macroChoices.rewind();
-        respondLater(() -> {
-            holdAutoPassForMacro(gc);
-            gc.macros().repeatRememberedActions();
-            syncMacroAutoPass(gc);
-        });
-        return true;
-    }
-
-    /** Las elecciones que la macro de Forge no recuerda (ver {@link MacroChoices}). */
-    private final MacroChoices macroChoices = new MacroChoices();
-
-    /** 0 nada, 1 grabando, 2 repitiendo. Desde el hilo del motor, que es el que pregunta. */
-    private int macroMode() {
-        try {
-            final IGameController gc = getGameController();
-            if (gc == null || gc.macros() == null) {
-                return 0;
-            }
-            if (gc.macros().isReplaying()) {
-                return 2;
-            }
-            return gc.macros().isRecording() ? 1 : 0;
-        } catch (final RuntimeException e) {
-            return 0;
-        }
-    }
-
-    /** La siguiente accion de la macro, una sola (Forge: Mayus+2). */
-    public boolean nextMacroAction() {
-        if (!interactive() || finished.get()) {
-            return false;
-        }
-        final IGameController gc = getGameController();
-        if (gc == null || gc.macros() == null) {
-            return false;
-        }
-        respondLater(() -> {
-            holdAutoPassForMacro(gc);
-            gc.macros().nextRememberedAction();
-            syncMacroAutoPass(gc);
-        });
+        respondLater(() -> startMacroRepeat(gc));
         return true;
     }
 
     /**
-     * El pase automatico, apagado mientras se graba o se reproduce una macro.
+     * Lo que hace "Repetir acciones", ya en el hilo de interfaz. Aparte para que
+     * {@code MacroCheck} pase por aqui y no por una copia.
+     */
+    void startMacroRepeat(final IGameController gc) {
+        holdAutoPassForMacro(gc);
+        gc.macros().repeatRememberedActions();
+        if (!gc.macros().isReplaying()) {
+            awaitMacroStart(gc);
+        }
+    }
+
+    /**
+     * La repeticion arranca EN DIFERIDO (Forge #13234: en su propio hilo, y si
+     * hay rivales humanos despues de que contesten). Hasta que arranca, el pase
+     * automatico se queda apagado: devolverlo ahi pasaria la prioridad que el
+     * bucle esta esperando ({@code setYieldPref} → {@code tryAutoPassNow}) y
+     * la repeticion empezaria donde no es. Si no arranca (se cancelo una de
+     * sus preguntas), se devuelve al rato.
+     */
+    private void awaitMacroStart(final IGameController gc) {
+        final long start = System.currentTimeMillis();
+        macroStartPending = true;
+        final Thread waiter = new Thread(() -> {
+            try {
+                while (!finished.get()) {
+                    final forge.interfaces.IMacroSystem m = gc.macros();
+                    if (m == null || m.isReplaying()) {
+                        break;
+                    }
+                    final long waited = System.currentTimeMillis() - start;
+                    // Sin bucle a la vista pero sin repetir: esperando a los rivales.
+                    // Y un invitado de red no sabe cuando acaban sus preguntas: la
+                    // orden sale al anfitrion y vuelve enseguida.
+                    final boolean longWait = !m.hasRememberedActions()
+                            || !(gc instanceof forge.player.PlayerControllerHuman);
+                    if (waited > (longWait ? 180_000L : 3_000L)) {
+                        break;
+                    }
+                    Thread.sleep(50L);
+                }
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                macroStartPending = false;
+                respondLater(() -> syncMacroAutoPass(gc));
+            }
+        }, "neo-macro-start");
+        waiter.setDaemon(true);
+        waiter.start();
+    }
+
+    /** Ver {@link #awaitMacroStart}: mientras vale true, el pase no se devuelve. */
+    private volatile boolean macroStartPending;
+
+    /**
+     * Pausa la repeticion, o da el siguiente paso si ya esta en pausa: lo mismo
+     * que el OK mientras se repite (la tecla que antes era "siguiente accion").
+     */
+    public boolean pauseOrStepMacro() {
+        if (!interactive() || finished.get()) {
+            return false;
+        }
+        final IGameController gc = getGameController();
+        if (gc == null || gc.macros() == null || !gc.macros().isReplaying()) {
+            return false;
+        }
+        // Por el OK del controlador, no por la macro: PlayerControllerHuman lo
+        // desvia a pauseOrStepPlayback, y en red viaja al anfitrion (la macro
+        // del invitado, NetMacroSystem, no sabe pausar).
+        respondLater(gc::selectButtonOk);
+        return true;
+    }
+
+    /**
+     * El pase automatico, apagado mientras se repite un bucle.
+     *
+     * <p>Desde Forge #13234 (11-12-2026) no hay grabacion: el motor apunta el
+     * turno, pases automaticos incluidos, y al repetir apaga el mismo sus pases
+     * ({@code isMacroActive}, que el relevo responde en
+     * {@code SafeActions.Guarded}). Esto queda como cinturon: lo de abajo es la
+     * historia de cuando habia que grabar.
      *
      * <p>Reportado el 25-09-2026: la macro no grababa las confirmaciones del
      * stack, y en el Forge de escritorio si. No es cosa de la macro: el motor
@@ -1881,9 +1991,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (gc == null || gc.macros() == null) {
             return;
         }
-        if (gc.macros().isRecording() || gc.macros().isReplaying()) {
+        if (gc.macros().isReplaying()) {
             // Y al reves: si algo lo devolvio antes de tiempo, se vuelve a apagar.
             holdAutoPassForMacro(gc);
+            return;
+        }
+        if (macroStartPending) {
             return;
         }
         final String saved = macroAutoPassSaved;
@@ -1937,12 +2050,6 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      * Mientras no es null, lo que manda en el controlador es "false".
      */
     private volatile String macroAutoPassSaved;
-
-    /** Si el motor esta grabando una macro ahora mismo. */
-    public boolean isMacroRecording() {
-        final IGameController gc = getGameController();
-        return gc != null && gc.macros() != null && gc.macros().isRecording();
-    }
 
     /** Para no volver a entrar en updateButtons mientras se pintan los de la reproduccion. */
     private boolean macroButtonsOverride;
@@ -2512,49 +2619,49 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     /**
-     * <b>El dado planar</b>, pintado con los mismos dados que los numericos
-     * (Discord, 12-10-2026: <i>"Include a dice when rolling ... A normal 1d6
-     * works the same as the planechase dice"</i>). El motor no da numero, solo
-     * el resultado, asi que se pinta un d6 como en la mesa de verdad: 1 es
-     * caos, 6 es viajar, y lo demas en blanco; y debajo, escrito, que ha
-     * salido. Lo tira quien tiene el turno: es una accion de su fase principal.
+     * <b>El dado planar</b>. Primero se pinto con los dados numericos (Discord,
+     * 12-10-2026: <i>"A normal 1d6 works the same as the planechase dice"</i>):
+     * 1 caos, 6 viaje y del 2 al 5 en blanco. Pero un "3" no dice que no pasa
+     * nada, y parecia que el dado fallaba (Discord, 03-12-2026). Ahora es el
+     * dado de verdad ({@link forge.neo.ui.DiceRoll#rollPlanar}): cuatro caras
+     * en blanco, caos y viaje, y debajo que ha salido y que significa. Lo tira
+     * quien tiene el turno: es una accion de su fase principal.
      */
     private void showPlanarRoll(final forge.game.PlanarDice result) {
         final GameView gv = getGameView();
         final Game game = gv == null ? null : gv.getGame();
         final forge.game.player.Player roller = game == null ? null : game.getPhaseHandler().getPlayerTurn();
-        final int face;
-        switch (result) {
-            case Chaos:
-                face = 1;
-                break;
-            case Planeswalk:
-                face = 6;
-                break;
-            default:
-                face = 2 + forge.util.MyRandom.getRandom().nextInt(4);
-                break;
-        }
+        final String face = forge.neo.match.PlanarDieArt.face(result.name());
         final String caption = forge.neo.match.DiceCaption.planar(roller == null ? null : roller.getName(),
-                forge.neo.NeoText.get("dice.planar." + result.name().toLowerCase(java.util.Locale.ROOT)));
+                forge.neo.NeoText.get("dice.planar." + face));
+        final String what = forge.neo.NeoText.get("dice.planar." + face + ".what");
         log("Planar die: %s", caption);
-        animateDice(6, List.of(face), caption);
+        animate((t, landed) -> t.rollPlanarDie(face, caption, what, landed));
     }
 
     /** Los dados en el centro de la mesa, y el motor esperando a que caigan. */
     private void animateDice(final int sides, final List<Integer> results, final String caption) {
+        final List<Integer> rolled = new ArrayList<>(results);
+        animate((t, landed) -> t.rollDice(sides, rolled, caption, landed));
+    }
+
+    /**
+     * Pinta algo que tarda en caer (unos dados) y deja el hilo del motor
+     * esperando a que caiga, con un tope de 3 s. A {@code show} se le da la
+     * mesa y lo que hay que llamar al caer, que es lo que suelta al motor.
+     */
+    private void animate(final java.util.function.BiConsumer<forge.neo.ui.TableScreen, Runnable> show) {
         final forge.neo.ui.TableScreen t = table;
         if (!interactive() || t == null || !forge.neo.card.CardNode.areAnimationsEnabled()) {
             return;
         }
-        final List<Integer> rolled = new ArrayList<>(results);
         final java.util.concurrent.CountDownLatch landed = new java.util.concurrent.CountDownLatch(1);
         final UiDispatcher ui = uiDispatcher();
         final boolean onUi = javafx.application.Platform.isFxApplicationThread()
                 || (ui != null && ui.isUiThread());
         runOnUi(() -> {
             try {
-                t.rollDice(sides, rolled, caption, landed::countDown);
+                show.accept(t, landed::countDown);
             } catch (final RuntimeException e) {
                 landed.countDown();
             }
@@ -3807,46 +3914,38 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (!isReplay()) {
             table.enableTurnStats(() -> TurnStats.read(this, localPlayer()));
         }
-        // Las macros, tambien con el raton. Mismo camino que su tecla.
-        table.getMacroRecordButton().setOnAction(e -> pressMacroRecord());
-        // En una repeticion no hay nada que grabar: no hay motor que la repita.
-        table.getMacroRecordButton().setVisible(!isReplay());
+        // "Repetir acciones", tambien con el raton. Mismo camino que su tecla.
+        // En una repeticion de partida no sale: no hay motor que repita nada.
+        table.getMacroPlayButton().setVisible(!isReplay());
         table.getMacroPlayButton().setOnAction(e -> pressMacroPlay());
     }
 
     /**
-     * Grabar o parar la macro, desde la tecla o desde el boton de la mesa.
-     * En el hilo de interfaz. Devuelve false si ahora no se puede.
+     * "Repetir acciones", desde la tecla o desde el boton. En el hilo de
+     * interfaz. Sin nada que repetir, dice que hacer en vez de callarse.
      */
-    public boolean pressMacroRecord() {
+    public boolean pressMacroPlay() {
         if (table == null || isReplay() || table.isModalShowing()) {
             return false;
         }
-        final Boolean recording = toggleMacroRecording();
-        if (recording == null) {
-            return false;
+        if (!canRepeatMacro()) {
+            table.getActionBar().setWarning(NeoText.get(isMacroReplaying()
+                    ? "macro.busy" : "macro.nothing"), false);
+            return true;
         }
-        // Al parar, "Repetir" sale ya: el motor apunta la macro por detras
-        // (respondLater) y el siguiente repintado lo corrige si no habia nada.
-        table.setMacroState(recording, !recording || hasMacro());
-        table.getActionBar().setWarning(forge.neo.NeoText.get(recording
-                ? "macro.recording" : "macro.stopped"), false);
-        return true;
+        return playMacro();
     }
 
-    /** Repetir la macro, desde la tecla o desde el boton. */
-    public boolean pressMacroPlay() {
-        if (table == null || isReplay() || table.isModalShowing() || !playMacro()) {
-            return false;
-        }
-        table.setMacroRecording(false);
-        return true;
-    }
-
-    /** Si hay una macro grabada que repetir. */
-    public boolean hasMacro() {
+    /** Si "Repetir acciones" haria algo ahora (hay un bucle, o la repeticion esta en pausa). */
+    public boolean canRepeatMacro() {
         final IGameController gc = getGameController();
-        return gc != null && gc.macros() != null && gc.macros().hasRememberedActions();
+        return gc != null && gc.macros() != null && gc.macros().canRepeat();
+    }
+
+    /** Si el motor esta repitiendo acciones ahora mismo (tambien en pausa). */
+    public boolean isMacroReplaying() {
+        final IGameController gc = getGameController();
+        return gc != null && gc.macros() != null && gc.macros().isReplaying();
     }
 
     /**
@@ -4692,6 +4791,8 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     @Override
     public void openView(final TrackableCollection<PlayerView> myPlayers) {
         OPENED_VIEWS.incrementAndGet();
+        // El "si a todo" de los "puedes" de dentro de un disparo es de UNA partida.
+        effectYes.clear();
         // Los ajustes que el motor necesita para que esta interfaz funcione,
         // AQUI, que es por donde pasan TODAS las partidas.
         //
@@ -4812,6 +4913,15 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (b != null && myPlayers != null && !myPlayers.isEmpty()) {
             // Nuestro asiento va abajo, como en cualquier juego de cartas.
             b.setSelf(myPlayers.iterator().next());
+        } else if (b != null && mode == Mode.OBSERVE && watchedSeat >= 0 && getGameView() != null) {
+            // Observando no hay asiento propio: abajo va el que juega tu mazo.
+            // Solo cambia QUIEN se pinta abajo; nadie pasa a ser "local".
+            for (final PlayerView pv : getGameView().getPlayers()) {
+                if (pv.getId() == watchedSeat) {
+                    b.setSelf(pv);
+                    break;
+                }
+            }
         }
         // HOT SEAT: empieza delante el primero de los asientos (el tuyo).
         front = null;
@@ -5476,7 +5586,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                     showCancel ? ReplayText.label(cancelLabel) : " ", okEnabled, cancelEnabled && showCancel);
             table.getActionBar().setPlayerChoices(null);
             table.getActionBar().setResolveAll(null, null, null);
-            table.getMacroRecordButton().setVisible(false);
+            table.getMacroPlayButton().setVisible(false);
             table.getActionBar().setOnOk(() -> respondLater(() -> getGameController().selectButtonOk()));
             table.getActionBar().setOnCancel(() -> respondLater(() -> getGameController().selectButtonCancel()));
         });
@@ -5502,6 +5612,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             return;
         }
         lastPrompt = message == null ? "" : message;
+        lastPromptInput = pendingInput(getGameController());
         lastPreparedPrompt = null;
         final DetailLog detailLog = detail;
         if (detailLog != null) {
@@ -5828,6 +5939,10 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
 
     /** El ultimo mensaje que mando el motor, tal cual. */
     private volatile String lastPrompt = "";
+    /** La pregunta del motor que estaba pendiente cuando llego {@link #lastPrompt}. */
+    private volatile Object lastPromptInput;
+    /** El "si a todo" del "puedes" de dentro de un disparo (el Moloid). Dura la partida. */
+    private final EffectAutoYes effectYes = new EffectAutoYes();
     /** {@link #lastPrompt} tal y como se ensenyo (sin el "llevas N de M"); null en la de prioridad. */
     private volatile String lastPreparedPrompt;
 
@@ -6612,21 +6727,22 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             }
         }
         // Mientras se REPRODUCE una macro, los botones como en el Forge de
-        // escritorio (CMatchUI.updateButtons): OK apagado y sin texto, y
-        // Cancelar encendido, que es lo que para la reproduccion
-        // (PlayerControllerHuman.selectButtonCancel).
+        // escritorio (CMatchUI.updateButtons, desde #13234): OK es "Pausa" y,
+        // en pausa, "Siguiente paso" (PlayerControllerHuman.selectButtonOk →
+        // pauseOrStepPlayback); Cancelar la para (selectButtonCancel).
         final IGameController macroGc = getGameController();
         // La reproduccion acaba sola: al acabar, el pase automatico vuelve.
-        if (macroAutoPassSaved != null && macroGc != null && macroGc.macros() != null
-                && !macroGc.macros().isRecording() && !macroGc.macros().isReplaying()) {
+        // Y al reves: si se esta repitiendo y el pase sigue encendido, se apaga.
+        if (macroGc != null && macroGc.macros() != null
+                && (macroAutoPassSaved != null) != macroGc.macros().isReplaying()) {
             respondLater(() -> syncMacroAutoPass(macroGc));
         }
         if (!macroButtonsOverride && macroGc != null && macroGc.macros() != null
                 && macroGc.macros().isReplaying()) {
             macroButtonsOverride = true;
             try {
-                updateButtons(owner, "", forge.util.Localizer.getInstance().getMessage("lblCancel"),
-                        false, true, false);
+                updateButtons(owner, NeoText.get(macroGc.macros().isPaused() ? "macro.step" : "macro.pause"),
+                        forge.util.Localizer.getInstance().getMessage("lblCancel"), true, true, false);
             } finally {
                 macroButtonsOverride = false;
             }
@@ -6721,7 +6837,19 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             // Y con dos o mas cosas en el stack, "Resolverlo todo".
             final int resolveAll = resolveAllCount(okEnabled);
             // Y "Si a todo" si lo que se pregunta es un disparo opcional tuyo.
-            final int yesToAll = yesToAllCount(okEnabled);
+            final int triggerYesToAll = yesToAllCount(okEnabled);
+            // O el "puedes" de DENTRO de un disparo tuyo (el Moloid): si ya se
+            // dijo "si a todo", se contesta solo; si no, se ofrece. Ver EffectAutoYes.
+            final String effectKey = triggerYesToAll > 0 ? null
+                    : effectYesKey(okLabel, cancelLabel, okEnabled, cancelEnabled);
+            if (effectKey != null && effectYes.has(effectKey)) {
+                answerEffectYesSoon(effectKey);
+            }
+            final int yesToAll = triggerYesToAll > 0 ? triggerYesToAll
+                    : effectKey == null || effectYes.has(effectKey) ? 0
+                    : EffectAutoYes.sameOnStack(getGameView(), topOfStack());
+            final Runnable onYesToAll = triggerYesToAll > 0 ? this::yesToAll
+                    : () -> effectYesToAll(effectKey);
 
             final UiDispatcher ui = uiDispatcher();
             if (ui != null) {
@@ -6733,8 +6861,17 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                             NeoText.get("stack.resolveAll.tip"), this::resolveStack);
                     table.getActionBar().setYesToAll(yesToAll > 0
                                     ? NeoText.get("trigger.yesToAll", yesToAll) : null,
-                            NeoText.get("trigger.yesToAll.tip"), this::yesToAll);
+                            NeoText.get("trigger.yesToAll.tip"), onYesToAll);
                     table.getActionBar().setOnOk(() -> {
+                        // Repitiendo acciones, OK es Pausa / Siguiente paso:
+                        // nada de los avisos de abajo (dejar la fase principal,
+                        // no atacar...) tiene sentido ahi, y el motor se lo
+                        // salta igual (PlayerControllerHuman.selectButtonOk).
+                        if (isMacroReplaying()) {
+                            didDetail("pressed OK (" + shownOk + ", repeating actions)");
+                            pauseOrStepMacro();
+                            return;
+                        }
                         // Un OK por pregunta del motor. Lo demas, fuera: ver
                         // okAwaitingEngine.
                         if (okAwaitingEngine()) {
@@ -6821,7 +6958,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                     // "● REC" segun el motor, no segun la tecla: el motor
                     // cancela la macro solo (fin de partida), y el aviso no puede
                     // quedarse encendido.
-                    table.setMacroState(isMacroRecording(), hasMacro());
+                    table.setMacroState(isMacroReplaying(), canRepeatMacro());
                 });
             }
             return;
@@ -7520,11 +7657,16 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // Y si se ha pedido que no gire criaturas (AutoPayCreatures).
         final forge.game.card.Card creature = culprit == null && !floating
                 ? AutoPayCreatures.culprit(input) : null;
-        if (culprit == null && !floating && creature == null) {
+        // Y con K'rrik: el {B} lo puedes pagar con vida, y "Auto" gastaria
+        // antes los Pantanos (GitHub, 08-12-2026). Ver ConvokeForLife.
+        final boolean life = culprit == null && !floating && creature == null
+                && ConvokeForLife.holdsAutoPay(input);
+        if (culprit == null && !floating && creature == null && !life) {
             getGameController().selectButtonOk();
             return;
         }
         trace(floating ? "pago automatico parado: hay mana flotante"
+                : life ? "pago automatico parado: el {B} se puede pagar con vida"
                 : creature != null ? "pago automatico parado: giraria " + creature.getName()
                 : "pago automatico parado: " + culprit.getName() + " sacrificaria una carta");
         // Este pago ya no se intenta solo, y sus botones (Auto / Cancelar) a la
@@ -7538,6 +7680,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         setActionableScans(true);
         if (table != null) {
             table.getActionBar().setWarning(floating ? NeoText.get("mana.floating.held")
+                    : life ? NeoText.get("mana.life.held")
                     : creature != null ? NeoText.get("mana.creatures.held",
                             forge.neo.card.CardText.nameOf(creature.getView()))
                     : NeoText.get("mana.autoSac.held",
@@ -7592,6 +7735,21 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     /** Generacion de la pulsacion de "Auto" que esta en el aire. */
     private final AtomicInteger autoPayGen = new AtomicInteger();
 
+    /**
+     * Observando ({@code Mode.OBSERVE}): el asiento que va abajo, por su id de
+     * motor (el orden en que se sentaron). -1 = el primero, como siempre.
+     *
+     * <p>Lo pone {@link NeoGame}: es el asiento que juega TU mazo. Sin esto
+     * abajo iba el primero, que juega el mazo del rival 1 — y "Ver a la IA"
+     * enseñaba la partida desde la mesa de un rival cualquiera (Discord,
+     * 04-12-2026).
+     */
+    private volatile int watchedSeat = -1;
+
+    public void setWatchedSeat(final int seatId) {
+        this.watchedSeat = seatId;
+    }
+
     /** Ajuste: pagar el mana solo. Encendido por defecto, como en Arena. */
     private volatile boolean autoPayMana = true;
 
@@ -7639,7 +7797,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             // cementerio a mano. Si lo que acaba de cambiar es de una zona
             // escondida y aun se puede elegir, se vuelve a abrir, con lo ya
             // elegido marcado (ZoneViewer.markPicked).
-            if (showSelectionZone(selection.cards())) {
+            if (showSelectionZone(selection.cards(), lastPickedOffBoard(prev, selection))) {
                 selectionZoneShown.set(true);
             }
         }
@@ -7732,6 +7890,19 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }, "neo-stack-targets");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** La carta de fuera de la mesa que acaba de cambiar, para reabrir en su pestanya. */
+    private static CardView lastPickedOffBoard(final forge.gamemodes.match.Selection prev,
+                                               final forge.gamemodes.match.Selection now) {
+        for (final forge.trackable.TrackableObject e : com.google.common.collect.Sets.symmetricDifference(
+                new java.util.HashSet<>(prev.chosen()), new java.util.HashSet<>(now.chosen()))) {
+            if (e instanceof CardView cv && cv.getZone() != null && cv.getZone() != ZoneType.Battlefield
+                    && cv.getZone() != ZoneType.Hand && cv.getZone() != ZoneType.Stack) {
+                return cv;
+            }
+        }
+        return null;
     }
 
     /** Si entre las dos lo elegido ha cambiado en una carta de fuera de la mesa (cementerio, exilio...). */
@@ -8457,6 +8628,50 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         return askChoice(title, options, min, max, display, about, ordered, null);
     }
 
+    /**
+     * Lo que el motor trae YA marcado en las dos preguntas de "Repetir
+     * acciones" (Forge #13234): desde que paso empieza el bucle y cual de los
+     * guardados. Las manda con minimo 0 y la propuesta en {@code selected}; sin
+     * marcarla, un OK sin tocar nada devolvia la lista vacia y la repeticion se
+     * cancelaba sin decir nada. Solo esas dos: el resto de dialogos sigue sin
+     * nada marcado, como siempre en NeoForge.
+     */
+    private volatile List<?> choicePreselect;
+
+    private static <T> List<T> loopQuestionDefault(final String message, final int max,
+                                                   final List<T> choices, final List<T> selected) {
+        if (max != 1 || message == null || selected == null || selected.size() != 1
+                || choices == null || !choices.contains(selected.get(0))) {
+            return null;
+        }
+        // Por el tipo de opcion (un record privado del motor): vale aunque el
+        // anfitrion de una partida en red juegue en otro idioma.
+        if ("forge.player.RecordActionsMacroSystem$Option".equals(selected.get(0).getClass().getName())) {
+            return selected;
+        }
+        final forge.util.Localizer l = forge.util.Localizer.getInstance();
+        final String m = message.trim();
+        return m.equals(l.getMessage("lblRepeatFromWhichStep").trim())
+                || m.equals(l.getMessage("lblRepeatWhichLoop").trim()) ? selected : null;
+    }
+
+    /** La marca de {@link #loopQuestionDefault} para ESTA pregunta, y se borra. */
+    @SuppressWarnings("unchecked")
+    private <T> List<T> takePreselect(final List<T> options) {
+        final List<?> pre = choicePreselect;
+        choicePreselect = null;
+        if (pre == null || options == null) {
+            return null;
+        }
+        final List<T> out = new ArrayList<>();
+        for (final Object o : pre) {
+            if (options.contains(o)) {
+                out.add((T) o);
+            }
+        }
+        return out.isEmpty() ? null : out;
+    }
+
     /** @param note una linea de ayuda bajo el titulo, o null (ver {@link #orderHint}) */
     private <T> List<T> askChoice(final String title, final List<T> asked,
                                   final int min, final int max,
@@ -8479,39 +8694,18 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         final int lo = reveal ? -1 : Math.max(0, Math.min(min, options.size()));
         final int hi = reveal ? -1 : Math.max(lo, Math.min(max, options.size()));
 
-        // LA MACRO (MacroChoices): repitiendo, la misma pregunta con las mismas
-        // opciones se contesta como al grabar; grabando, se apunta.
-        final int macro = reveal ? 0 : macroMode();
-        final List<String> macroLabels = new ArrayList<>();
-        if (macro != 0) {
-            for (final T o : options) {
-                macroLabels.add(display == null ? defaultLabel(o) : display.apply(o));
-            }
-        }
-        if (macro == 2) {
-            final List<String> want = macroChoices.replay("choice", title, macroLabels);
-            final List<Integer> at = want == null ? null : MacroChoices.indicesOf(macroLabels, want);
-            if (at != null && at.size() >= lo && at.size() <= hi) {
-                final List<T> out = new ArrayList<>();
-                for (final int i : at) {
-                    out.add(options.get(i));
-                }
-                trace("macro: '%s' -> %s", title, want);
-                return out;
-            }
-        }
-
         // "NOMBRA UNA CARTA": las de la partida primero, con "Ver todas"
         // (Discord, 29-11-2026, Conundrum Sphinx). Se lee aqui, en el hilo de
         // la partida; el dialogo solo recibe los nombres. Ver NamesInGame.
         final java.util.Set<String> inGame = !reveal && NamesInGame.isCardNameChoice(options)
                 ? NamesInGame.of(getGameView() == null ? null : getGameView().getGame(), this::isMine)
                 : null;
+        final List<T> preselected = takePreselect(options);
         final List<T> picked = askUser(reply -> {
             final ChoiceDialog<T> dialog = new ChoiceDialog<>(
                     title, options, lo, hi,
                     display == null ? NeoMatchUI::defaultLabel : display::apply,
-                    handCardWidth(), null, ordered, reply::accept);
+                    handCardWidth(), preselected, ordered, reply::accept);
             if (inGame != null) {
                 dialog.narrowTo(o -> NamesInGame.contains(inGame, o));
             }
@@ -8553,13 +8747,6 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             }
             detailLog.asked(title + (reveal ? " (shown, nothing to pick)" : " (pick " + lo + "-" + hi + ")"),
                     shown, picked == null ? null : chosen.isEmpty() ? "(none)" : String.join(" | ", chosen));
-        }
-        if (macro == 1 && picked != null) {
-            final List<String> chosenLabels = new ArrayList<>();
-            for (final T o : picked) {
-                chosenLabels.add(display == null ? defaultLabel(o) : display.apply(o));
-            }
-            macroChoices.record("choice", title, macroLabels, chosenLabels);
         }
         if (picked != null) {
             return picked;
@@ -9004,6 +9191,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                     about = List.of(new TriggerSubject.Subject(named, null));
                 }
             }
+            choicePreselect = loopQuestionDefault(message, max, choices, selected);
             return askChoice(TriggerSubject.titleOf(message), choices, min, max, display,
                     about, false, TriggerSubject.detailFor(choices, message));
         }
@@ -9022,6 +9210,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (wired != null) {
             lastWiredDetail = wired;
             lastWiredTitle = TriggerSubject.titleOf(message);
+        }
+        // Las preguntas de "Repetir acciones": la propuesta del motor, que es
+        // su valor de fabrica (con minimo 0, coger 'min' seria cancelarla).
+        final List<T> loopDefault = loopQuestionDefault(message, max, choices, selected);
+        if (loopDefault != null) {
+            return new ArrayList<>(loopDefault);
         }
         // Coger los primeros 'min'.
         final List<T> out = new ArrayList<>();
@@ -9189,12 +9383,15 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             });
         }
 
-        if (hasRemembered(gc)) {
+        if (hasRemembered(gc) || !effectYes.isEmpty()) {
             labels.add(NeoText.get("stack.menu.forget"));
             actions.add(() -> {
-                gc.getYieldController().clearAutoYields();
-                gc.getYieldController().setDisableAutoTriggers(false);
-                forgetTriggerDecisions(gc);
+                effectYes.clear();
+                if (gc.getYieldController() != null) {
+                    gc.getYieldController().clearAutoYields();
+                    gc.getYieldController().setDisableAutoTriggers(false);
+                    forgetTriggerDecisions(gc);
+                }
                 refreshYieldUi(getCurrentPlayer());
             });
         }
@@ -9325,26 +9522,6 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             if (grouped.length == 1) {
                 return choices.get(grouped[0]);
             }
-            // LA MACRO (MacroChoices): Forge graba el clic en la carta, pero no
-            // cual de sus habilidades; repitiendo, se elige la que toca EN ORDEN
-            // si sigue estando y se puede pagar. En orden y no por la lista
-            // entera: en un combo la lista cambia a cada paso (Necrotic Ooze,
-            // Discord 21-10-2026) y no volvia a coincidir nunca.
-            final int macro = macroMode();
-            final String hostName = hostCard == null || hostCard.getCurrentState() == null
-                    ? "" : hostCard.getCurrentState().getName();
-            final List<String> abilityLabels = new ArrayList<>();
-            for (final SpellAbilityView sa : choices) {
-                abilityLabels.add(sa == null ? "" : String.valueOf(sa.getDescription()));
-            }
-            if (macro == 2) {
-                final List<String> want = macroChoices.replayInOrder("ability", hostName, abilityLabels);
-                final List<Integer> at = want == null ? null : MacroChoices.indicesOf(abilityLabels, want);
-                if (at != null && at.size() == 1 && choices.get(at.get(0)).canPlay()) {
-                    trace("macro: habilidad de %s -> %s", hostName, want);
-                    return choices.get(at.get(0));
-                }
-            }
             // Un aura con mas de una forma de jugarla: el menu de siempre, y el
             // objetivo lo elige el jugador (Ana: "mejor eso que cagarla").
             pendingAuraTarget = null;
@@ -9358,10 +9535,6 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             // clicar una carta por error te obligaba a activar algo.
             if (picked == null || picked < 0 || picked >= choices.size()) {
                 return null;
-            }
-            if (macro == 1) {
-                macroChoices.record("ability", hostName, abilityLabels,
-                        java.util.List.of(abilityLabels.get(picked)));
             }
             return choices.get(picked);
         }
@@ -10446,26 +10619,58 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      * elegir. No bloquea: solo publica el panel y vuelve.
      */
     private boolean showSelectionZone(final Iterable<CardView> cards) {
+        return showSelectionZone(cards, null);
+    }
+
+    /**
+     * Con objetivos repartidos entre varias zonas (Reanimate a cuatro: los
+     * cementerios de todos), una pestanya por zona; antes se abria solo la
+     * primera —casi siempre TU cementerio— y lo del rival habia que ir a
+     * buscarlo a mano (Discord, 06-12-2026). Con una sola zona, lo de siempre.
+     *
+     * @param focus la carta recien elegida, para volver a abrir en su pestanya;
+     *              puede ser null
+     */
+    private boolean showSelectionZone(final Iterable<CardView> cards, final CardView focus) {
         if (!interactive() || cards == null) {
             return false;
         }
+        final List<Map.Entry<PlayerView, ZoneType>> zones = new ArrayList<>();
+        final List<Integer> counts = new ArrayList<>();
         for (final CardView c : cards) {
             final ZoneType zone = c == null ? null : c.getZone();
             if (zone == null || c.getOwner() == null || zone == ZoneType.Battlefield
                     || zone == ZoneType.Hand || zone == ZoneType.Stack) {
                 continue;
             }
-            // Se abre UNA. Con objetivos repartidos entre varias zonas, el visor
-            // se cierra con un click y la pila de cada zona lo vuelve a abrir,
-            // que tambien deja elegir: no queda nada inalcanzable.
-            final PlayerView owner = c.getOwner();
-            final UiDispatcher ui = uiDispatcher();
-            if (ui != null) {
-                ui.runLater(() -> table.showZone(owner, zone));
+            final int at = indexOfZone(zones, c.getOwner(), zone);
+            if (at >= 0) {
+                counts.set(at, counts.get(at) + 1);
+            } else {
+                zones.add(Map.entry(c.getOwner(), zone));
+                counts.add(1);
             }
-            return true;
         }
-        return false;
+        if (zones.isEmpty()) {
+            return false;
+        }
+        final int first = focus == null || focus.getOwner() == null ? 0
+                : Math.max(0, indexOfZone(zones, focus.getOwner(), focus.getZone()));
+        final UiDispatcher ui = uiDispatcher();
+        if (ui != null) {
+            ui.runLater(() -> table.showZones(zones, counts, first));
+        }
+        return true;
+    }
+
+    private static int indexOfZone(final List<Map.Entry<PlayerView, ZoneType>> zones,
+                                   final PlayerView owner, final ZoneType zone) {
+        for (int i = 0; i < zones.size(); i++) {
+            if (zones.get(i).getKey().getId() == owner.getId() && zones.get(i).getValue() == zone) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**

@@ -356,6 +356,9 @@ public class TableBinder {
             warnedNoRoom = false;
         }
 
+        // El color de equipo de cada pestanya, el mismo que el de su barra.
+        final PlayerView teamsMe = bottom;
+        table.getOpponentTabs().setTeamOf(p -> NeoTeams.teamSlot(gv, teamsMe, p));
         table.setOpponents(seats > 1 ? seated : opponents, top, gv.getPlayerTurn(), bottom);
         // Donde estaba cada equipo o aura ANTES de recolocar (attachmentsMoved).
         table.noteAttachmentsBefore();
@@ -942,6 +945,10 @@ public class TableBinder {
         if (opponent) {
             bar.setAlly(NeoTeams.isAlly(bottomNow, p));
         }
+        // Y con mas de dos lados (2v2v2), el color de cada equipo: "ALIADO"
+        // no dice cuales de los demas van juntos. Tambien en tu barra, que es
+        // la leyenda: el tuyo es siempre el 1 y el verde.
+        bar.setTeam(NeoTeams.teamSlot(gv, bottomNow, p));
         // Su mano, si el motor te deja verla o lanzar de ella (Sen Triplets,
         // Telepathy...): el contador lo dice. Ver RevealedHand.
         if (opponent) {
@@ -1020,6 +1027,14 @@ public class TableBinder {
         // salvo para el incoloro, que devolvia siempre 0.
         // Las constantes de ManaAtom son int (hay banderas por encima del byte,
         // como IS_X), pero los tipos de mana caben de sobra en un byte.
+        //
+        // Y que parte esta restringida (Shang-Chi, Karolina Dean: 08-12-2026),
+        // que la vista no lo dice. Solo se mira la reserva si hay algo en ella.
+        int floating = 0;
+        for (final byte type : ManaAtom.MANATYPES) {
+            floating += p.getMana(type);
+        }
+        bar.setRestrictedMana(floating > 0 ? RestrictedMana.of(matchUi, p) : null);
         bar.setMana(
                 p.getMana((byte) ManaAtom.WHITE),
                 p.getMana((byte) ManaAtom.BLUE),

@@ -13,11 +13,13 @@ import java.util.Set;
 import forge.card.CardRarity;
 import forge.deck.CardPool;
 import forge.deck.Deck;
+import forge.deck.DeckFormat;
 import forge.deck.DeckSection;
 import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.item.PaperCard;
 import forge.model.FModel;
+import forge.neo.deck.GeneratedDecks;
 import forge.neo.match.NeoFormat;
 import forge.neo.match.NeoGame;
 import forge.neo.match.NeoMatchUI;
@@ -372,8 +374,8 @@ public final class AscentBattle {
         // En los actos altos de Commander, un mazo GENERADO a bracket 3 o 4
         // (AscentGenerated): sembrado, el mismo para todos. El preconstruido
         // se sortea igual, para no mover el resto del azar del nodo.
-        final Deck deck = AscentGenerated.orPrecon(run, node, kind, act, 0, precon,
-                java.util.Collections.emptySet());
+        final Deck deck = withoutBanned(AscentGenerated.orPrecon(run, node, kind, act, 0, precon,
+                java.util.Collections.emptySet()), run.getMode(), act, run.isEndless());
 
         int life = lifeAt(run.getMaxLife(), climb, playerEdge(run));
         if (kind == AscentNode.Kind.ELITE) {
@@ -448,6 +450,28 @@ public final class AscentBattle {
     }
 
     /**
+     * <b>Lo que un rival no lleva pasado el acto 1</b> (Discord, 12-12-2026:
+     * <i>"for bots past act 1 can we maybe ban aetherflux reservoir just bc its
+     * a guaranteed turn 1 win since they start with more than 50 health"</i>).
+     * Aetherflux Reservoir se paga con 50 de vida y hace 50 de daño: en un duelo
+     * de 40 hay que ganarsela, pero la mitad de los rivales del acto 3 de
+     * Commander ya empiezan con mas de 50. Medido en 40 runs: la llevaba uno de
+     * cada 25 nodos de ese acto, por los mazos generados. Es la unica carta de
+     * Forge que cobra 50 de vida de golpe.
+     *
+     * <p>Solo los rivales: en tu mazo sigue valiendo, que tu si empiezas con 40.
+     *
+     * <p>La lista es {@link GeneratedDecks#RIVAL_BANNED}; en su sitio va una basica.
+     */
+    static Deck withoutBanned(final Deck deck, final AscentRun.Mode mode, final int act, final boolean endless) {
+        if (act < 2 && !endless) {
+            return deck;
+        }
+        return GeneratedDecks.without(deck, mode == AscentRun.Mode.COMMANDER
+                ? DeckFormat.Commander : DeckFormat.Constructed, GeneratedDecks.RIVAL_BANNED);
+    }
+
+    /**
      * <b>La mesa de cuatro</b> (Ana, 27-10-2026): tres rivales y tu, todos
      * contra todos, como el Commander de siempre.
      *
@@ -492,6 +516,7 @@ public final class AscentBattle {
                 firstDeck = run.getPool().restrict(pickDeck(run.getMode(), tierFor(effective), swap),
                         run.getMode(), swap);
             }
+            firstDeck = withoutBanned(firstDeck, run.getMode(), act, run.isEndless());
         }
         int firstLife = eachLife;
         final PaperCard phase = AscentRelics.bossPhaseCard(run.getMode());
@@ -518,7 +543,8 @@ public final class AscentBattle {
                     break;
                 }
             }
-            deck = AscentGenerated.orPrecon(run, node, kind, act, i, deck, decks);
+            deck = withoutBanned(AscentGenerated.orPrecon(run, node, kind, act, i, deck, decks),
+                    run.getMode(), act, run.isEndless());
             decks.add(name(deck));
             final List<PaperCard> relics = relicsFor(kind, act, rnd, endlessRelics(kind, endless), relicNames);
             for (final PaperCard c : relics) {

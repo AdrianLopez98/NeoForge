@@ -297,6 +297,7 @@ public final class LobbyGuest {
             // el anfitrion cierra la conexion o la partida termina.
             final long deadline = System.currentTimeMillis() + waitSecs * 1000L;
             while (System.currentTimeMillis() < deadline) {
+                sampleTeam(gui);
                 if (gui.getGameView() != null && gui.getGameView().isGameOver()) {
                     ok = true;
                     break;
@@ -338,7 +339,8 @@ public final class LobbyGuest {
             System.out.printf(Locale.ROOT,
                     "%sok=%s deltas=%d decisiones=%d turnos=%d miMazo=%d miMazoCrudo=%d"
                             + " miNombre=%s rivalNombre=%s fin=%s finishGame=%s registro=%d"
-                            + " grises=%d bocaAbajo=%d carasVaciadas=%d maxNuevos=%d(%s) jugadoresReemplazados=%d motivo=%s%n",
+                            + " grises=%d bocaAbajo=%d carasVaciadas=%d maxNuevos=%d(%s) jugadoresReemplazados=%d"
+                            + " companyeros=%d turnosDeEquipo=%d vidaDistinta=%d vidaEquipo=%d motivo=%s%n",
                     RESULT_PREFIX, ok, gui.deltas.get(), gui.getDecisionCount(), turns,
                     gui.maxLive.get(), gui.maxRaw.get(),
                     forge.neo.match.PlayerName.of(live),
@@ -349,6 +351,7 @@ public final class LobbyGuest {
                             : gui.getGameView().getGameLog().getAllEntries().size(),
                     gui.maxBlank.get(), gui.maxFaceDown.get(),
                     gui.csvClears.get(), gui.maxNew.get(), gui.maxNewWhen, gui.replacedPlayers.get(),
+                    teammates, teamTurns, lifeMismatch, teamLife,
                     why.isEmpty() ? "-" : why);
             if (!gui.blankSeen.isEmpty()) {
                 System.out.println("[invitado] cartas en gris: " + gui.blankSeen);
@@ -357,6 +360,39 @@ public final class LobbyGuest {
             if (guest != null) {
                 guest.close();
             }
+        }
+    }
+
+    // Two-Headed Giant visto desde el invitado (05-12-2026): lo que su mesa
+    // necesita para saber que el turno de su companyero es el suyo
+    // (NeoMatchUI.isMyTurn mira sharesTeamWith, que viaja por el cable).
+    private static int teammates;
+    private static int teamTurns;
+    private static int lifeMismatch;
+    private static int teamLife = -1;
+
+    private static void sampleTeam(final CountingUi gui) {
+        final forge.game.GameView gv = gui.getGameView();
+        final PlayerView me = gui.liveSeat();
+        if (gv == null || me == null || gv.getPlayers() == null || gv.isGameOver()) {
+            return;
+        }
+        int mates = 0;
+        for (final PlayerView p : gv.getPlayers()) {
+            if (p != null && p.getId() != me.getId() && me.sharesTeamWith(p)) {
+                mates++;
+                if (p.getLife() != me.getLife()) {
+                    lifeMismatch++;
+                }
+                if (teamLife < 0) {
+                    teamLife = me.getLife();
+                }
+            }
+        }
+        teammates = Math.max(teammates, mates);
+        final PlayerView turn = gv.getPlayerTurn();
+        if (turn != null && turn.getId() != me.getId() && me.sharesTeamWith(turn)) {
+            teamTurns++;
         }
     }
 

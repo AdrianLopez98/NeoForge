@@ -211,6 +211,21 @@ public class ActionBar extends VBox {
     private String lastPrompt = "";
 
     /**
+     * Hasta donde la mesa RECUERDA el alto de esta barra plegada en la fila de
+     * tu barra ({@code TableScreen.SteadyHeight}): tres lineas de prompt o los
+     * botones, lo que sea mas alto. Mas que eso es un prompt raro (una carta de
+     * texto largo, botones de jugador), y se ve mientras esta pero no se queda
+     * (30-11-2026).
+     */
+    public double steadyCap() {
+        final javafx.scene.text.Text probe = new javafx.scene.text.Text("Ag");
+        probe.setFont(prompt.getFont());
+        final double lines = probe.getLayoutBounds().getHeight() * 3;
+        final Insets in = getInsets();
+        return in.getTop() + in.getBottom() + Math.max(lines, buttons.prefHeight(-1)) + 2;
+    }
+
+    /**
      * Ensenya por que no se ha podido hacer algo. Null lo quita.
      *
      * <p>No se va solo con el tiempo: se quita cuando el motor cambia de

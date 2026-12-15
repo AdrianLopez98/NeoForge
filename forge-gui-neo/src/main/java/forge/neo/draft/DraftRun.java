@@ -359,7 +359,14 @@ public final class DraftRun {
 
     /** El modo solo se elige antes de jugar la primera partida de la tanda. */
     public boolean canChangeArena() {
-        return wins + losses == 0;
+        // En una temporada no: Arena borraria el draft a la segunda derrota y
+        // las partidas de cuatro no son un todos contra todos (DraftSeason).
+        return wins + losses == 0 && season() == null;
+    }
+
+    /** La temporada de este draft ({@link DraftSeason}), o null si va suelto. */
+    public DraftSeason season() {
+        return kind == Kind.DRAFT ? DraftSeason.ofEvent(name) : null;
     }
 
     public void setArena(final boolean on) {
@@ -464,6 +471,11 @@ public final class DraftRun {
 
     /** Vuelve a empezar la tanda con el mismo mazo y los mismos rivales. */
     public void restart() {
+        // La tanda de una temporada se juega una vez: repetirla reescribiria
+        // la clasificacion.
+        if (season() != null) {
+            return;
+        }
         wins = 0;
         losses = 0;
         NeoSettings.setInt(key("wins"), 0);
@@ -566,6 +578,9 @@ public final class DraftRun {
         NeoSettings.setInt(key("wins"), wins);
         NeoSettings.setInt(key("losses"), losses);
         NeoSettings.save();
+        if (kind == Kind.DRAFT) {
+            DraftSeason.onGame(name, won);
+        }
         if (isEliminated()) {
             discard();
             return false;
@@ -591,6 +606,7 @@ public final class DraftRun {
         NeoSettings.set(key("pods"), null);
         NeoSettings.set(key("label"), null);
         NeoSettings.set(key("seats"), null);
+        NeoSettings.set(key("season"), null);
         if (name.equals(NeoSettings.get(currentKey(kind), null))) {
             NeoSettings.set(currentKey(kind), null);
         }

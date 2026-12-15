@@ -62,6 +62,22 @@ public class QuestCollectionScreen extends StackPane {
 
     /** Todas tus cartas, una entrada por carta, con cuantas tienes. */
     private final List<Entry> all = new ArrayList<>();
+
+    /**
+     * Que cartas se ven: todas las tuyas, las tuyas del mundo en que estas o
+     * las que te faltan de el (Discord, 13-12-2026). Las dos ultimas solo donde
+     * el cuartel las cuenta ({@code NeoQuestCollection.worldProgress}).
+     */
+    public enum Show { ALL, WORLD, MISSING }
+
+    private Show show;
+    /** El mundo y su cuenta, o null en el principal. */
+    private final forge.neo.quest.NeoQuestCollection.Progress world =
+            forge.neo.quest.NeoQuestCollection.worldProgress();
+    private final java.util.Set<String> worldNames = world == null
+            ? java.util.Set.of() : forge.neo.quest.NeoQuestCollection.worldNames();
+    /** Las que te faltan, con 0 copias; se montan la primera vez que se piden. */
+    private List<Entry> missing;
     private List<Entry> filtered = new ArrayList<>();
 
     /**
@@ -104,7 +120,12 @@ public class QuestCollectionScreen extends StackPane {
     }
 
     public QuestCollectionScreen(final double cardWidth, final Runnable onBack) {
+        this(cardWidth, Show.ALL, onBack);
+    }
+
+    public QuestCollectionScreen(final double cardWidth, final Show start, final Runnable onBack) {
         this.cardWidth = cardWidth;
+        this.show = world == null ? Show.ALL : start;
         getStyleClass().addAll("table-root", "quest");
 
         pager = new Pager(PAGE, this::paint);
@@ -167,10 +188,66 @@ public class QuestCollectionScreen extends StackPane {
 
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        final HBox row = new HBox(14, new VBox(2, title, summary), gap, export);
+        final HBox row = new HBox(14, new VBox(2, title, summary), gap);
+        if (world != null) {
+            row.getChildren().add(worldFilter());
+        }
+        row.getChildren().add(export);
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(18, 28, 8, 30));
         return row;
+    }
+
+    /** Todas · Mias de Shandalar · Me faltan de Shandalar: siempre una puesta. */
+    private Region worldFilter() {
+        final javafx.scene.control.ToggleGroup group = new javafx.scene.control.ToggleGroup();
+        final HBox row = new HBox(6);
+        row.setAlignment(Pos.CENTER_RIGHT);
+        for (final Show s : Show.values()) {
+            final javafx.scene.control.ToggleButton b = new javafx.scene.control.ToggleButton(
+                    s == Show.ALL ? NeoText.get("collection.world.all")
+                            : NeoText.get(s == Show.WORLD ? "collection.world.mine" : "collection.world.missing",
+                                    world.world));
+            b.getStyleClass().add("segment");
+            b.setId("collection-show-" + s.name().toLowerCase(Locale.ROOT));
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.setToggleGroup(group);
+            b.setSelected(s == show);
+            b.setOnAction(e -> {
+                // Volver a clicar la puesta no la quita: no hay "ninguna".
+                b.setSelected(true);
+                if (show != s) {
+                    show = s;
+                    pager.reset();
+                    reload();
+                }
+            });
+            row.getChildren().add(b);
+        }
+        return row;
+    }
+
+    /** Las cartas del filtro puesto, antes de buscar. */
+    private List<Entry> shown() {
+        if (show == Show.ALL) {
+            return all;
+        }
+        if (show == Show.MISSING) {
+            if (missing == null) {
+                missing = new ArrayList<>();
+                for (final PaperCard c : forge.neo.quest.NeoQuestCollection.missingFromWorld()) {
+                    missing.add(new Entry(c, 0));
+                }
+            }
+            return missing;
+        }
+        final List<Entry> mine = new ArrayList<>();
+        for (final Entry e : all) {
+            if (worldNames.contains(e.card.getName())) {
+                mine.add(e);
+            }
+        }
+        return mine;
     }
 
     private Region body() {
@@ -223,8 +300,9 @@ public class QuestCollectionScreen extends StackPane {
         // en medio (forge.neo.deck.SearchTerms, 16-10-2026).
         final String[] terms = forge.neo.deck.SearchTerms.parse(search.getText());
 
+        final List<Entry> from = shown();
         filtered = new ArrayList<>();
-        for (final Entry e : all) {
+        for (final Entry e : from) {
             if (filters.test(e.card)
                     && forge.neo.deck.SearchTerms.allInTyped(terms, new String[] {e.lowerType},
                             e.lowerName, e.lowerType, e.lowerText)) {
@@ -243,7 +321,7 @@ public class QuestCollectionScreen extends StackPane {
         summary.setText(NeoText.get("collection.summary", all.size(), total));
         resultCount.setText(terms.length == 0 && !filters.isActive()
                 ? NeoText.get("count.cards", filtered.size())
-                : NeoText.get("collection.someOf", filtered.size(), all.size()));
+                : NeoText.get("collection.someOf", filtered.size(), from.size()));
     }
 
     /**
@@ -280,6 +358,15 @@ public class QuestCollectionScreen extends StackPane {
     /** Solo la pagina actual: con mil cartas, pintarlas todas deja la app pegada. */
     private void paint() {
         grid.getChildren().clear();
+        if (filtered.isEmpty()) {
+            // Una pantalla en blanco parecia rota: se dice por que no hay nada.
+            final boolean complete = show == Show.MISSING && missing != null && missing.isEmpty();
+            final Label empty = new Label(complete ? NeoText.get("collection.world.done", world.world)
+                    : NeoText.get(all.isEmpty() ? "shop.sell.empty" : "shop.sell.noMatch"));
+            empty.getStyleClass().add("home-subtitle");
+            grid.getChildren().add(empty);
+            return;
+        }
         for (int i = pager.from(); i < Math.min(filtered.size(), pager.to()); i++) {
             grid.getChildren().add(tile(filtered.get(i)));
         }
@@ -290,6 +377,14 @@ public class QuestCollectionScreen extends StackPane {
         node.setRotationEnabled(false);
         node.setBadgesVisible(false);
         node.setCard(CardView.getCardForUi(entry.card));
+
+        // Las que no tienes, en gris, como en el constructor; con el raton
+        // encima (y ampliada) vuelve el color, que es cuando se mira.
+        if (entry.count == 0) {
+            final javafx.scene.effect.Effect grey = new javafx.scene.effect.ColorAdjust(0, -0.85, -0.15, 0);
+            node.setEffect(grey);
+            node.hoverProperty().addListener((o, was, is) -> node.setEffect(is ? null : grey));
+        }
 
         final StackPane box = new StackPane(node);
         // El "xN" y el precio, delante de la carta aunque se levante (Discord, 09-11-2026).
@@ -310,7 +405,8 @@ public class QuestCollectionScreen extends StackPane {
             StackPane.setMargin(count, DeckBuilderScreen.countMargin(cardWidth));
         }
         // Lo que vale en la tienda, siempre a la vista (itch.io, 23-10-2026).
-        if (forge.neo.quest.NeoQuest.isActive()) {
+        // Es lo que te DAN: en una que no tienes no dice nada.
+        if (entry.count > 0 && forge.neo.quest.NeoQuest.isActive()) {
             final Label value = new Label(NeoText.get("shop.credits.short",
                     forge.neo.quest.NeoQuestSell.priceOf(entry.card)));
             value.getStyleClass().add("value-badge");

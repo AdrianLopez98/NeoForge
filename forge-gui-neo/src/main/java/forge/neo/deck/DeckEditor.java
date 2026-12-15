@@ -332,6 +332,13 @@ public final class DeckEditor {
                 out.add(card);
             }
         }
+        // Y los esquemas y los planos, que no son de ningun formato: valen en
+        // cualquier mazo (ver isVariantSide).
+        for (final PaperCard card : FModel.getMagicDb().getVariantCards().getUniqueCards()) {
+            if (isVariantSide(card)) {
+                out.add(card);
+            }
+        }
         return out;
     }
 
@@ -1276,6 +1283,17 @@ public final class DeckEditor {
         }
         final DeckFormat df = deckFormat();
 
+        // Un esquema o un plano no es de ningun formato ni tiene color: solo
+        // cuenta el tope de copias (2 esquemas, 1 plano, 2 fenomenos), que ya
+        // lo sabe el motor.
+        if (isVariantSide(card)) {
+            final int max = df.getMaxCardCopies(card);
+            return max != Integer.MAX_VALUE && countOf(card) >= max
+                    ? forge.neo.NeoText.get("reject.maxCopies", max,
+                            forge.neo.card.CardText.nameOf(card), format.getLabel())
+                    : null;
+        }
+
         if (!inCardPool(card)) {
             return forge.neo.NeoText.get("reject.notLegal",
                     forge.neo.card.CardText.nameOf(card), format.getLabel());
@@ -1333,10 +1351,24 @@ public final class DeckEditor {
         return null;
     }
 
+    /**
+     * Una basica de las que en limitado se ponen gratis, sin salir del pool.
+     *
+     * <p>Las NEVADAS no: <i>Snow-Covered Forest</i> es "Basic Snow Land" y
+     * {@code isBasicLand()} dice que si, pero en Kaldheim o Coldsnap salen del
+     * sobre y son una carta que has draftado. Tratadas como gratis no contaban
+     * en el pool, el catalogo solo ofrecia las cinco de siempre y parecia que
+     * se habian convertido en basicas normales (Discord, 12-12-2026).
+     */
+    public static boolean isFreeBasic(final PaperCard card) {
+        return card != null && card.getRules() != null
+                && card.getRules().getType().isBasicLand() && !card.getRules().getType().isSnow();
+    }
+
     /** Si esta carta se cuenta POR IMPRESION: en limitado, menos las basicas (que no salen del pozo). */
     private boolean pooledPrinting(final PaperCard card) {
         return format.poolInSideboard() && card != null && !format.showsAllCards()
-                && (card.getRules() == null || !card.getRules().getType().isBasicLand());
+                && !isFreeBasic(card);
     }
 
     /** Cuantas quedan de ESTA impresion en el pozo (la banda). */
@@ -1541,9 +1573,26 @@ public final class DeckEditor {
     // Goblin" y compania). Lo mismo: su mazo aparte, que el motor valida (10
     // o mas, una de cada; en limitado, 3 como mucho) y reparte al empezar.
 
+    // Y LOS ESQUEMAS Y LOS PLANOS (Discord, 03-12-2026: "how do you make a
+    // custom scheme deck in the app"). Archenemy y Planechase ya usaban el
+    // mazo de esquemas o de planos que trajera el mazo (Archenemy.schemesFor,
+    // Planechase) y si no, uno al azar; pero aqui no habia forma de montarlo.
+    // Mismo camino que las Atracciones: la carta va sola a su seccion. No
+    // son de ningun formato ni tienen color, asi que se saltan la legalidad y
+    // la identidad (isVariantSide), y el motor no los cuenta al validar el
+    // mazo (Deck.getAllCardsInASinglePool los deja fuera): un mazo de
+    // Commander con esquemas sigue siendo el mismo mazo de Commander.
+
     /** Las secciones que van aparte, en el orden en que se ensenyan. */
     public static final DeckSection[] EXTRA_SECTIONS =
-            {DeckSection.Attractions, DeckSection.Contraptions, DeckSection.Stickers};
+            {DeckSection.Attractions, DeckSection.Contraptions, DeckSection.Stickers,
+             DeckSection.Schemes, DeckSection.Planes};
+
+    /** Si es un esquema, un plano o un fenomeno: cartas de mazo aparte que valen en cualquier formato. */
+    public static boolean isVariantSide(final PaperCard card) {
+        final DeckSection s = extraSectionOf(card);
+        return s == DeckSection.Schemes || s == DeckSection.Planes;
+    }
 
     /** El mazo aparte al que va esta carta (Atracciones o Contraptions), o null. */
     public static DeckSection extraSectionOf(final PaperCard card) {
@@ -1582,7 +1631,42 @@ public final class DeckEditor {
         if (section == DeckSection.Attractions) {
             return forge.neo.NeoText.get("deck.attractions");
         }
+        if (section == DeckSection.Schemes) {
+            return forge.neo.NeoText.get("deck.schemes");
+        }
+        if (section == DeckSection.Planes) {
+            return forge.neo.NeoText.get("deck.planes");
+        }
         return forge.neo.NeoText.get(section == DeckSection.Stickers ? "deck.stickers" : "deck.contraptions");
+    }
+
+    /**
+     * Lo que le falta a ese mazo aparte para que se juegue, o {@code null} si
+     * nada. Solo los esquemas y los planos: si no cumplen (20 esquemas; 10
+     * planos con 2 fenomenos como mucho), Archenemy y Planechase sacan uno al
+     * azar en su lugar, y sin decirlo parece que el mazo no se ha guardado.
+     * La regla es la del motor ({@code DeckFormat.get*SectionConformanceProblem});
+     * aqui solo se cuenta cuantos faltan.
+     */
+    public String extraSectionWarning(final DeckSection section) {
+        if (section != DeckSection.Schemes && section != DeckSection.Planes) {
+            return null;
+        }
+        final CardPool pool = deck.has(section) ? deck.get(section) : null;
+        if (pool == null || pool.isEmpty()) {
+            return null;
+        }
+        final boolean schemes = section == DeckSection.Schemes;
+        final String problem = schemes ? DeckFormat.getSchemeSectionConformanceProblem(pool)
+                : DeckFormat.getPlaneSectionConformanceProblem(pool);
+        if (problem == null) {
+            return null;
+        }
+        final int need = (schemes ? 20 : 10) - pool.countAll();
+        if (need > 0) {
+            return forge.neo.NeoText.get(schemes ? "deck.schemes.short" : "deck.planes.short", need);
+        }
+        return forge.neo.NeoText.get(schemes ? "deck.schemes.invalid" : "deck.planes.invalid");
     }
 
     /** Cuantas cartas hay en ese mazo aparte. */
@@ -1650,7 +1734,7 @@ public final class DeckEditor {
                 continue;
             }
             for (final Map.Entry<PaperCard, Integer> e : section) {
-                if (e.getKey().getRules() != null && e.getKey().getRules().getType().isBasicLand()) {
+                if (isFreeBasic(e.getKey())) {
                     continue;
                 }
                 for (int i = 0; i < e.getValue(); i++) {
@@ -1873,7 +1957,7 @@ public final class DeckEditor {
                 continue;
             }
             for (final Map.Entry<PaperCard, Integer> e : section) {
-                if (e.getKey().getRules() != null && e.getKey().getRules().getType().isBasicLand()) {
+                if (isFreeBasic(e.getKey())) {
                     continue;
                 }
                 for (int i = 0; i < e.getValue(); i++) {
@@ -2029,7 +2113,7 @@ public final class DeckEditor {
         if (card == null || amount <= 0 || !format.poolInSideboard()) {
             return;
         }
-        if (card.getRules() != null && card.getRules().getType().isBasicLand()) {
+        if (isFreeBasic(card)) {
             return;
         }
         final CardPool side = deck.get(DeckSection.Sideboard);
@@ -2082,7 +2166,7 @@ public final class DeckEditor {
         if (card == null || amount <= 0 || !format.poolInSideboard()) {
             return;
         }
-        if (card.getRules() != null && card.getRules().getType().isBasicLand()) {
+        if (isFreeBasic(card)) {
             return;
         }
         deck.getOrCreate(DeckSection.Sideboard).add(card, amount);
@@ -3491,7 +3575,8 @@ public final class DeckEditor {
         if (identity != null) {
             p = p.and(identity);
         }
-        return p;
+        // Los esquemas y los planos valen en cualquier mazo (isVariantSide).
+        return p.or(DeckEditor::isVariantSide);
     }
 
     /**
@@ -3707,6 +3792,12 @@ public final class DeckEditor {
         final String now = deck.getName();
         if (savedAs != null && !savedAs.equals(now) && format.storage().contains(savedAs)) {
             format.storage().delete(savedAs);
+            // "Atraxa" -> "atraxa": en Windows los dos nombres son EL MISMO
+            // fichero, asi que borrar el viejo se ha llevado el nuevo que se
+            // acababa de escribir. Se vuelve a escribir.
+            if (sameFile(savedAs, now)) {
+                format.storage().add(new Deck(deck, now));
+            }
         }
         savedAs = now;
         dirty = false;
@@ -3733,6 +3824,32 @@ public final class DeckEditor {
         deck.setName(name.trim());
         savedAs = null;
         save();
+        return true;
+    }
+
+    /** Si dos nombres de mazo acaban en el mismo fichero (Windows no distingue mayusculas). */
+    private static boolean sameFile(final String a, final String b) {
+        return new Deck(a).getBestFileName().equalsIgnoreCase(new Deck(b).getBestFileName());
+    }
+
+    /**
+     * El nombre que trae el mazo de internet, al actualizarlo desde su enlace
+     * (Discord, 04-12-2026: <i>"Update from link should also update the name of
+     * the deck"</i>). Sin pisar otro mazo ("(2)", "(3)"...), y nada si el
+     * formato no deja renombrar o si viene sin nombre. Se guarda con
+     * {@link #save()}, que borra el fichero del nombre viejo.
+     *
+     * @return true si ha cambiado el nombre
+     */
+    public boolean adoptName(final String fromLink) {
+        if (!format.canRename() || fromLink == null || fromLink.isBlank()) {
+            return false;
+        }
+        final String name = freeName(fromLink);
+        if (name.equals(deck.getName())) {
+            return false;
+        }
+        setName(name);
         return true;
     }
 

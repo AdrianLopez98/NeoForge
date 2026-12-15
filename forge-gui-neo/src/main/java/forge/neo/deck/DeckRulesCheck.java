@@ -35,6 +35,7 @@ public final class DeckRulesCheck {
 
         commanderIsSingleton();
         attractionsGoApart();
+        schemesAndPlanesGoApart();
         deckCoverIsChosenAndSaved();
         houseRulesArePerDeck();
         commanderColourIdentity();
@@ -59,6 +60,7 @@ public final class DeckRulesCheck {
         decksCanBeDeleted();
         renamingDoesNotLeaveACopy();
         copyKeepsArtAndFoil();
+        updateFromLinkTakesItsName();
         collectionsKeepDecksApart();
         otherFormatsFilterThePool();
         oldSchool();
@@ -583,6 +585,69 @@ public final class DeckRulesCheck {
                         editor.getDeck())).contains("10"));
         editor.remove(sheet, 1);
         check("Pegatinas: se quita de su mazo", editor.extraCount(forge.deck.DeckSection.Stickers) == 0);
+    }
+
+    /**
+     * Los esquemas y los planos van a su mazo aparte, en cualquier formato y
+     * sin mirar la identidad (Discord, 03-12-2026: "how do you make a custom
+     * scheme deck in the app"). Y el mazo sigue siendo el mismo para el motor.
+     */
+    private static void schemesAndPlanesGoApart() {
+        final forge.deck.DeckSection schemes = forge.deck.DeckSection.Schemes;
+        final forge.deck.DeckSection planes = forge.deck.DeckSection.Planes;
+        final PaperCard scheme = card("Behold the Power of Destruction");
+        final PaperCard plane = card("Academy at Tolaria West");
+        final PaperCard phenomenon = card("Chaotic Aether");
+        check("Esquemas: un esquema es de su mazo aparte", DeckEditor.extraSectionOf(scheme) == schemes);
+        check("Planos: un plano y un fenomeno, del suyo",
+                DeckEditor.extraSectionOf(plane) == planes && DeckEditor.extraSectionOf(phenomenon) == planes);
+        boolean schemeIn = false;
+        boolean planeIn = false;
+        final CardIndex index = CardIndex.get();
+        for (int i = 0; i < index.size(); i++) {
+            final String n = index.cardAt(i).getName();
+            schemeIn |= scheme.getName().equals(n);
+            planeIn |= plane.getName().equals(n);
+        }
+        check("Esquemas y planos: salen en el catalogo", schemeIn && planeIn);
+
+        // En Commander, con un comandante mono-rojo: no tienen color, entran.
+        final DeckEditor editor = DeckEditor.createNew(NeoFormat.COMMANDER, "prueba");
+        editor.setCommander(card("Krenko, Mob Boss"));
+        check("Esquemas: entra en Commander", editor.add(scheme, 1) == 1);
+        check("Esquemas: y no cuenta en el principal",
+                editor.mainCount() == 0 && editor.extraCount(schemes) == 1);
+        check("Esquemas: dos copias si", editor.add(scheme, 1) == 1);
+        check("Esquemas: la tercera no", editor.add(scheme, 1) == 0 && editor.rejectionReason(scheme) != null);
+        check("Esquemas: con dos, avisa de que faltan 18",
+                String.valueOf(editor.extraSectionWarning(schemes)).contains("18"));
+        check("Planos: entra", editor.add(plane, 1) == 1 && editor.extraCount(planes) == 1);
+        check("Planos: uno de cada", editor.add(plane, 1) == 0);
+        check("Planos: un fenomeno, dos", editor.add(phenomenon, 2) == 2);
+        check("Esquemas y planos: el motor no los cuenta en el mazo",
+                editor.getDeck().getAllCardsInASinglePool().countAll() == 1);
+
+        // Con 20, Archenemy usa los del mazo y el aviso se va.
+        int added = 0;
+        for (final PaperCard c : forge.model.FModel.getArchenemyCards().toFlatList()) {
+            if (editor.extraCount(schemes) >= 20) {
+                break;
+            }
+            if (!c.getName().equals(scheme.getName())) {
+                added += editor.add(c, 1);
+            }
+        }
+        check("Esquemas: con 20, sin aviso", editor.extraCount(schemes) == 20
+                && editor.extraSectionWarning(schemes) == null);
+        check("Esquemas: Archenemy usa los del mazo",
+                forge.neo.match.Archenemy.schemesFor(editor.getDeck()).contains(scheme));
+
+        // Y en un construido con pozo de cartas (Estandar), tambien.
+        final DeckEditor standard = DeckEditor.createNew(NeoFormat.STANDARD, "prueba");
+        check("Esquemas: entran tambien en Estandar", standard.add(scheme, 1) == 1
+                && standard.rejectionReason(plane) == null);
+        editor.remove(scheme, 2);
+        check("Esquemas: se quitan de su mazo", editor.extraCount(schemes) == 18 && added == 18);
     }
 
     /** Con comandante puesto, lo que no encaje en su identidad se rechaza. */
@@ -1546,6 +1611,72 @@ public final class DeckRulesCheck {
         }
     }
 
+    /**
+     * <b>Actualizar desde el enlace tambien trae el nombre</b> (Discord,
+     * 04-12-2026: <i>"Update from link should also update the name of the
+     * deck"</i>). Sin red: la lista "bajada" es un mazo hecho aqui. Se cambia
+     * el nombre, el viejo no se queda como copia, no se pisa OTRO mazo que ya
+     * se llame asi ("(2)"), y un cambio de solo mayusculas no se lleva el
+     * fichero por delante (en Windows "A" y "a" son el mismo fichero, y
+     * borrar el viejo borraba el nuevo).
+     */
+    private static void updateFromLinkTakesItsName() {
+        final NeoFormat format = NeoFormat.COMMANDER;
+        final String mine = "__neocheck-enlace__";
+        final String there = "__neocheck-Enlace-Nuevo__";
+        final String upper = "__NEOCHECK-ENLACE-NUEVO__";
+        final String[] all = {mine, there, there + " (2)", upper};
+        for (final String n : all) {
+            if (format.storage().contains(n)) {
+                format.storage().delete(n);
+            }
+        }
+        final DeckEditor first = DeckEditor.createNew(format, mine);
+        first.setCommander(card("Krenko, Mob Boss"));
+        first.add(card("Mountain"), 20);
+        first.save();
+
+        final forge.deck.Deck loaded = new forge.deck.Deck(there);
+        loaded.getOrCreate(forge.deck.DeckSection.Commander).add(card("Krenko, Mob Boss"));
+        loaded.getMain().add(card("Goblin Guide"), 1);
+        loaded.getMain().add(card("Mountain"), 30);
+        final DeckContext where = format;
+        DeckUpdate.Result r = DeckUpdate.apply(where, format.storage().get(mine), loaded);
+        check("Enlace: se guarda", r.saved() != null);
+        check("Enlace: con el nombre de alli", r.saved() != null && there.equals(r.saved().getName()));
+        check("Enlace: el nombre viejo no se queda como copia", !format.storage().contains(mine));
+        check("Enlace: y con la lista nueva",
+                format.storage().get(there) != null && format.storage().get(there).getMain().countByName("Goblin Guide") == 1);
+
+        // Otra vez, con el mismo nombre: no cambia nada ni sale "(2)".
+        r = DeckUpdate.apply(where, format.storage().get(there), loaded);
+        check("Enlace: sin cambio de nombre se queda el suyo",
+                r.saved() != null && there.equals(r.saved().getName()) && !format.storage().contains(there + " (2)"));
+
+        // Solo mayusculas: el mazo tiene que seguir en el disco.
+        final forge.deck.Deck shouting = new forge.deck.Deck(loaded, upper);
+        r = DeckUpdate.apply(where, format.storage().get(there), shouting);
+        final java.io.File dir = new java.io.File(forge.localinstance.properties.ForgeConstants.DECK_COMMANDER_DIR);
+        final String[] files = dir.list((d, n) -> n.equalsIgnoreCase(upper + ".dck"));
+        check("Enlace: un cambio de solo mayusculas no borra el fichero",
+                r.saved() != null && files != null && files.length == 1);
+
+        // Y si ya hay OTRO mazo con ese nombre, no se pisa.
+        final DeckEditor other = DeckEditor.createNew(format, mine);
+        other.setCommander(card("Krenko, Mob Boss"));
+        other.save();
+        final forge.deck.Deck named = new forge.deck.Deck(loaded, upper);
+        r = DeckUpdate.apply(where, format.storage().get(mine), named);
+        check("Enlace: no pisa otro mazo con ese nombre",
+                r.saved() != null && (upper + " (2)").equals(r.saved().getName()) && format.storage().contains(upper));
+
+        for (final String n : new String[] {mine, there, there + " (2)", upper, upper + " (2)"}) {
+            if (format.storage().contains(n)) {
+                format.storage().delete(n);
+            }
+        }
+    }
+
     private static void renamingDoesNotLeaveACopy() {
         final NeoFormat format = NeoFormat.COMMANDER;
         final String first = "__neocheck-nombre-a__";
@@ -1776,7 +1907,9 @@ public final class DeckRulesCheck {
                 db.wasPrintedAtRarity(forge.card.CardRarity.BasicLand);
         int notCommon = 0;
         for (final PaperCard c : catalogue) {
-            if (!everCommon.test(c) && !everBasicLandSlot.test(c)) {
+            // Los esquemas y los planos no van en el mazo: valen en cualquier
+            // formato (DeckEditor.isVariantSide).
+            if (!everCommon.test(c) && !everBasicLandSlot.test(c) && !DeckEditor.isVariantSide(c)) {
                 notCommon++;
                 if (notCommon <= 20) {
                     System.out.println("        NO COMUN: " + c.getName() + " [" + c.getEdition() + "]");

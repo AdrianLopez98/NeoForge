@@ -117,8 +117,9 @@ final class CardIndex {
             // Y las Atracciones y Contraptions, que el motor guarda con las
             // cartas "variantes" (planos, esquemas...) y no en la base comun:
             // sin ellas no se podia montar su mazo aparte (Discord, 07-11-2026,
-            // Myra the Magnificent). Los planos y los esquemas no: no van en un
-            // mazo que se monte aqui.
+            // Myra the Magnificent). Y desde el 03-12-2026 tambien los esquemas
+            // y los planos, para montar el mazo de Archenemy o de Planechase
+            // (DeckEditor.isVariantSide).
             final List<PaperCard> all = new ArrayList<>(FModel.getMagicDb().getCommonCards().getUniqueCards());
             for (final PaperCard c : FModel.getMagicDb().getVariantCards().getUniqueCards()) {
                 if (DeckEditor.extraSectionOf(c) != null) {
