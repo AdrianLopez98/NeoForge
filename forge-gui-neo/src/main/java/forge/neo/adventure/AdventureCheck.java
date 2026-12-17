@@ -36,7 +36,7 @@ public final class AdventureCheck {
     }
 
     /** Huella del original copiado. Actualizar al volver a copiar. */
-    static final String DUEL_SCENE_SHA256 = "95b0542a93b87e999e7b70abb791fc47c86d2d16925b067860fc6df732edde45";
+    static final String DUEL_SCENE_SHA256 = "e5d5c9893faf0dc4216505d89575baa4aad30370f1c6b32f211b8c5b0e60f406";
     static final String DECK_EDIT_SCENE_SHA256 = "facd2fe22237a3dabc2d45c2a6574d20ae246e4d2892ae7c3da36ed74778f4b3";
 
     private static int ok;

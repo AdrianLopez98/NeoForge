@@ -1,6 +1,5 @@
 package forge.neo.ui;
 
-import forge.deck.CommanderBracketCalculator;
 import forge.neo.NeoText;
 import forge.util.Localizer;
 import java.util.Locale;
@@ -112,7 +111,9 @@ public class DeckStatsPane extends VBox {
         bracket.setVisible(showBracket);
         bracket.setManaged(showBracket);
         if (showBracket) {
-            final int level = CommanderBracketCalculator.getBracket(editor.getDeck());
+            // El mismo calculo que la pastilla del selector (DeckBracket), y sin
+            // recordarlo: aqui el mazo cambia con cada carta.
+            final int level = forge.neo.deck.DeckBracket.minimum(editor.getDeck());
             bracket.setText(Localizer.getInstance().getMessage("lblCommanderBracketMinimum", level));
         }
     }

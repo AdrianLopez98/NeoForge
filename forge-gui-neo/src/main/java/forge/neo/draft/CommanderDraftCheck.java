@@ -21,6 +21,7 @@ import forge.neo.deck.DeckEditor;
  *     el comandante sale de la banda al ponerlo y vuelve al quitarlo.</li>
  * <li>Se monta un mazo de 60 dentro de su identidad y es legal.</li>
  * <li>Se juega contra un rival con las reglas de Commander (40 vidas).</li>
+ * <li>Un draft con sobres que nadie puede coger llega al final.</li>
  * </ol>
  */
 public final class CommanderDraftCheck {
@@ -245,6 +246,10 @@ public final class CommanderDraftCheck {
         // 8. Un rival con comandante INCOLORO: el motor no sabe montarle el
         //    mazo y antes se perdia el draft entero al guardarlo.
         colorlessCommander();
+
+        // 9. Sobres que nadie puede coger: el motor los pasaba sin parar hasta
+        //    StackOverflowError (17-12-2026). Ver NeoDraft.waitForPack.
+        packNobodyCanTake();
 
         if (Boolean.getBoolean("neo.cmddraft.keep")) {
             // Para capturar el editor: el draft se queda, con el comandante y el
@@ -503,6 +508,101 @@ public final class CommanderDraftCheck {
             }
             dir.delete();
         }
+    }
+
+    /**
+     * Sobres que dan vueltas sin que nadie los pueda coger (la bateria, siete
+     * veces desde el 25-11-2026). Con Agent of Acquisitions un rival se lleva
+     * un sobre entero y no elige mas en esa ronda; con Canal Dredger le toca la
+     * ultima carta de cada sobre. Las dos en el mismo asiento: la recibe, no la
+     * coge y se la vuelve a pasar a si mismo, y {@code BoosterDraft.nextChoice}
+     * se llamaba sin parar. Salia solo si el azar las juntaba; aqui se le dan al
+     * asiento antes de empezar:
+     *
+     * <ol>
+     * <li>las dos en el mismo rival, en un Commander Draft;</li>
+     * <li>dos rivales con Dredger y solo uno sin poder elegir;</li>
+     * <li>sin Dredger: con dos cartas por sobre ({@code DoublePick.ALWAYS}), el
+     *     que se ha llevado un numero impar se queda siempre el sobre. Lo tiene
+     *     que pasar: no se pierde ninguna carta;</li>
+     * <li>y el control: cada carta en un rival distinto. Ahi no hay atasco y
+     *     tampoco se pierde ninguna.</li>
+     * </ol>
+     *
+     * <p>Con Dredger se pierde como mucho la ultima carta de cada sobre.
+     */
+    static void packNobodyCanTake() {
+        final String dredger = "Canal Dredger";
+        final String agent = "Agent of Acquisitions";
+        stalledDraft("CMR", "Dredger y Agent en el mismo rival", true,
+                java.util.Map.of(3, List.of(dredger, agent)));
+        stalledDraft("DOM", "dos Dredger, y uno ademas con Agent", true,
+                java.util.Map.of(3, List.of(dredger, agent), 5, List.of(dredger)));
+        stalledDraft("CMR", "Agent sin Dredger, con dos cartas por sobre", false,
+                java.util.Map.of(3, List.of(agent)));
+        stalledDraft("DOM", "Dredger y Agent en rivales distintos", false,
+                java.util.Map.of(5, List.of(dredger), 3, List.of(agent)));
+        // Y si quien lo usa eres TU (asiento 0; sin ventana, a la pregunta de
+        // la carta se contesta "Yes"): los sobres que ya no puedes coger se
+        // pasan solos. Antes cada clic te dejaba el mismo delante, para siempre.
+        stalledDraft("DOM", "Agent en tus manos", false, java.util.Map.of(0, List.of(agent)));
+        stalledDraft("DOM", "Dredger y Agent en tus manos", true, java.util.Map.of(0, List.of(dredger, agent)));
+        stalledDraft("CMR", "Agent en tus manos, con dos cartas por sobre", false,
+                java.util.Map.of(0, List.of(agent)));
+        stalledDraft("CMR", "Agent en tus manos y en las de un rival", false,
+                java.util.Map.of(0, List.of(agent), 3, List.of(agent)));
+        // Leovold's Operative: una carta mas de este sobre, y el motor te cobra
+        // el pick siguiente. El sobre de la carta extra no se puede pasar solo.
+        stalledDraft("DOM", "Leovold's Operative en tus manos", false,
+                java.util.Map.of(0, List.of("Leovold's Operative")));
+    }
+
+    /**
+     * Un draft entero de una expansion con esas cartas ya draftadas por esos
+     * asientos. El asiento 3 usa Agent siempre y en cuanto puede: es como lo
+     * decide {@code LimitedPlayerAI.handleAgentOfAcquisitions}.
+     */
+    private static void stalledDraft(final String set, final String what, final boolean loses,
+                                     final java.util.Map<Integer, List<String>> drafted) {
+        final forge.card.CardEdition ed = FModel.getMagicDb().getEditions().get(set);
+        final forge.gamemodes.limited.BoosterDraft d = forge.gamemodes.limited.BoosterDraft.createDraft(
+                forge.gamemodes.limited.LimitedPoolType.Block, NeoDraft.blockFor(ed), new String[] {set, set, set});
+        int given = 0;
+        for (final java.util.Map.Entry<Integer, List<String>> e : drafted.entrySet()) {
+            for (final String n : e.getValue()) {
+                d.getAllPlayers().get(e.getKey()).draftCard(FModel.getMagicDb().getCommonCards().getCard(n));
+                given++;
+            }
+        }
+        final int size = d.getHumanPlayer().nextChoice().size();
+        final int total = size * d.getPodSize() * d.getNumRounds() + given;
+        int picks = 0;
+        int lastRound = 0;
+        int empty = 0;
+        try {
+            final NeoDraft draft = NeoDraft.of(d, what);
+            while (!draft.isDone() && picks < 400) {
+                lastRound = draft.round();
+                if (draft.pick(draft.currentCards().get(0)) == null) {
+                    empty++;
+                }
+                picks++;
+            }
+            check(empty == 0, what + ": ningun clic se queda sin coger carta (" + empty + " de " + picks + ")");
+            check(draft.isDone() && lastRound == 3, what + " (" + set + "): el draft llega al final (ronda "
+                    + lastRound + ", " + picks + " picks)");
+        } catch (final StackOverflowError e) {
+            check(false, what + " (" + set + "): StackOverflowError en la ronda " + lastRound + ", tras "
+                    + picks + " picks");
+            return;
+        }
+        int held = 0;
+        for (final forge.gamemodes.limited.LimitedPlayer p : d.getAllPlayers()) {
+            held += p.getDeck().getAllCardsInASinglePool().countAll();
+        }
+        final int lost = total - held;
+        check(loses ? lost <= d.getPodSize() : lost == 0, what + ": se quedan sin coger "
+                + lost + " cartas de " + total);
     }
 
     private static void finish() {

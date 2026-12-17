@@ -25,7 +25,8 @@ public final class AscentCodeButton {
         if (code == null || code.isEmpty()) {
             return null;
         }
-        final String label = NeoText.get("ascent.seed.codeButton", code);
+        final String label = NeoText.get("ascent.seed.codeButton",
+                forge.neo.ascent.AscentPoolPresets.shownCode(code));
         final Button b = new Button(label);
         b.setId("ascent-code");
         b.getStyleClass().add("ascent-button");

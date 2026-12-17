@@ -943,7 +943,8 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                     // Con el formato de TableScreen.bannerText: quien, que
                     // carta, que hace y a quien, una cosa por linea.
                     table.getPromptBanner().showInfo(shown,
-                            "IA-2\nAsesinato\nDestruye la criatura objetivo. Su controlador"
+                            "mana".equals(System.getProperty("neo.banner.swapText")) ? "IA-2\nSol Ring"
+                            : "IA-2\nAsesinato\nDestruye la criatura objetivo. Su controlador"
                             + " pierde 2 vidas.\n" + NeoText.get("stack.targets", "Grizzly Bears"));
                     table.requestLayout();
 
@@ -1020,8 +1021,16 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                         wait.setOnFinished(ev -> {
                             System.out.println("[banner] cambio a "
                                     + (other == null ? "?" : other.getName()));
+                            // -Dneo.banner.swapText=mana: un texto largo CON simbolos de
+                            // mana detras de uno corto, que es como se quedaba en una
+                            // tira (17-12-2026, Recursive Recruitment).
                             table.getPromptBanner().showInfo(other,
-                                    "IA-2 juega: OTRA carta distinta, con su propio texto.");
+                                    !"mana".equals(System.getProperty("neo.banner.swapText"))
+                                    ? "IA-2 juega: OTRA carta distinta, con su propio texto."
+                                    : "IA-2\nRecursive Recruitment\nIA-2 creates two 2/2 colorless Wizard"
+                                    + " Soldier creature tokens named Cadet. If this spell was cast from a"
+                                    + " graveyard, put a +1/+1 counter on each of them for every three cards in"
+                                    + " your graveyard.\nFlashback {6}{U}{B} IA-2 puts zero +1/+1 counters on.");
                             table.requestLayout();
                         });
                         wait.play();

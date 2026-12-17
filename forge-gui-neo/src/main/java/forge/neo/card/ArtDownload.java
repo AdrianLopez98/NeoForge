@@ -256,29 +256,18 @@ public final class ArtDownload extends GuiDownloadService {
      *       — y como Scryfall si la sirve, {@link ArtUnavailable} no la apuntaba
      *       nunca. Reportado el 26-09-2026 ("3 cards missing"). Lo mismo que
      *       {@link #add} hace con las nuestras.</li>
-     *   <li>Las <b>rebalanceadas</b> ({@code A-...}) por la CDN con la tabla de
-     *       {@link RebalancedArt}: Forge las pide a la API, que ya no las
-     *       tiene.</li>
+     *   <li>Las <b>rebalanceadas</b> ({@code A-...}) no se piden: Scryfall ya
+     *       no las tiene en ningun sitio. Ver {@link #add}.</li>
      * </ul>
      */
     private static Map<String, String> fixForge(final Map<String, String> in) {
         final Map<String, String> out = new LinkedHashMap<>();
         for (final Map.Entry<String, String> e : in.entrySet()) {
             final String path = e.getKey();
-            String url = e.getValue();
-            final String file = new File(path).getName();
-            if (file.startsWith("A-")) {
-                final String name = file.replaceFirst("\\.(full|fullborder|artcrop).*$", "")
-                        .replaceFirst("\\d+$", "");
-                for (final PaperCard p : FModel.getMagicDb().getCommonCards().getAllCards(name)) {
-                    final String cdn = RebalancedArt.cdnUrl(p, false);
-                    if (cdn != null) {
-                        url = cdn;
-                        break;
-                    }
-                }
+            if (new File(path).getName().startsWith("A-")) {
+                continue;
             }
-            out.put(path.replace("%", "%25").replace("+", "%2B"), url);
+            out.put(path.replace("%", "%25").replace("+", "%2B"), e.getValue());
         }
         return out;
     }
@@ -411,6 +400,7 @@ public final class ArtDownload extends GuiDownloadService {
      */
     private Map<String, String> list(final boolean resolve) throws UnsupportedEncodingException {
         queued.clear();
+        savedFolders = new java.util.HashMap<>();
         // Solo pruebas: -Dneo.art.testLimit=3 baja tres y para. Es lo que
         // permite comprobar de verdad — con red — que la URL sigue sirviendo y
         // que el fichero cae donde OfflineArt lo busca, sin bajarse dos gigas.
@@ -432,10 +422,7 @@ public final class ArtDownload extends GuiDownloadService {
         int cdn = 0;
         for (final Map.Entry<String, Want> e : wants.entrySet()) {
             final Want w = e.getValue();
-            String url = RebalancedArt.cdnUrl(w.card, w.back);
-            if (url == null && resolve) {
-                url = cdnUrl(w.card, w.back);
-            }
+            String url = resolve ? cdnUrl(w.card, w.back) : null;
             if (url != null) {
                 cdn++;
             } else {
@@ -531,14 +518,20 @@ public final class ArtDownload extends GuiDownloadService {
         if (name == null || name.isEmpty()) {
             return;
         }
-        // Las REBALANCEADAS de Arena (A-...) solo si tenemos su foto en la
-        // tabla de RebalancedArt: Scryfall ya no las da ni por la API ni en su
-        // indice, asi que pedirlas por nombre seria una peticion tirada.
-        if (RebalancedArt.isRebalanced(c) && RebalancedArt.cdnUrl(c, back) == null) {
+        // Las REBALANCEADAS de Arena (A-...) no entran. Scryfall ya no las da
+        // ni por la API ni en su indice, y el 17-12-2026 tampoco quedaban sus
+        // fotos en la CDN (las 221 de RebalancedArt, 404). Van casi las
+        // primeras por orden alfabetico y cada una son dos peticiones de cerca
+        // de un segundo: "Todas las cartas" se pasaba los primeros minutos sin
+        // guardar nada y anunciando 12 horas. Al ver la carta si se sigue
+        // pidiendo (CardImages), por si algun dia vuelven.
+        if (RebalancedArt.isRebalanced(c)) {
             return;
         }
         final File dest = destination(name);
-        if (dest == null || dest.exists()) {
+        // Por el tamanyo y no exists(): un fichero vacio es una descarga que se
+        // corto (ver BrokenImage) y hay que volver a bajarla. No existir da 0.
+        if (dest == null || dest.length() > 0) {
             return;
         }
         // ⚠️ El servicio URL-DECODIFICA la ruta de destino antes de escribir
@@ -551,10 +544,49 @@ public final class ArtDownload extends GuiDownloadService {
         if (out.containsKey(path)) {
             return;
         }
+        if (everyPrintingSaved(c, back, savedFolders)) {
+            return;
+        }
         if (!back) {
             queued.add(c);
         }
         out.put(path, new Want(c, name, back));
+    }
+
+    /** Lo que hay en cada carpeta de expansion, leido una vez por lista. */
+    private Map<String, Set<String>> savedFolders = new java.util.HashMap<>();
+
+    /**
+     * <b>Si ya estan en disco TODAS las impresiones de esa carta</b>, cada una
+     * en su carpeta: quien ha bajado "todas las cartas y todos los artes" no
+     * necesita ademas la foto por nombre, que solo se mira cuando falta la
+     * impresion exacta (ver {@code CardImages}). Discord, 17-12-2026: tras
+     * bajar los 95.000, "Todas las cartas" los volvia a pedir.
+     *
+     * <p>TODAS, y no "alguna": con una sola impresion guardada (la que salio en
+     * una partida), otra edicion de la misma carta seguiria sin foto al jugar
+     * sin internet, que es para lo que esta esta descarga. Se mira en la
+     * calidad elegida, la misma carpeta que usa {@link #everyPrinting()}.
+     *
+     * @param folders los nombres de cada carpeta ya leida; se va llenando
+     */
+    public static boolean everyPrintingSaved(final PaperCard card, final boolean back,
+                                             final Map<String, Set<String>> folders) {
+        final ImageQuality q = ImageQuality.current();
+        boolean any = false;
+        for (final PaperCard p : FModel.getMagicDb().getCommonCards().getAllCards(card.getName())) {
+            final String key = ImageUtil.getImageKey(p, back ? "back" : "", true);
+            // Sin carpeta de expansion no hay donde mirar: cuenta como que falta.
+            if (key == null || key.indexOf('/') <= 0) {
+                return false;
+            }
+            if (!(q == ImageQuality.NORMAL ? forge.ImageKeys.hasSavedCardImage(key, folders)
+                    : q.exactFile(key) != null)) {
+                return false;
+            }
+            any = true;
+        }
+        return any;
     }
 
     /**

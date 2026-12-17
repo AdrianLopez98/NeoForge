@@ -82,6 +82,7 @@ public final class DeckRulesCheck {
         limitedArtsDoNotMultiply();
         ascentCardsStayOutOfGeneratedDecks();
         bracketsMarkFilterAndRivals();
+        bracketRulesOfDecember2026();
         // La ultima: mete las reliquias de Ascenso en el catalogo del motor y
         // ya no las saca. Ver su javadoc.
         ascentCardsStayOutOfTheCatalogue();
@@ -3409,6 +3410,61 @@ public final class DeckRulesCheck {
         check("Reglas de la casa: solo en las partidas libres (Commander y Estandar si; draft no)",
                 NeoFormat.COMMANDER.allowsHouseRules() && NeoFormat.ESTANDAR.allowsHouseRules()
                         && !NeoFormat.DRAFT.allowsHouseRules());
+    }
+
+    /** Un mazo de Krenko con esas cartas y montanyas, y su bracket calculado. */
+    private static int bracketWith(final String... cards) {
+        final Deck d = new Deck("neo-bracketcheck");
+        d.getOrCreate(forge.deck.DeckSection.Commander)
+                .add(forge.model.FModel.getMagicDb().getCommonCards().getCard("Krenko, Mob Boss"));
+        for (final String c : cards) {
+            d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard(c));
+        }
+        d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard("Mountain"), 99 - cards.length);
+        return DeckBracket.minimum(d);
+    }
+
+    /** Las reglas de brackets de Wizards del 14-12-2026, que Forge aun no tiene (DeckBracket). */
+    private static void bracketRulesOfDecember2026() {
+        check("brackets 2026: son 59 Game Changers (12 de mana rapido) y todos son cartas de Forge",
+                DeckBracket.GAME_CHANGERS.size() == 59 && DeckBracket.FAST_MANA.size() == 12
+                        && DeckBracket.GAME_CHANGERS.stream().allMatch(
+                                n -> forge.model.FModel.getMagicDb().getCommonCards().getCard(n) != null));
+        // El dia que esto se ponga en rojo, Forge ya ha cambiado su lista: se
+        // compara con la nuestra y se mira si DeckBracket sobra.
+        final java.util.Set<String> theirs = DeckBracket.read(
+                forge.localinstance.properties.ForgeConstants.COMMANDER_BRACKET_GAMECHANGERS_FILE);
+        check("brackets 2026: la lista de Forge sigue siendo la de antes (" + theirs.size()
+                        + ", con Biorhythm y sin Griselbrand); si no, comparar con DeckBracket",
+                theirs.size() == 53 && theirs.contains("Biorhythm") && !theirs.contains("Griselbrand"));
+        check("brackets 2026: 1 y 3 Game Changers, un 3", bracketWith("Rhystic Study") == 3
+                && bracketWith("Rhystic Study", "Cyclonic Rift", "Griselbrand") == 3);
+        check("brackets 2026: los que salieron de la lista ya no suben (Biorhythm, Consecrated Sphinx)",
+                bracketWith("Biorhythm", "Consecrated Sphinx") == 2);
+        check("brackets 2026: 4 y 6 Game Changers, un 4; 7, un 5",
+                bracketWith("Rhystic Study", "Cyclonic Rift", "Griselbrand", "Entomb") == 4
+                        && bracketWith("Rhystic Study", "Cyclonic Rift", "Griselbrand", "Entomb", "Farewell",
+                                "Gamble") == 4
+                        && bracketWith("Rhystic Study", "Cyclonic Rift", "Griselbrand", "Entomb", "Farewell",
+                                "Gamble", "Intuition") == 5);
+        check("brackets 2026: un solo Game Changer de mana rapido ya es un 4, y cuatro, un 5 (Sol Ring no cuenta)",
+                bracketWith("Mox Opal") == 4 && bracketWith("Mox Opal", "Mox Amber", "Mana Vault") == 4
+                        && bracketWith("Mox Opal", "Mox Amber", "Mana Vault", "Ancient Tomb") == 5
+                        && bracketWith("Sol Ring") == 2);
+        check("brackets 2026: destruir tierras en masa es un 5", bracketWith("Armageddon") == 5);
+        check("brackets 2026: un turno extra suelto no sube; dos cartas, o una que encadena, un 4",
+                bracketWith("Time Warp") == 2 && bracketWith("Time Warp", "Temporal Manipulation") == 4
+                        && bracketWith("Time Stretch") == 4);
+        check("brackets 2026: un combo de dos cartas es un 4",
+                bracketWith("Sheoldred, the Apocalypse", "Peer into the Abyss") == 4);
+        check("brackets 2026: una carta de dos caras se reconoce (Tergrid)", bracketWith("Tergrid, God of Fright") == 3);
+        // Para mirarlo, no se comprueba: que sale en los preconstruidos (deberian rondar el 2 y el 3).
+        final java.util.Map<Integer, java.util.List<String>> precons = new java.util.TreeMap<>();
+        for (final Deck d : forge.model.FModel.getDecks().getCommanderPrecons()) {
+            precons.computeIfAbsent(DeckBracket.minimum(d), k -> new java.util.ArrayList<>()).add(d.getName());
+        }
+        precons.forEach((b, names) -> System.out.println("  preconstruidos de bracket " + b + ": " + names.size()
+                + (b > 3 ? " " + names : "")));
     }
 
     /**

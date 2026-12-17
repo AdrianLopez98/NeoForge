@@ -14,6 +14,7 @@ import forge.gamemodes.limited.BoosterDraft;
 import forge.gamemodes.limited.CommanderDeckColors;
 import forge.gamemodes.limited.CommanderDraftDeckBuilder;
 import forge.gamemodes.limited.CommanderLimitedPlayerAI;
+import forge.gamemodes.limited.DraftPack;
 import forge.gamemodes.limited.IBoosterDraft;
 import forge.gamemodes.limited.LimitedPlayer;
 import forge.gamemodes.limited.LimitedPlayerAI;
@@ -62,7 +63,7 @@ public final class NeoDraft implements PackSource {
             dealt = java.util.Collections.emptyList();
         }
         this.seats = dealt;
-        advance();
+        advance(true);
     }
 
     /** Quien se sienta en cada asiento, uno por rival; vacio en un torneo de la Quest. */
@@ -378,10 +379,10 @@ public final class NeoDraft implements PackSource {
     /**
      * Coge una carta del sobre.
      *
-     * <p>Las dos comprobaciones raras del principio no son nuestras: son cartas
-     * que cambian el propio draft ("Lore Seeker" y compania te hacen saltarte un
-     * pick; el Archdemon of Paliano te obliga a coger la primera). El motor las
-     * resuelve; aqui solo hay que preguntarle, igual que hace la GUI vieja.
+     * <p>La comprobacion rara del principio no es nuestra: el Archdemon of
+     * Paliano te obliga a coger una al azar. Las cartas que te hacen saltarte
+     * picks (Agent of Acquisitions) no llegan aqui: los sobres que no puedes
+     * coger los pasa {@link #waitForPack} sin ensenyartelos.
      *
      * @return la carta que de verdad se ha cogido, que puede no ser la pedida
      */
@@ -390,17 +391,13 @@ public final class NeoDraft implements PackSource {
             return null;
         }
         final LimitedPlayer me = draft.getHumanPlayer();
-        if (me.shouldSkipThisPick()) {
-            advance();
-            return null;
-        }
         PaperCard chosen = wanted;
         if (me.hasArchdemonCurse()) {
             chosen = me.pickFromArchdemonCurse(me.nextChoice());
         }
-        draft.setChoice(chosen);
+        final boolean passed = draft.setChoice(chosen);
         picked.add(chosen);
-        advance();
+        advance(passed);
         return chosen;
     }
 
@@ -408,12 +405,24 @@ public final class NeoDraft implements PackSource {
     public void skip() {
         if (pack != null) {
             draft.skipChoice();
-            advance();
+            advance(true);
         }
     }
 
-    /** Pide el siguiente sobre. Si no queda ninguno, cierra el draft. */
-    private void advance() {
+    /**
+     * Pide el siguiente sobre. Si no queda ninguno, cierra el draft.
+     *
+     * @param passed false si una carta te deja seguir cogiendo de ESTE sobre
+     *               (Agent of Acquisitions, Leovold's Operative, Cogwork
+     *               Librarian): entonces no hay nada que esperar ni que pasar
+     */
+    private void advance(final boolean passed) {
+        if (draft instanceof BoosterDraft d) {
+            final DraftPack mine = d.getHumanPlayer().nextChoice();
+            if (passed || mine == null || mine.isEmpty()) {
+                waitForPack(d);
+            }
+        }
         final CardPool next = draft.hasNextChoice() ? draft.nextChoice() : null;
         if (next == null || next.isEmpty()) {
             pack = null;
@@ -429,6 +438,110 @@ public final class NeoDraft implements PackSource {
             packSize = size;
         }
         pack = next;
+    }
+
+    /**
+     * Mueve los sobres de los rivales hasta que te llegue uno o se acabe la
+     * ronda: lo que hace {@code BoosterDraft.nextChoice()} llamandose a si
+     * mismo, pero con final.
+     *
+     * <p>Por que (17-12-2026, 11 de cada 150 drafts de Conspiracy): hay sobres
+     * que <b>nadie puede coger</b>. Quien usa Agent of Acquisitions se lleva un
+     * sobre entero y no elige mas en esa ronda; si ademas tiene Canal Dredger,
+     * la ultima carta de cada sobre va a el, no la coge y se la vuelve a pasar a
+     * si mismo. Y sin Dredger, con dos cartas por sobre
+     * ({@code DoublePick.ALWAYS}), {@code keepsPackAfterPick} le deja el sobre
+     * para siempre si lleva cogido un numero impar. La ronda no se acaba nunca,
+     * el motor recurre hasta {@code StackOverflowError} y el draft se pierde.
+     *
+     * <p>Lo mismo si quien usa Agent of Acquisitions <b>eres tu</b>: los sobres
+     * que te lleguen esa ronda los pasa el, sin ensenyartelos. Antes cada clic
+     * te dejaba el mismo delante y el draft no se podia acabar.
+     *
+     * <p>Solo da vueltas cuando no tienes un sobre del que coger a media ronda
+     * (en un draft sin cartas raras, nunca). Cada vuelta es la del motor, paso por paso: los
+     * rivales cogen ({@link #rivalsPick}) y se pasan los sobres. Si en una vuelta
+     * entera a la mesa nadie ha cogido nada, los que quedan estan atascados y
+     * los mueve {@link #releasePacks}.
+     *
+     * <p>Al salir, el turno de los rivales sigue pendiente, que es como lo deja
+     * {@code passPacks} dentro del motor: de eso se ocupa {@code nextChoice}.
+     */
+    private static void waitForPack(final BoosterDraft d) {
+        final LimitedPlayer me = d.getHumanPlayer();
+        int idle = 0;
+        int releases = 0;
+        while (!d.isRoundOver()) {
+            final DraftPack mine = me.nextChoice();
+            if (mine != null && mine.isEmpty()) {
+                // Un sobre agotado en tus manos: se pasa y ya esta.
+                d.skipChoice();
+                continue;
+            }
+            // Una sola pregunta por sobre: shouldSkipThisPick gasta el salto.
+            if (mine != null && !me.shouldSkipThisPick()) {
+                return;
+            }
+            if (rivalsPick(d)) {
+                idle = 0;
+                releases = 0;
+            } else {
+                idle++;
+            }
+            if (idle > d.getPodSize()) {
+                releases++;
+                releasePacks(d, releases > d.getPodSize());
+                idle = 0;
+            } else {
+                d.passPacks();
+            }
+        }
+    }
+
+    /** {@code BoosterDraft.computerChoose}, que es {@code protected}. @return si alguno ha cogido algo */
+    private static boolean rivalsPick(final BoosterDraft d) {
+        boolean any = false;
+        for (final LimitedPlayer p : d.getOpposingPlayers()) {
+            if (p.shouldSkipThisPick()) {
+                continue;
+            }
+            Boolean passes;
+            do {
+                final PaperCard card = p.chooseCard();
+                passes = p.draftCard(card);
+                any |= passes != null;
+            } while (passes != null && !passes);
+        }
+        return any;
+    }
+
+    /**
+     * Suelta los sobres atascados: todos estan en manos de alguien que no elige
+     * mas en esta ronda. La ultima carta de un sobre es de quien tiene Canal
+     * Dredger, y si el no la puede coger <b>se queda sin draftear</b>; los demas
+     * sobres van al de al lado, como los pasaria cualquiera.
+     *
+     * @param nobody la mesa entera se ha saltado la ronda: se retiran todos
+     */
+    private static void releasePacks(final BoosterDraft d, final boolean nobody) {
+        final Map<DraftPack, LimitedPlayer> moved = new java.util.IdentityHashMap<>();
+        int left = 0;
+        for (final LimitedPlayer p : d.getAllPlayers()) {
+            for (int n = p.getPackQueueSize(); n > 0; n--) {
+                final DraftPack pack = p.passPack();
+                if (pack == null || pack.isEmpty()) {
+                    continue;
+                }
+                if (nobody || pack.size() == 1 && p.hasCanalDredger()) {
+                    left += pack.size();
+                } else {
+                    moved.put(pack, d.getNeighbor(p, d.getRound() % 2 == 1));
+                }
+            }
+        }
+        moved.forEach((pack, to) -> to.receiveOpenedPack(pack));
+        System.out.println("[draft] ronda " + d.getRound() + ", sobres que nadie podia coger: "
+                + moved.size() + " pasan al siguiente y " + left + " cartas se quedan sin draftear");
     }
 
     /**

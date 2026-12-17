@@ -127,6 +127,10 @@ public final class BannerCheck {
                 "y detras de un +1/+0 tambien: " + pump, "con +1/+0 sale mal: " + pump);
         check("Lightning Bolt deals 3 damage to you.".equals(EngineText.stackText("Lightning Bolt deals 3 damage to you.")),
                 "un texto normal no se toca", "un texto normal ha cambiado");
+        check("in your graveyard.\nFlashback {6}{U}{B}".equals(
+                EngineText.stackText("in your graveyard.\\nFlashback {6}{U}{B}")),
+                "el \"\\n\" de un guion de carta es un salto de linea (Recursive Recruitment)",
+                "el \"\\n\" de un guion de carta sale escrito");
 
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {

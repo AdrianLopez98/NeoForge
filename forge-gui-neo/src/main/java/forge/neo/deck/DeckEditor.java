@@ -1038,6 +1038,11 @@ public final class DeckEditor {
      * aplasta el resto de la grafica y no dice nada.
      */
     public int[] manaCurve() {
+        return manaCurveOf(deck);
+    }
+
+    /** La misma cuenta para un mazo suelto: el de una run de Rogue Commander no pasa por el editor. */
+    public static int[] manaCurveOf(final Deck deck) {
         final int[] curve = new int[CURVE_SLOTS];
         for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
             final CardRules rules = e.getKey().getRules();
@@ -1075,11 +1080,16 @@ public final class DeckEditor {
      * <p>El orden es el de Magic: blanco, azul, negro, rojo, verde.
      */
     public int[] colourPips() {
+        return colourPipsOf(deck, commanders());
+    }
+
+    /** @see #manaCurveOf */
+    public static int[] colourPipsOf(final Deck deck, final Iterable<PaperCard> commanders) {
         final int[] pips = new int[5];
         for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
             countPips(pips, e.getKey(), e.getValue());
         }
-        for (final PaperCard c : commanders()) {
+        for (final PaperCard c : commanders) {
             countPips(pips, c, 1);
         }
         return pips;
@@ -1104,6 +1114,11 @@ public final class DeckEditor {
      * hundiria la media hasta un numero que no significa nada.
      */
     public double averageCmc() {
+        return averageCmcOf(deck);
+    }
+
+    /** @see #manaCurveOf */
+    public static double averageCmcOf(final Deck deck) {
         int total = 0;
         int count = 0;
         for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {

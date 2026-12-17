@@ -106,19 +106,20 @@ class RogueBazaar {
                 return List.of();
             }
 
-            boolean rerollEnabled = selCtx.rerollLabel != null && currentRun.hasEnoughGold(selCtx.rerollCost);
+            boolean rerollEnabled = selCtx.rerollLabel != null && paidRerollCount < selCtx.maxRerolls
+                && currentRun.hasEnoughGold(selCtx.rerollCost);
             CodexHelper.recordBazaarInventory(currentRun, inventory);
-            dialogResult = showBazaarDialog(inventory, currentRun, bazaarCtx, selCtx.rerollLabel, rerollEnabled,
+            // NEOFORGE: el texto del boton, ya en nuestro idioma.
+            dialogResult = showBazaarDialog(inventory, currentRun, bazaarCtx,
+                RogueText.rerollLabel(selCtx.rerollLabel, selCtx.rerollCost), rerollEnabled,
                 selectedBazaarTab);
             selectedBazaarTab = dialogResult.tab();
             rogueDeck.discardRewardOptions(getRewardPoolCards(inventory));
 
             rerollRequested = rerollEnabled && dialogResult.reroll();
             if (rerollRequested) {
-                if (selCtx.rerollCost > 0) {
-                    currentRun.spendGold(selCtx.rerollCost);
-                    paidRerollCount++;
-                }
+                currentRun.spendGold(selCtx.rerollCost);
+                paidRerollCount++;
                 RogueEffectComposite.INSTANCE.onCardOfferReroll(selCtx.rerollCost, currentRun);
             }
         } while (rerollRequested);

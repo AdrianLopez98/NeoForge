@@ -4204,6 +4204,34 @@
     -fx-background-color: #4C3B24;
 }
 
+/* Apagado se tiene que ver apagado: sin tema elegido, "Empezar" no hacia nada
+   y parecia el de siempre. Con las dos clases, como el de arriba. */
+.ascent-button:disabled,
+.ascent-button.btn-primary:disabled {
+    -fx-opacity: 0.4;
+}
+
+/* Un tema del mazo de salida (AscentThemePicker): son cientos, asi que
+   pequenyos, y el elegido con la misma marca que los botones de la pantalla. */
+.ascent-theme-chip {
+    -fx-background-color: rgba(59,46,28,0.10);
+    -fx-text-fill: #3B2E1C;
+    -fx-font-weight: 600;
+    -fx-background-radius: 12;
+    -fx-padding: 5 12 5 12;
+    -fx-cursor: hand;
+}
+
+.ascent-theme-chip:hover {
+    -fx-background-color: rgba(59,46,28,0.22);
+}
+
+.ascent-theme-chip-on,
+.ascent-theme-chip-on:hover {
+    -fx-background-color: #3B2E1C;
+    -fx-text-fill: #F3E7C8;
+}
+
 /* Una regla del modo que hay que leer (los retos no suben la Ascension): la
    tinta del pergamino, en negrita. Ni rojo de error ni gris de pie de pagina. */
 /* La racha de retos superados, junto a su llama: el naranja de la llama. */
@@ -4253,6 +4281,27 @@
     -fx-background-color: rgba(140,47,43,0.14);
     -fx-border-color: #8C2F2B;
     -fx-text-fill: #8C2F2B;
+}
+
+/* Una expansion en la lista con casillas (SetChecklist): la tinta del
+   pergamino, y la casilla clara, que la de fabrica es para lo oscuro. */
+.ascent-set-box {
+    -fx-text-fill: #3B2E1C;
+    -fx-cursor: hand;
+}
+
+.ascent-set-box .box {
+    -fx-background-color: rgba(250,244,228,0.9);
+    -fx-border-color: rgba(59,46,28,0.55);
+    -fx-border-radius: 3;
+}
+
+.ascent-set-box:selected .box {
+    -fx-background-color: #3B2E1C;
+}
+
+.ascent-set-box:selected .mark {
+    -fx-background-color: #F3E7C8;
 }
 
 .ascent-button-danger {

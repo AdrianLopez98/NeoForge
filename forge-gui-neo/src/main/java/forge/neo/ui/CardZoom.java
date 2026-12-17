@@ -311,6 +311,10 @@ public final class CardZoom {
      * estado que contar y la carta ampliada se queda como estaba.
      */
     private static boolean hasState(final CardView card) {
+        // Suspendida en el exilio: lo unico que cuenta son sus contadores.
+        if (card != null && card.getZone() == ZoneType.Exile) {
+            return card.getCounters() != null && !card.getCounters().isEmpty();
+        }
         if (card == null || card.getZone() != ZoneType.Battlefield) {
             return false;
         }

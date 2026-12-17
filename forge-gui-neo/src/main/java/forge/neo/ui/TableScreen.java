@@ -1790,7 +1790,7 @@ public class TableScreen extends Pane {
             n.setCard(cv);
         }
         n.setOrigin(originLabel(cv));
-        n.setBigCost(forge.neo.NeoSettings.handCost() ? bigCostOf(cv) : null);
+        n.setBigCost(bigCostOf(cv), forge.neo.NeoSettings.handCost());
     }
 
     /** El coste de la cara de arriba para el coste grande (GitHub #3); null sin coste (tierras). */
@@ -1877,6 +1877,8 @@ public class TableScreen extends Pane {
 
     private CardNode newHandNode() {
         final CardNode n = new CardNode(cardWidth * 1.12);
+        // Con "solo el arte" puesto, la mano tambien (17-12-2026).
+        n.setHandCard(true);
         n.hoverProperty().addListener((o, was, is) -> {
             if (is) {
                 hovered(n);

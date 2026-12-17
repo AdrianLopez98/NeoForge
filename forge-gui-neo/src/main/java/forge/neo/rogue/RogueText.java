@@ -35,6 +35,33 @@ public final class RogueText {
     }
 
     /**
+     * El boton de "volver a tirar" en nuestro idioma, a partir del texto que
+     * monta Forge ({@code CardRewardHelper}) y del oro que cuesta. null se
+     * queda en null (sin boton).
+     *
+     * <p>Desde Forge #13358 (16-12-2026) hay un numero maximo de tiradas por
+     * premio y por bazar y el texto trae DOS numeros, <i>"Reroll (2 left): 3"</i>:
+     * antes se leian todas sus cifras seguidas y esto habria salido como "23 de
+     * oro". El oro se pasa aparte; lo que quede en el texto son las tiradas.
+     */
+    public static String rerollLabel(final String forgeLabel, final int cost) {
+        if (forgeLabel == null) {
+            return null;
+        }
+        final java.util.List<Integer> numbers = new java.util.ArrayList<>();
+        final java.util.regex.Matcher m = java.util.regex.Pattern.compile("[0-9]+").matcher(forgeLabel);
+        while (m.find()) {
+            numbers.add(Integer.valueOf(m.group()));
+        }
+        numbers.remove(Integer.valueOf(cost));
+        if (!numbers.isEmpty()) {
+            return cost > 0 ? forge.neo.NeoText.get("rogue.rerollPaid", numbers.get(0), cost)
+                : forge.neo.NeoText.get("rogue.rerollsLeft", numbers.get(0));
+        }
+        return cost > 0 ? forge.neo.NeoText.get("rogue.reroll", cost) : forge.neo.NeoText.get("rogue.rerollFree");
+    }
+
+    /**
      * Un texto de Forge sin lo que es de su interfaz Swing: las marcas de
      * vista previa ({@code TextHelper.stripPreviewMarkers}) y el HTML de sus
      * etiquetas ({@code <br>} pasa a salto de linea, lo demas se quita).

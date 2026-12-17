@@ -41,8 +41,12 @@ import forge.util.ImageUtil;
  * <p>Asi que los identificadores <b>los llevamos nosotros</b>:
  * {@code forge/neo/rebalanced-art.tsv}, sacado del indice de este PC del
  * 23-09-2026. Cubre 221 de las 222 que trae Forge (la otra, A-Town, no tiene
- * juego). Si Scryfall algun dia borra tambien las fotos, la descarga falla como
- * cualquier otra y la carta se queda como estaba: no hay nada peor que perder.
+ * juego).
+ *
+ * <p><b>Y el 17-12-2026 ya no quedaba ninguna foto</b>: las 221 dan 404 tambien
+ * en la CDN. La carta se queda dibujada; quien la tuviera bajada la conserva.
+ * La tabla se sigue usando al VER una carta, por si vuelven, pero
+ * {@link ArtDownload} ya no las mete en sus listas.
  */
 public final class RebalancedArt {
 

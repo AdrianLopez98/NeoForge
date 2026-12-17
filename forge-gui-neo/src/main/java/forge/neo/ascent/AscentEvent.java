@@ -88,7 +88,15 @@ public final class AscentEvent {
          * jugador —sin poder volver a la otra opcion— seria una encerrona por
          * haber pulsado un boton para mirar (principio 7).
          */
-        REMOVE_CARD_FREE
+        REMOVE_CARD_FREE,
+        /**
+         * Elegir una carta del mazo para tener <b>otra igual</b>, y pagarla con
+         * vida. Se cobra <b>al elegirla</b> ({@link AscentEvent#duplicate}), no
+         * al pulsar la opcion: hasta entonces se puede volver.
+         */
+        DUPLICATE_FOR_LIFE,
+        /** Lo mismo, pagando con creditos. */
+        DUPLICATE_FOR_CREDITS
     }
 
     /** Lo que hace una opcion. */
@@ -143,13 +151,19 @@ public final class AscentEvent {
     /** Una opcion del evento. */
     public static final class Choice {
         private final String labelKey;
-        private final Object[] labelArgs;
+        private final java.util.function.Function<AscentRun, Object[]> labelArgs;
         private final Guard guard;
         private final Effect effect;
         private final String blockedKey;
 
         Choice(final String labelKey, final Object[] labelArgs, final Guard guard,
                final String blockedKey, final Effect effect) {
+            this(labelKey, run -> labelArgs, guard, blockedKey, effect);
+        }
+
+        /** Con un rotulo que depende de la run: el precio del espejo sube con cada uso. */
+        Choice(final String labelKey, final java.util.function.Function<AscentRun, Object[]> labelArgs,
+               final Guard guard, final String blockedKey, final Effect effect) {
             this.labelKey = labelKey;
             this.labelArgs = labelArgs;
             this.guard = guard;
@@ -161,8 +175,9 @@ public final class AscentEvent {
             return labelKey;
         }
 
-        public Object[] getLabelArgs() {
-            return labelArgs;
+        /** Lo que va en los huecos del rotulo, con la run como esta ahora. */
+        public Object[] getLabelArgs(final AscentRun run) {
+            return labelArgs.apply(run);
         }
 
         /** Si se puede elegir con la run tal y como esta. */
@@ -325,6 +340,17 @@ public final class AscentEvent {
     /** La fragua: lo que cuesta refundir una comun en una rara. */
     private static final int FORGE_PRICE = 90;
 
+    /**
+     * El espejo: lo que cuesta duplicar una carta, y lo que sube cada vez que
+     * duplicas en la run — aqui o en la tienda, que es la misma cuenta
+     * ({@link AscentRun#getDuplicated}). En creditos sale mas barato que en la
+     * tienda: aqui no se viene queriendo.
+     */
+    private static final int MIRROR_LIFE = 6;
+    private static final int MIRROR_LIFE_STEP = 3;
+    private static final int MIRROR_PRICE = 80;
+    private static final int MIRROR_PRICE_STEP = 40;
+
     private static final List<AscentEvent> ALL = build();
 
     /**
@@ -377,6 +403,12 @@ public final class AscentEvent {
      */
     public static AscentEvent of(final AscentRun run, final AscentNode node) {
         final List<AscentEvent> pool = pool();
+        // El espejo, solo donde el modo admite copias: en Commander a una de
+        // cada no habria nada que duplicar. Se mira el MODO y no el mazo, que
+        // cambia: el mismo nodo tiene que dar siempre el mismo evento.
+        if (run.getMode() == AscentRun.Mode.COMMANDER && !run.allowsCopies()) {
+            pool.removeIf(e -> "mirror".equals(e.id));
+        }
         return pool.get(rng(run, node).nextInt(pool.size()));
     }
 
@@ -888,7 +920,41 @@ public final class AscentEvent {
                         }),
                 leave())));
 
+        // EL ESPEJO (Discord, 16-12-2026: "Add a way to duplicate an already
+        // existing card from the deck... in the random events in exchange for
+        // life or gold. Make the cost go higher with each use"). Ninguna de las
+        // dos cobra al pulsarla: se paga al elegir la carta (`duplicate`).
+        out.add(new AscentEvent("mirror", List.of(
+                new Choice("ascent.event.opt.mirrorLife", run -> new Object[]{mirrorLife(run)},
+                        run -> run.getLife() > mirrorLife(run) && !AscentShop.duplicable(run).isEmpty(),
+                        "ascent.event.needLife",
+                        (run, rnd) -> new Outcome("ascent.event.res.mirror", Extra.DUPLICATE_FOR_LIFE)),
+                new Choice("ascent.event.opt.mirrorCredits", run -> new Object[]{mirrorPrice(run)},
+                        run -> run.getCredits() >= mirrorPrice(run) && !AscentShop.duplicable(run).isEmpty(),
+                        "ascent.event.needCredits",
+                        (run, rnd) -> new Outcome("ascent.event.res.mirror", Extra.DUPLICATE_FOR_CREDITS)),
+                leave())));
+
         return List.copyOf(out);
+    }
+
+    private static int mirrorLife(final AscentRun run) {
+        return MIRROR_LIFE + MIRROR_LIFE_STEP * run.getDuplicated();
+    }
+
+    private static int mirrorPrice(final AscentRun run) {
+        return MIRROR_PRICE + MIRROR_PRICE_STEP * run.getDuplicated();
+    }
+
+    /**
+     * Duplica esa carta en el espejo y la cobra, en lo que diga {@code how}.
+     * Lo llaman las dos interfaces al elegir la carta.
+     *
+     * @return si se ha hecho; si no, no se ha tocado nada
+     */
+    public static boolean duplicate(final AscentRun run, final Extra how, final PaperCard card) {
+        return how == Extra.DUPLICATE_FOR_LIFE ? AscentShop.duplicate(run, card, 0, mirrorLife(run))
+                : how == Extra.DUPLICATE_FOR_CREDITS && AscentShop.duplicate(run, card, mirrorPrice(run), 0);
     }
 
     /**
@@ -903,7 +969,7 @@ public final class AscentEvent {
         if (deck == null) {
             return out;
         }
-        for (final java.util.Map.Entry<PaperCard, Integer> e : deck.getMain()) {
+        for (final java.util.Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(deck.getMain())) {
             if (e.getKey().getRules() != null && e.getKey().getRules().getType().isBasicLand()) {
                 for (int i = 0; i < e.getValue(); i++) {
                     out.add(e.getKey());

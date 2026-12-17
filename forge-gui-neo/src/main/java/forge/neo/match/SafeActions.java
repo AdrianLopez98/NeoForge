@@ -572,6 +572,8 @@ public final class SafeActions {
                         // Y sacrificar en respuesta con un altar (Ashnod's Altar):
                         // las habilidades de mana no cuentan para Forge (SacOutlets).
                         || SacOutlets.evaluate(getPlayer())
+                        // Y girar Lotus Field antes de sacrificar tierras (LandSacMana).
+                        || LandSacMana.evaluate(getPlayer())
                         // Y guardar mana con Kruphix: tus paradas te paran (KeptMana).
                         || KeptMana.evaluate(getPlayer())
                         || (tap != null && tap.holds())

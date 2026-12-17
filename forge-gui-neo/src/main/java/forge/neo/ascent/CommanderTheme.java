@@ -129,6 +129,17 @@ public final class CommanderTheme {
         return out;
     }
 
+    /** Si un texto (en minusculas) tiene esa mecanica. Lo usa {@link AscentDeckTheme} para sus estilos:
+     * si cambia un patron, sus {@code HINTS} tienen que seguir cubriendolo. */
+    static boolean gives(final String mechanic, final String lower) {
+        for (final Mechanic m : MECHANICS) {
+            if (m.name().equals(mechanic)) {
+                return m.gives().matcher(lower).find();
+            }
+        }
+        return false;
+    }
+
     private static final Map<String, List<Map.Entry<PaperCard, Integer>>> CACHE = new HashMap<>();
 
     /** Las cartas del tema de este comandante, con su peso. Vacio si no hay pistas. */

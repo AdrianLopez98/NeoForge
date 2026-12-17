@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.function.Predicate;
 
 import forge.card.CardRarity;
@@ -11,7 +12,14 @@ import forge.deck.Deck;
 import forge.deck.DeckFormat;
 import forge.deck.DeckSection;
 import forge.deck.DeckgenUtil;
+import forge.deck.generation.DeckGenPool;
+import forge.deck.generation.DeckGenerator2Color;
+import forge.deck.generation.DeckGenerator3Color;
+import forge.deck.generation.DeckGenerator5Color;
+import forge.deck.generation.DeckGeneratorBase;
+import forge.deck.generation.DeckGeneratorMonoColor;
 import forge.item.PaperCard;
+import forge.localinstance.properties.ForgePreferences;
 import forge.model.FModel;
 import forge.neo.deck.GeneratedDecks;
 import forge.util.MyRandom;
@@ -178,9 +186,11 @@ public final class AscentSeedDeck {
      * siempre son raras.
      */
     private static final Predicate<PaperCard> BEGINNER =
-            c -> c.getRarity() == CardRarity.Common
-                    || c.getRarity() == CardRarity.Uncommon
-                    || c.getRarity() == CardRarity.BasicLand;
+            c -> {
+                // La rareza de siempre, no la del arte que tengas puesto.
+                final CardRarity r = StablePrint.rarity(c);
+                return r == CardRarity.Common || r == CardRarity.Uncommon || r == CardRarity.BasicLand;
+            };
 
     /**
      * Monta el mazo de salida de una run nueva, sin Ascension.
@@ -254,12 +264,33 @@ public final class AscentSeedDeck {
     public static Deck generate(final AscentRun.Mode mode, final PaperCard commander, final PaperCard partner,
                                 final String name, final int ascension, final byte colours,
                                 final AscentPool pool) {
+        return generate(mode, commander, partner, name, ascension, colours, pool, null);
+    }
+
+    /**
+     * Igual, con el <b>tema</b> del mazo de Estandar ({@link AscentDeckTheme});
+     * null = sin tema, y entonces no se tira ni un dado de mas: los codigos sin
+     * tema dan el mismo mazo que daban.
+     */
+    static Deck generate(final AscentRun.Mode mode, final PaperCard commander, final PaperCard partner,
+                         final String name, final int ascension, final byte asked,
+                         final AscentPool pool, final String theme) {
         final AscentPool p = pool == null ? AscentPool.ALL : pool;
+        final boolean themed = theme != null && mode == AscentRun.Mode.STANDARD;
+        // El azar de lo que viene DESPUES del generador, apartado antes: los
+        // generadores de Forge acaban eligiendo dibujos con el mismo azar
+        // (Deck.optimiseCardArt), y gastan mas o menos tiradas segun el arte.
+        final Random after = new Random(MyRandom.getRandom().nextLong());
+        final byte colours = themed && asked == NO_COLOURS
+                ? AscentDeckTheme.coloursFor(theme, p, MyRandom.getRandom()) : asked;
         Deck deck = mode == AscentRun.Mode.COMMANDER
                 ? commander(commander, partner, name, p)
                 : standard(name, colours, p);
         if (!p.isAll()) {
-            deck = p.restrict(deck, mode, MyRandom.getRandom());
+            deck = p.restrict(deck, mode, after);
+        }
+        if (themed) {
+            AscentDeckTheme.apply(deck, theme, colours, p, after);
         }
         // Tus artes favoritos, si los recuerdas (AscentArt): con "todas" el
         // mazo no ha pasado por printing(). Solo el dibujo: misma carta.
@@ -297,7 +328,7 @@ public final class AscentSeedDeck {
             return; // no deberia faltar nunca; mejor un mazo sin maldicion que uno roto
         }
         PaperCard toDrop = null;
-        for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
+        for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(deck.getMain())) {
             if (!e.getKey().getRules().getType().isLand()) {
                 toDrop = e.getKey();
                 break;
@@ -362,9 +393,9 @@ public final class AscentSeedDeck {
         final Predicate<PaperCard> inColours =
                 c -> (c.getRules().getColorIdentity().getColor() & ~colours) == 0;
         final Predicate<PaperCard> filter = (pool.isAll() ? BEGINNER : BEGINNER.and(pool::allows)).and(inColours);
-        final Deck full = DeckgenUtil.buildColorDeck(namesOf(colours, QUEST_MAX_COLOURS), filter, false);
+        final Deck full = colourDeck(namesOf(colours, QUEST_MAX_COLOURS), filter);
         topUpColours(full, colours, filter, size);
-        return trim(full, null, null, size, name, colours);
+        return shown(trim(full, null, null, size, name, colours));
     }
 
     /**
@@ -378,6 +409,82 @@ public final class AscentSeedDeck {
     private static int shareFor(final byte wanted) {
         final int n = Integer.bitCount(wanted & 0xFF);
         return n <= MAX_COLOURS ? COLOUR_SHARE : 2 * n;
+    }
+
+    /**
+     * {@code DeckgenUtil.buildColorDeck}, pero con las impresiones FIJAS
+     * ({@link StablePrint}) en vez de las de tu arte preferido.
+     *
+     * <p>Es el mismo generador de Forge con el mismo filtro; lo que cambia es de
+     * donde saca las cartas. El suyo tira de {@code getUniqueCards()}, y aunque
+     * el filtro ya no mire el arte, por dentro completa el mazo sorteando entre
+     * las que ya lleva EN EL ORDEN de su {@code ItemPool}, que depende de la
+     * expansion de cada una ({@code DeckGeneratorBase.adjustDeckSize}): con otro
+     * ajuste salia otro mazo. Las impresiones que se ensenyan se ponen al final
+     * ({@link #shown}).
+     */
+    private static Deck colourDeck(final List<String> selection, final Predicate<PaperCard> filter) {
+        final DeckGenPool pool = new DeckGenPool();
+        for (final PaperCard c : FModel.getMagicDb().getCommonCards().getUniqueCards()) {
+            pool.add(StablePrint.of(c));
+        }
+        final ForgePreferences prefs = FModel.getPreferences();
+        RuntimeException last = null;
+        // Como el suyo, se reintenta si el generador revienta; con un tope.
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try {
+                final DeckGeneratorBase gen;
+                switch (selection.size()) {
+                    case 1:
+                        gen = new DeckGeneratorMonoColor(pool, DeckFormat.Constructed, filter, selection.get(0));
+                        break;
+                    case 2:
+                        gen = new DeckGenerator2Color(pool, DeckFormat.Constructed, filter,
+                                selection.get(0), selection.get(1));
+                        break;
+                    case 3:
+                        gen = new DeckGenerator3Color(pool, DeckFormat.Constructed, filter,
+                                selection.get(0), selection.get(1), selection.get(2));
+                        break;
+                    default:
+                        gen = new DeckGenerator5Color(pool, DeckFormat.Constructed, filter);
+                        break;
+                }
+                gen.setSingleton(prefs.getPrefBoolean(ForgePreferences.FPref.DECKGEN_SINGLETONS));
+                gen.setUseArtifacts(!prefs.getPrefBoolean(ForgePreferences.FPref.DECKGEN_ARTIFACTS));
+                final Deck deck = new Deck("Random deck : " + String.join(", ", selection));
+                deck.getMain().addAll(gen.getDeck(60, false));
+                return deck;
+            } catch (final RuntimeException e) {
+                last = e;
+            }
+        }
+        throw last;
+    }
+
+    /**
+     * El mazo ya montado, con el arte de los Ajustes: la impresion por defecto de
+     * cada carta y el repaso de Forge ({@code Deck.optimiseCardArt}), que es lo
+     * que hacia {@code buildColorDeck} antes del recorte. Solo el dibujo, y con
+     * su propio azar.
+     */
+    private static Deck shown(final Deck deck) {
+        final forge.deck.CardPool main = deck.getMain();
+        final List<Map.Entry<PaperCard, Integer>> cards = StablePrint.inOrder(main);
+        main.clear();
+        for (final Map.Entry<PaperCard, Integer> e : cards) {
+            final PaperCard unique = FModel.getMagicDb().getCommonCards().getUniqueByName(e.getKey().getName());
+            final boolean same = unique != null && unique.getName().equals(e.getKey().getName());
+            main.add(same ? unique : e.getKey(), e.getValue());
+        }
+        final Random shared = MyRandom.getRandom();
+        MyRandom.setRandom(new Random(cards.size()));
+        try {
+            deck.optimiseCardArt(null);
+        } finally {
+            MyRandom.setRandom(shared);
+        }
+        return deck;
     }
 
     private static Deck standard(final String name, final byte colours, final AscentPool pool,
@@ -403,7 +510,7 @@ public final class AscentSeedDeck {
             }
         }
         final Predicate<PaperCard> filter = pool.isAll() ? BEGINNER : BEGINNER.and(pool::allows);
-        final Deck full = DeckgenUtil.buildColorDeck(selection, filter, false);
+        final Deck full = colourDeck(selection, filter);
         // La mascara de lo que de verdad se ha pedido: namesOf ya ha recortado
         // a dos, asi que tres letras marcadas no llegan aqui como tres. Y el
         // "Random" de toda la vida da 0, o sea que sin pedir nada esto no hace
@@ -417,7 +524,7 @@ public final class AscentSeedDeck {
         } else {
             wanted = NO_COLOURS; // uno o al azar: el recorte de siempre
         }
-        return trim(full, null, null, size, name, wanted);
+        return shown(trim(full, null, null, size, name, wanted));
     }
 
     /**
@@ -492,9 +599,9 @@ public final class AscentSeedDeck {
                 continue;
             }
             final String colourName = forge.card.MagicColor.Constant.ONLY_COLORS.get(idx);
-            final Deck mono = DeckgenUtil.buildColorDeck(List.of(colourName), filter, false);
+            final Deck mono = colourDeck(List.of(colourName), filter);
             final List<PaperCard> candidates = new ArrayList<>();
-            for (final Map.Entry<PaperCard, Integer> e : mono.getMain()) {
+            for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(mono.getMain())) {
                 if (!e.getKey().getRules().getType().isLand() && hasColour(e.getKey(), colour)) {
                     for (int i = 0; i < e.getValue(); i++) {
                         candidates.add(e.getKey());
@@ -580,6 +687,8 @@ public final class AscentSeedDeck {
     private static Deck commander(final PaperCard chosen, final PaperCard partner, final String name,
                                   final AscentPool pool) {
         final PaperCard cmd = chosen != null ? chosen : randomCommander(pool);
+        // El azar del tema, apartado antes del generador (ver generate).
+        final long themeDice = MyRandom.getRandom().nextLong();
         if (cmd == null) {
             // Sin comandante no hay mazo de Commander. Falla ruidoso: montar
             // uno sin comandante daria una run rarisima sin decir por que.
@@ -601,7 +710,7 @@ public final class AscentSeedDeck {
             }
             if (both != null && both.getMain().countAll() > 0) {
                 GeneratedDecks.fixCopyLimits(both, DeckFormat.Commander);
-                return themed(trim(both, cmd, partner, COMMANDER_SIZE, name, NO_COLOURS), cmd, partner);
+                return themed(trim(both, cmd, partner, COMMANDER_SIZE, name, NO_COLOURS), cmd, partner, themeDice);
             }
         }
         // El cuarto parametro es isCardGen, y es la diferencia entre un mazo
@@ -646,7 +755,7 @@ public final class AscentSeedDeck {
         // el mazo de los dos sale vacio y se llega aqui con un mazo de uno solo:
         // la pareja elegida iba al recorte como "ninguna" y desaparecia.
         final PaperCard pair = partner != null ? partner : generatedPartner(full, cmd);
-        return themed(trim(full, cmd, pair, COMMANDER_SIZE, name, NO_COLOURS), cmd, pair);
+        return themed(trim(full, cmd, pair, COMMANDER_SIZE, name, NO_COLOURS), cmd, pair, themeDice);
     }
 
     /**
@@ -656,10 +765,12 @@ public final class AscentSeedDeck {
      * criaturas del mismo coste, pocas, y con el mismo techo de bracket.
      * Con uno que si conoce, el mazo ya pega y no se toca.
      */
-    private static Deck themed(final Deck deck, final PaperCard cmd, final PaperCard partner) {
+    private static Deck themed(final Deck deck, final PaperCard cmd, final PaperCard partner, final long dice) {
         if (AscentSynergy.knows(cmd) || partner != null && AscentSynergy.knows(partner)) {
             return deck;
         }
+        final Random shared = MyRandom.getRandom();
+        MyRandom.setRandom(new Random(dice));
         try {
             final int n = AscentTheme.apply(deck, cmd, partner, MAX_BRACKET);
             if (n > 0) {
@@ -669,6 +780,8 @@ public final class AscentSeedDeck {
         } catch (final RuntimeException e) {
             // Un tema es un adorno: si falla, el mazo de sus colores de siempre.
             System.out.println("[ascenso] sin tema para " + cmd.getName() + ": " + e);
+        } finally {
+            MyRandom.setRandom(shared);
         }
         return deck;
     }
@@ -892,7 +1005,7 @@ public final class AscentSeedDeck {
         // WUBRG y BASIC_LANDS estan en el MISMO orden (blanco, azul, negro,
         // rojo, verde), asi que el indice sirve para los dos.
         final java.util.Set<Integer> colors = new java.util.LinkedHashSet<>();
-        for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
+        for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(deck.getMain())) {
             if (e.getKey().getRules().getType().isLand()) {
                 have += e.getValue();
             } else {
@@ -1206,7 +1319,7 @@ public final class AscentSeedDeck {
     private static boolean dropCostliestSpell(final Deck deck) {
         PaperCard worst = null;
         int worstCmc = -1;
-        for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
+        for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(deck.getMain())) {
             if (e.getKey().getRules().getType().isLand()) {
                 continue;
             }
@@ -1338,7 +1451,7 @@ public final class AscentSeedDeck {
                              final int size, final String name, final byte wanted) {
         final List<PaperCard> lands = new ArrayList<>();
         final List<PaperCard> spells = new ArrayList<>();
-        for (final Map.Entry<PaperCard, Integer> e : full.getMain()) {
+        for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(full.getMain())) {
             for (int i = 0; i < e.getValue(); i++) {
                 if (e.getKey().getRules().getType().isLand()) {
                     lands.add(e.getKey());

@@ -91,9 +91,9 @@ public final class RogueStartRules {
         return progress.getTotalRunsCompleted() > 0;
     }
 
-    /** Si el "desbloquear todos" del modo desarrollador esta puesto (dura hasta cerrar el juego). */
+    /** Si el "desbloquear todos" del modo desarrollador esta puesto (desde Forge #13358 se guarda). */
     public boolean devUnlockAll() {
-        return RogueMetaProgress.getInstance().isDevUnlockAll();
+        return RogueMetaProgress.getInstance().isDevUnlockAllCommanders();
     }
 
     // ------------------------------------------------------------------
@@ -101,16 +101,18 @@ public final class RogueStartRules {
 
     /**
      * {@code CSubmenuRogueStart.devToggleUnlockAll} (Discord, 07-12-2026: poder
-     * desbloquear todos los comandantes). Es el de Forge tal cual: el flag es
-     * {@code transient} en {@link RogueMetaProgress}, asi que no se guarda y al
-     * cerrar el juego vuelven los bloqueos. La pantalla solo lo ofrece con el
-     * modo desarrollador encendido, como Forge.
+     * desbloquear todos los comandantes). Es el de Forge: desde #13358
+     * (16-12-2026) el flag de {@link RogueMetaProgress} SE GUARDA, asi que aqui
+     * tambien se escribe, y se quita con el mismo boton. Los otros desbloqueos
+     * de su dialogo (Aether, runs a medida...) no se ofrecen: no tienen vuelta.
+     * La pantalla solo lo ofrece con el modo desarrollador encendido, como Forge.
      */
     public boolean toggleDevUnlockAll() {
         final RogueMetaProgress meta = RogueMetaProgress.getInstance();
-        meta.setDevUnlockAll(!meta.isDevUnlockAll());
+        meta.setDevUnlockAllCommanders(!meta.isDevUnlockAllCommanders());
+        meta.save();
         reloadCommanders();
-        return meta.isDevUnlockAll();
+        return meta.isDevUnlockAllCommanders();
     }
 
     /** Clic en un comandante. Uno bloqueado no se elige: se deselecciona el que hubiera. */

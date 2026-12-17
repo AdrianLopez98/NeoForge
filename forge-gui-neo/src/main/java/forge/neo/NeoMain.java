@@ -468,6 +468,11 @@ public final class NeoMain {
                 banner("Altar de sacrificio: responder en el turno del rival");
                 forge.neo.match.SacOutletCheck.run();
                 break;
+            case "landsaccheck":
+                // Girar Lotus Field con su sacrificio en el stack. Ver LandSacMana.
+                banner("Lotus Field: girarla antes de sacrificar");
+                forge.neo.match.LandSacCheck.run();
+                break;
             case "anytypecheck":
                 // Lo robado con "mana de cualquier tipo" (Gonti, Black Cat)
                 // brilla cuando llega el mana. Ver AnyTypeMana.
@@ -1256,12 +1261,58 @@ public final class NeoMain {
         faltan.stream().limit(25).forEach(k -> System.out.println("     " + k));
         checkArtDownloadTargets();
         checkArtDownloadFilters();
+        checkEveryPrintingSaved();
         if (Integer.getInteger("neo.art.testLimit", 0) > 0) {
             checkArtDownloadRuns();
             checkEveryPrintingRuns();
         }
         if (Integer.getInteger("neo.tokens.testLimit", 0) > 0) {
             checkTokenArtRuns();
+        }
+    }
+
+    /**
+     * Con todas las impresiones bajadas, "Todas las cartas" no las pide otra
+     * vez (Discord, 17-12-2026); con alguna sin bajar, si. Sin red y sin tocar
+     * la cache: se le dan las carpetas hechas.
+     */
+    private static void checkEveryPrintingSaved() {
+        if (forge.neo.card.ImageQuality.current() != forge.neo.card.ImageQuality.NORMAL) {
+            return; // las otras calidades miran el disco de verdad, no las carpetas de aqui
+        }
+        int wrong = 0;
+        for (final String name : new String[] {"Skullclamp", "Delver of Secrets", "+2 Mace", "Aether Vial"}) {
+            final java.util.List<PaperCard> all = forge.model.FModel.getMagicDb().getCommonCards().getAllCards(name);
+            for (final boolean back : new boolean[] {false, true}) {
+                if (all.isEmpty() || back && !all.get(0).hasBackFace()) {
+                    continue;
+                }
+                final java.util.Map<String, java.util.Set<String>> disk = new java.util.HashMap<>();
+                String file = null;
+                String folder = null;
+                for (final forge.card.CardEdition ed : forge.StaticData.instance().getEditions()) {
+                    disk.put(ed.getCode(), new java.util.HashSet<>());
+                }
+                for (final PaperCard p : all) {
+                    final String key = forge.util.ImageUtil.getImageKey(p, back ? "back" : "", true);
+                    final int cut = key.indexOf('/');
+                    folder = key.substring(0, cut);
+                    file = key.substring(cut + 1).replace(".full", ".fullborder") + ".jpg";
+                    // Las carpetas hermanas (PLST y PLIST) tambien hechas, o
+                    // miraria en el disco de verdad.
+                    disk.computeIfAbsent(folder, k -> new java.util.HashSet<>()).add(file);
+                }
+                final boolean full = forge.neo.card.ArtDownload.everyPrintingSaved(all.get(0), back, disk);
+                disk.get(folder).remove(file);
+                final boolean oneShort = forge.neo.card.ArtDownload.everyPrintingSaved(all.get(0), back, disk);
+                System.out.println("  " + name + (back ? " (trasera)" : "") + ", " + all.size()
+                        + " impresiones: con todas " + (full ? "no se pide" : "SE PIDE")
+                        + " | sin una " + (oneShort ? "NO SE PIDE" : "se pide"));
+                wrong += (full ? 0 : 1) + (oneShort ? 1 : 0);
+            }
+        }
+        if (wrong > 0) {
+            throw new IllegalStateException(wrong + " fallos al decidir si una carta ya esta bajada entera");
         }
     }
 
@@ -1335,7 +1386,7 @@ public final class NeoMain {
         System.out.println("  y el lector las encuentra: " + encontradas + " de " + pedidas.size());
         sin.stream().limit(10).forEach(n -> System.out.println("     sin foto: " + n));
         // No se exige el 100%: Scryfall no tiene imagen para todo lo que trae
-        // el motor (cartas de prueba, rebalanceadas de Arena, alguna promo), y
+        // el motor (cartas de prueba, alguna promo), y
         // esas el servicio las cuenta como saltadas y sigue. Lo que se vigila
         // es que la inmensa mayoria llegue y se encuentre; si eso se cae, es
         // que se ha roto la URL o el nombre del fichero.
@@ -1499,6 +1550,15 @@ public final class NeoMain {
         // "pide tantas como sin filtro" no dice nada, solo las ilegales.
         if (illegal > 0 || (all > 0 && pending >= all && Integer.getInteger("neo.art.testLimit", 0) <= 0)) {
             throw new IllegalStateException("el filtro por formato no filtra: " + illegal + " ilegales");
+        }
+        // Scryfall no tiene ya las A-...: en la lista solo son minutos de espera.
+        final forge.neo.card.ArtDownload everything =
+                new forge.neo.card.ArtDownload(forge.neo.card.ArtDownload.Scope.ALL);
+        everything.countPending();
+        final long dead = everything.getQueued().stream()
+                .filter(forge.neo.card.RebalancedArt::isRebalanced).count();
+        if (dead > 0) {
+            throw new IllegalStateException("la descarga pide " + dead + " rebalanceadas (A-...), que no existen");
         }
     }
 

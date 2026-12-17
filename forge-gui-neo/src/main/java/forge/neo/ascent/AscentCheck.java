@@ -111,6 +111,8 @@ public final class AscentCheck {
             reliquiasQueLaIaPuedeLlevar();
             descanso();
             tienda();
+            duplicar();
+            AscentThemeCheck.run((ok, what) -> check(ok, what));
             escudo();
             escudosDeSalida();
             preconDeSalida();
@@ -342,7 +344,7 @@ public final class AscentCheck {
             final Deck mazo = AscentDecks.load(run);
             if (mazo != null) {
                 for (final PaperCard c : FModel.getMagicDb().getCommonCards().getUniqueCards()) {
-                    if (c.getRarity() == forge.card.CardRarity.MythicRare
+                    if (StablePrint.rarity(c) == forge.card.CardRarity.MythicRare
                             && c.getRules() != null && !c.getRules().getType().isLand()) {
                         mazo.getMain().add(c, 12);
                         break;
@@ -2787,10 +2789,14 @@ public final class AscentCheck {
                 for (int i = 0; i < 60; i++) {
                     for (final PaperCard c : AscentRewards.offer(run, alturas[a], rnd, 5)) {
                         total[a]++;
-                        if (c.getRarity() == forge.card.CardRarity.Common) {
+                        // La de la run, no la del dibujo: ver AscentPool.rarity.
+                        final forge.card.CardRarity rareza = run.getPool().rarity(c);
+                        // Un gamechanger va a su cubo sea cual sea su rareza:
+                        // Rhystic Study es comun y sale con razon.
+                        if (rareza == forge.card.CardRarity.Common && !changers.contains(c.getName())) {
                             comunes[a]++;
                         }
-                        if (c.getRarity() == forge.card.CardRarity.MythicRare) {
+                        if (rareza == forge.card.CardRarity.MythicRare) {
                             miticas[a]++;
                         }
                         if (changers.contains(c.getName())) {
@@ -3890,6 +3896,7 @@ public final class AscentCheck {
             int cartas = 0;
             int reliquias = 0;
             int borrados = 0;
+            int copias = 0;
             for (final AscentShop.Item i : stock) {
                 if (i.getKind() == AscentShop.Kind.CARD) {
                     cartas++;
@@ -3898,16 +3905,18 @@ public final class AscentCheck {
                     if (!AscentRelics.isShield(i.getRelic())) {
                         reliquias++;
                     }
+                } else if (i.getKind() == AscentShop.Kind.DUPLICATE) {
+                    copias++;
                 } else {
                     borrados++;
                 }
             }
-            if (cartas == AscentShop.CARDS && reliquias == 1 && borrados == 1) {
+            if (cartas == AscentShop.CARDS && reliquias == 1 && borrados == 1 && copias == 1) {
                 ok("tienda: el mostrador trae " + cartas + " cartas, " + reliquias
-                        + " reliquia y el servicio de quitar carta");
+                        + " reliquia, el servicio de quitar carta y el de duplicar");
             } else {
                 fail("tienda: mostrador raro — " + cartas + " cartas, " + reliquias
-                        + " reliquias, " + borrados + " borrados");
+                        + " reliquias, " + borrados + " borrados, " + copias + " de duplicar");
             }
 
             boolean precios = !stock.isEmpty();
@@ -4041,6 +4050,162 @@ public final class AscentCheck {
         } finally {
             run.discard();
         }
+    }
+
+    /**
+     * <b>Duplicar una carta</b>, en la tienda y en el espejo (Discord,
+     * 16-12-2026): que el precio suba con cada uso y lo compartan los dos, que
+     * no se pase del tope de copias y que si no se puede no se toque nada.
+     */
+    private static void duplicar() {
+        final AscentRun run = demoRun(AscentRun.Mode.STANDARD);
+        if (run == null) {
+            fail("duplicar: no se ha podido montar la run de prueba");
+            return;
+        }
+        try {
+            final AscentNode node = firstOfKind(run, AscentNode.Kind.SHOP) == null
+                    ? run.map().boss() : firstOfKind(run, AscentNode.Kind.SHOP);
+            final AscentShop.Item item = duplicateItem(run, node);
+            final List<PaperCard> options = AscentShop.duplicable(run);
+            if (item == null || options.isEmpty()) {
+                fail("duplicar: la tienda de Estandar no lo ofrece");
+                return;
+            }
+            boolean basics = false;
+            for (final PaperCard c : options) {
+                basics |= c.getRules().getType().isBasicLand();
+            }
+            if (basics) {
+                fail("duplicar: ofrece una tierra basica");
+            }
+            // La que menos copias lleve: el mazo es al azar, y con una que ya
+            // traia tres el tope de cuatro (bien puesto) paraba la segunda.
+            PaperCard card = options.get(0);
+            for (final PaperCard c : options) {
+                card = copiesOf(run, c) < copiesOf(run, card) ? c : card;
+            }
+            final int cards = size(AscentDecks.load(run));
+
+            // Sin dinero, nada.
+            if (AscentShop.duplicateCard(run, item, card) || AscentShop.buy(run, item)
+                    || size(AscentDecks.load(run)) != cards || run.getDuplicated() != 0) {
+                fail("duplicar: sin creditos ha tocado algo");
+            } else {
+                ok("duplicar: sin creditos no se duplica, y el mazo se queda como estaba");
+            }
+
+            run.addCredits(5000);
+            final int purse = run.getCredits();
+            final int copies = copiesOf(run, card);
+            final boolean done = AscentShop.duplicateCard(run, item, card);
+            if (done && copiesOf(run, card) == copies + 1 && size(AscentDecks.load(run)) == cards + 1
+                    && run.getCredits() == purse - item.getPrice() && item.isSold()
+                    && !AscentShop.duplicateCard(run, item, card)) {
+                ok("duplicar: cobra " + item.getPrice() + ", mete la copia y no se puede repetir en la misma tienda");
+            } else {
+                fail("duplicar: hecho=" + done + ", copias " + copies + " -> " + copiesOf(run, card));
+            }
+
+            // El precio sube, y lo recuerda la run guardada.
+            final AscentShop.Item next = duplicateItem(run, node);
+            final AscentRun read = AscentRun.current();
+            if (next != null && next.getPrice() > item.getPrice() && read != null && read.getDuplicated() == 1) {
+                ok("duplicar: la siguiente cuesta mas (" + item.getPrice() + " -> " + next.getPrice()
+                        + "), tambien al volver a abrir el juego");
+            } else {
+                fail("duplicar: el precio no sube o no se guarda (" + (next == null ? "-" : next.getPrice()) + ")");
+            }
+
+            // El espejo: mismo contador, en vida y en creditos, y nunca mata.
+            run.recordLife(run.getMaxLife());
+            final AscentEvent mirror = AscentEvent.byId("mirror");
+            final AscentEvent.Choice forLife = mirror.getChoices().get(0);
+            final int asked = (Integer) forLife.getLabelArgs(run)[0];
+            final int life = run.getLife();
+            final AscentEvent.Outcome out = forLife.apply(run, new Random(1));
+            if (run.getLife() != life) {
+                fail("duplicar: el espejo cobra antes de elegir la carta");
+            }
+            final boolean mirrored = AscentEvent.duplicate(run, out.getExtra(), card);
+            final int askedNext = (Integer) forLife.getLabelArgs(run)[0];
+            if (mirrored && run.getLife() == life - asked && askedNext > asked
+                    && run.getDuplicated() == 2) {
+                ok("duplicar: el espejo cobra " + asked + " vidas al elegir, y la siguiente pide " + askedNext);
+            } else {
+                fail("duplicar: el espejo ha dejado la vida en " + run.getLife() + " desde " + life
+                        + " (pedia " + asked + ")");
+            }
+            run.recordLife(askedNext);
+            if (!forLife.isAvailable(run)
+                    && !AscentEvent.duplicate(run, AscentEvent.Extra.DUPLICATE_FOR_LIFE, card)
+                    && run.getLife() == askedNext) {
+                ok("duplicar: el espejo no deja pagar con la vida justa");
+            } else {
+                fail("duplicar: el espejo ha dejado pagar con la vida justa");
+            }
+
+            // El tope: con cuatro ya no se ofrece ni se puede.
+            while (copiesOf(run, card) < 4) {
+                if (!AscentEvent.duplicate(run, AscentEvent.Extra.DUPLICATE_FOR_CREDITS, card)) {
+                    break;
+                }
+            }
+            boolean offered = false;
+            for (final PaperCard c : AscentShop.duplicable(run)) {
+                offered |= c.getName().equals(card.getName());
+            }
+            if (copiesOf(run, card) == 4 && !offered
+                    && !AscentEvent.duplicate(run, AscentEvent.Extra.DUPLICATE_FOR_CREDITS, card)) {
+                ok("duplicar: con 4 copias ya no se ofrece ni se puede");
+            } else {
+                fail("duplicar: " + copiesOf(run, card) + " copias, ofrecida=" + offered);
+            }
+        } finally {
+            run.discard();
+        }
+
+        // Una run nueva empieza de cero.
+        final AscentRun fresh = demoRun(AscentRun.Mode.COMMANDER);
+        if (fresh == null) {
+            return;
+        }
+        try {
+            boolean mirror = false;
+            for (int r = 0; r < AscentMap.ROWS; r++) {
+                for (final AscentNode n : fresh.map().row(r)) {
+                    mirror |= "mirror".equals(AscentEvent.of(fresh, n).getId());
+                }
+            }
+            if (fresh.getDuplicated() == 0 && !mirror) {
+                ok("duplicar: la run siguiente empieza de cero, y en Commander a una copia no sale el espejo");
+            } else {
+                fail("duplicar: la run siguiente arrastra " + fresh.getDuplicated() + ", espejo=" + mirror);
+            }
+            fresh.setCopiesForTest(true);
+            if (duplicateItem(fresh, fresh.map().boss()) != null) {
+                ok("duplicar: en Commander con copias, la tienda lo ofrece");
+            } else {
+                fail("duplicar: en Commander con copias, la tienda no lo ofrece");
+            }
+        } finally {
+            fresh.discard();
+        }
+    }
+
+    private static AscentShop.Item duplicateItem(final AscentRun run, final AscentNode node) {
+        return AscentShop.stock(run, node).stream()
+                .filter(i -> i.getKind() == AscentShop.Kind.DUPLICATE).findFirst().orElse(null);
+    }
+
+    private static int copiesOf(final AscentRun run, final PaperCard card) {
+        int n = 0;
+        for (final java.util.Map.Entry<PaperCard, Integer> e : AscentDecks.load(run).getMain()) {
+            if (e.getKey().getName().equals(card.getName())) {
+                n += e.getValue();
+            }
+        }
+        return n;
     }
 
     // ------------------------------------------------------------------
@@ -4855,9 +5020,11 @@ public final class AscentCheck {
         final forge.deck.Deck fav = new forge.deck.Deck("favorito");
         fav.getMain().add(sld, 4);
         final boolean tuyo = AscentBattle.power(fav, true) == 0;
-        final boolean rival = AscentBattle.power(fav) > 0;
+        // Y en los rivales tampoco cuenta el dibujo (17-12-2026): sus mazos sin
+        // expansion escrita toman la de los Ajustes. Ver StablePrint.
+        final boolean rival = AscentBattle.power(fav) == 0;
         if (tuyo && rival) {
-            ok("favorito raro: en tu mazo cuenta como la carta (infrecuente); los rivales se ordenan igual");
+            ok("favorito raro: cuenta como la carta (infrecuente), en tu mazo y al ordenar a los rivales");
         } else {
             fail("favorito raro: tu mazo " + AscentBattle.power(fav, true) + ", rival " + AscentBattle.power(fav));
         }
@@ -5977,8 +6144,8 @@ public final class AscentCheck {
         final AscentSeed.Parsed viejo = AscentSeed.parse(cmd.withMelee(false).code());
         if (cmd.melee && cmd.code().contains("-4P-") && leido.ok() && leido.recipe.melee
                 && leido.recipe.seed == cmd.seed && leido.recipe.withDeck(AscentSeedDeck.NO_COLOURS, null).melee
-                && !std.melee && !std.code().contains("4P")
-                && viejo.ok() && !viejo.recipe.melee && !cmd.withMelee(false).code().contains("4P")) {
+                && !std.melee && !std.code().contains("-4P-")
+                && viejo.ok() && !viejo.recipe.melee && !cmd.withMelee(false).code().contains("-4P-")) {
             ok("mesas: el codigo lleva 4P (" + cmd.code() + "), se lee igual, y sin la marca es 1 contra 1");
         } else {
             fail("mesas: el codigo no guarda las mesas (" + cmd.code() + " / " + std.code() + ")");

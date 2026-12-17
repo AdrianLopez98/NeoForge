@@ -61,6 +61,23 @@ public class ManaCurvePane extends VBox {
             || Boolean.getBoolean("neo.deck.curveOpen");
     private String captionText = NeoText.get("curve.caption");
 
+    private double barMinWidth = 22;
+
+    /**
+     * Para una columna de ancho fijo (el mazo de Rogue Commander): las barras se
+     * reparten lo que haya y el titulo parte en dos lineas. Sin esto, abrirla
+     * ensanchaba la columna y movia el mazo de al lado.
+     */
+    public ManaCurvePane fitTo(final double width) {
+        barMinWidth = 0;
+        bars.setSpacing(2);
+        caption.setWrapText(true);
+        setMinWidth(width);
+        setPrefWidth(width);
+        setMaxWidth(width);
+        return this;
+    }
+
     private void applyOpen() {
         bars.setVisible(open);
         bars.setManaged(open);
@@ -112,7 +129,10 @@ public class ManaCurvePane extends VBox {
 
         final VBox column = new VBox(2, value, fill, label);
         column.setAlignment(Pos.BOTTOM_CENTER);
-        column.setMinWidth(UiScale.px(22));
+        column.setMinWidth(UiScale.px(barMinWidth));
+        if (barMinWidth == 0) {
+            column.setPrefWidth(0);
+        }
         HBox.setHgrow(column, Priority.ALWAYS);
         return column;
     }

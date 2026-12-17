@@ -143,6 +143,21 @@ public final class AscentRun {
      */
     private boolean wards;
 
+    /**
+     * <b>Cuantas cartas has duplicado</b> en esta run (Discord, 16-12-2026:
+     * <i>"Make the cost go higher with each use"</i>). Lo comparten la tienda y
+     * el evento ({@link AscentShop#duplicatePrice}): si cada uno llevara su
+     * cuenta, alternarlos saldria siempre barato. Clave {@code ascent.duplicated}.
+     */
+    private int duplicated;
+
+    /**
+     * <b>El tema del mazo de salida</b> (Estandar, {@link AscentDeckTheme}) o
+     * null. Se guarda porque los premios lo siguen: sus cartas se favorecen
+     * como en Commander las del comandante. Clave {@code ascent.theme}.
+     */
+    private String theme;
+
     private AscentRun() {
     }
 
@@ -285,6 +300,8 @@ public final class AscentRun {
         run.melee = run.mode == Mode.COMMANDER && NeoSettings.getBool(PREFIX + "melee", false);
         run.copies = run.mode == Mode.COMMANDER && NeoSettings.getBool(PREFIX + "copies", false);
         run.wards = NeoSettings.getBool(PREFIX + "wards", false);
+        run.duplicated = NeoSettings.getInt(PREFIX + "duplicated", 0);
+        run.theme = run.mode == Mode.STANDARD ? NeoSettings.get(PREFIX + "theme", null) : null;
         return run;
     }
 
@@ -325,6 +342,8 @@ public final class AscentRun {
         NeoSettings.set(PREFIX + "melee", melee ? "true" : null);
         NeoSettings.set(PREFIX + "copies", copies ? "true" : null);
         NeoSettings.set(PREFIX + "wards", wards ? "true" : null);
+        NeoSettings.set(PREFIX + "duplicated", duplicated > 0 ? Integer.toString(duplicated) : null);
+        NeoSettings.set(PREFIX + "theme", theme);
         NeoSettings.set(PREFIX + "fighting", fighting);
         NeoSettings.save();
     }
@@ -455,6 +474,16 @@ public final class AscentRun {
         return begin(recipe, 40, false, null);
     }
 
+    /**
+     * <b>Una run de Estandar con el mazo de salida de un tema</b>
+     * ({@link AscentDeckTheme}), elegido en la pantalla de montar: sube la
+     * Ascension como cualquier run nueva. El tema va en la receta
+     * ({@link AscentSeed.Recipe#withTheme}).
+     */
+    public static AscentRun beginThemed(final AscentSeed.Recipe recipe) {
+        return begin(recipe, 20, false, null);
+    }
+
     private static AscentRun begin(final AscentSeed.Recipe recipe, final int maxLife, final boolean fromCode,
                                    final forge.deck.Deck drafted) {
         if (recipe.hasPrecon()) {
@@ -481,13 +510,17 @@ public final class AscentRun {
         if (recipe.hasPartner() && partner == null) {
             throw new IllegalStateException("el companero del codigo no esta: " + recipe.code());
         }
+        final String theme = AscentDeckTheme.of(recipe);
+        if (recipe.hasTheme() && !AscentDeckTheme.fits(theme, recipe.pool, recipe.colours)) {
+            throw new IllegalStateException("el tema del codigo no esta: " + recipe.code());
+        }
         final String name = deckNameFor(recipe.mode);
         final java.util.Random previous = forge.util.MyRandom.getRandom();
         final forge.deck.Deck deck;
         forge.util.MyRandom.setRandom(AscentSeed.deckRandom(recipe.seed));
         try {
             deck = AscentSeedDeck.generate(recipe.mode, commander, partner, name, recipe.ascension,
-                    recipe.colours, recipe.pool);
+                    recipe.colours, recipe.pool, theme);
         } finally {
             forge.util.MyRandom.setRandom(previous);
         }
@@ -505,6 +538,7 @@ public final class AscentRun {
         run.melee = recipe.melee;
         run.copies = recipe.copies;
         run.wards = recipe.wards;
+        run.theme = AscentDeckTheme.of(recipe);
         run.save();
         run.grantWard();
         System.out.println("[ascenso] run nueva con el codigo " + run.code
@@ -580,6 +614,22 @@ public final class AscentRun {
         }
     }
 
+    /** El tema del mazo de salida ({@link AscentDeckTheme}), o null. */
+    public String getTheme() {
+        return theme;
+    }
+
+    /** Cuantas cartas has duplicado en esta run: de ahi sale lo que cuesta la siguiente. */
+    public int getDuplicated() {
+        return duplicated;
+    }
+
+    /** Apunta una carta duplicada, y guarda. Lo llama {@code AscentShop.duplicate}. */
+    void noteDuplicated() {
+        duplicated++;
+        save();
+    }
+
     /** Las cartas que has quitado en esta run: no se te vuelven a ofrecer. */
     public java.util.Set<String> getCut() {
         return java.util.Collections.unmodifiableSet(cut);
@@ -612,7 +662,8 @@ public final class AscentRun {
         }
         for (final String k : new String[]{"mode", "seed", "act", "life", "maxLife",
                 "credits", "ascension", "deck", "node", "cleared", "relics", "cut", "pool",
-                "endless", "won", "code", "fromCode", "melee", "copies", "wards", "relicsGone", "shieldsBroken", "fighting"}) {
+                "endless", "won", "code", "fromCode", "melee", "copies", "wards", "relicsGone", "shieldsBroken",
+                "duplicated", "theme", "fighting"}) {
             NeoSettings.set(PREFIX + k, null);
         }
         NeoSettings.setBool(ACTIVE, false);

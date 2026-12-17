@@ -106,7 +106,7 @@ public class AscentEventScreen extends StackPane {
             }
             final AscentEvent.Choice c = all.get(index);
             System.out.println("[ascenso] evento " + event.getId() + ": elijo "
-                    + NeoText.get(c.getLabelKey(), c.getLabelArgs()));
+                    + NeoText.get(c.getLabelKey(), c.getLabelArgs(run)));
             choose(c);
         });
         wait.play();
@@ -153,7 +153,7 @@ public class AscentEventScreen extends StackPane {
         box.setAlignment(Pos.CENTER);
         box.setFillWidth(false);
 
-        final Button b = new Button(NeoText.get(choice.getLabelKey(), choice.getLabelArgs()));
+        final Button b = new Button(NeoText.get(choice.getLabelKey(), choice.getLabelArgs(run)));
         b.getStyleClass().addAll("ascent-button", "ascent-event-option");
         b.setMinWidth(UiScale.px(520));
         final boolean can = choice.isAvailable(run);
@@ -182,6 +182,17 @@ public class AscentEventScreen extends StackPane {
                 return;
             case REMOVE_CARD_FREE:
                 removeCard(outcome, true);
+                return;
+            case DUPLICATE_FOR_LIFE:
+            case DUPLICATE_FOR_CREDITS:
+                // Cobra al elegir la carta, asi que volver no cuesta nada.
+                deckStep(NeoText.get("ascent.shop.duplicateTitle"), AscentShop.duplicable(run), card -> {
+                    if (AscentEvent.duplicate(run, outcome.getExtra(), card)) {
+                        showResult(outcome, null);
+                    } else {
+                        showChoices();
+                    }
+                }, "common.back", true);
                 return;
             default:
                 showResult(outcome, null);

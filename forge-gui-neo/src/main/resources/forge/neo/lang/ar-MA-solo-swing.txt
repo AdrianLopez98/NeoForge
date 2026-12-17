@@ -51,6 +51,7 @@ btnUp
 btnUserProfileUI
 btnWelcomeWizardOpenPreferences
 cbAltSoundSystem
+cbAutoClosePlanarDiceResult
 cbCardTextHideReminder
 cbCardTextUseSansSerif
 cbCompactMainMenu
@@ -607,8 +608,7 @@ lblRogueDescriptionLabel
 lblRogueDevChestLootOverride
 lblRogueDevGainEchoes
 lblRogueDevGainSparks
-lblRogueDevGeneratePlanebound
-lblRogueDevLockCommanders
+lblRogueDevGenerateContent
 lblRogueDevMaxAether
 lblRogueDevNextNode
 lblRogueDevNpcChoiceOverride
@@ -621,8 +621,13 @@ lblRogueDevOverridePlanebound
 lblRogueDevPickEvent
 lblRogueDevPickPlanebound
 lblRogueDevResetAether
+lblRogueDevUnlockAetherCodexHistory
 lblRogueDevUnlockAll
+lblRogueDevUnlockAllCommanders
+lblRogueDevUnlockAllDescensionLevels
 lblRogueDevUnlockCodex
+lblRogueDevUnlockCustomRuns
+lblRogueDevUnlockEndlessMode
 lblRogueDevWinRun
 lblRogueEchoReward
 lblRogueEchoTotal
@@ -654,7 +659,11 @@ lblRogueFullRest
 lblRogueGainLifeAndCureWounds
 lblRogueGainedLife
 lblRogueGainedNpcReward
+lblRogueGenerate
+lblRogueGenerateCommander
+lblRogueGenerateContentFailed
 lblRogueGeneratePlanebound
+lblRogueGeneratedContentSaved
 lblRogueGlobalStats
 lblRogueGoEndless
 lblRogueGold
@@ -724,6 +733,7 @@ lblRogueNpcOverrideSelection
 lblRogueNpcProgressUpdated
 lblRogueNpcRewardGained
 lblRogueOpenChest
+lblRoguePaidRerollsRemaining
 lblRoguePickYourRogueCommander
 lblRoguePlaneboundDefeats
 lblRoguePlaneboundSlain
@@ -740,6 +750,7 @@ lblRogueRemovalCredits
 lblRogueRemovalCreditsTooltip
 lblRogueRemovalLimitHint
 lblRogueRemovalLimitReached
+lblRogueRemovals
 lblRogueRerollPlane
 lblRogueRerollPlaneCount
 lblRogueRerollPlanebound
@@ -990,6 +1001,7 @@ lblradSurpriseMe
 msgWelcomeWizardOverrideCustom
 nlAiPickerSettings
 nlAltSoundSystem
+nlAutoClosePlanarDiceResult
 nlAutoUpdater
 nlCardArtFormat
 nlCardArtPreferenceWithFormat

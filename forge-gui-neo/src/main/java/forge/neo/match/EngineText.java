@@ -33,9 +33,13 @@ public final class EngineText {
         if (text == null || text.isEmpty()) {
             return text;
         }
-        final Matcher m = HIDDEN.matcher(text);
+        // El salto de linea del guion de la carta, escrito tal cual: "...in your
+        // graveyard.\\nFlashback {6}{U}{B}" (Discord, 17-12-2026, Recursive
+        // Recruitment: su SpellDescription lo lleva y el motor no lo convierte).
+        final String lines = text.replace("\\n", "\n");
+        final Matcher m = HIDDEN.matcher(lines);
         if (!m.find()) {
-            return text;
+            return lines;
         }
         String out = m.replaceAll("");
         out = DOT_BEFORE_DURATION.matcher(out).replaceAll(" $1");

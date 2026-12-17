@@ -143,6 +143,13 @@ public final class RogueDeckScreen extends RogueScreen {
         landStrip.setMaxWidth(landColW);
         final VBox landColumn = new VBox(8, addLabel, landStrip);
         landColumn.setPadding(new Insets(6, 8, 6, 22));
+        // La curva de mana (Discord, 17-12-2026), la del constructor y con sus
+        // mismas cuentas: debajo de las basicas, que es donde no le quita sitio
+        // al mazo. Plegable, y se recuerda.
+        final ManaCurvePane curve = new ManaCurvePane().fitTo(landColW);
+        curve.update(forge.neo.deck.DeckEditor.manaCurveOf(run.getCurrentDeck()));
+        curve.setMinHeight(Region.USE_PREF_SIZE);
+        landColumn.getChildren().add(curve);
         landColumn.setMaxWidth(landColW + UiScale.px(30));
         addLabel.setMaxWidth(landColW);
         VBox.setVgrow(landStrip, Priority.ALWAYS);

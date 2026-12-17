@@ -43,7 +43,7 @@ public final class RogueSources {
     static {
         // Desde Forge #13023 (25-11-2026) los helpers de cada nodo viven en
         // forge-gui/gamemodes/rogue/flow, ya sin Swing (RogueDecisions).
-        put(F + "NodeBazaarHelper.java", "c6224ed5da7f02805c60631b47f76d23bb931f95f5ee45bc116e6dde9675bece", "RogueBazaar");
+        put(F + "NodeBazaarHelper.java", "f1550e2f9b6ba9bb3a97d31893990e4728947e7913abda1cb3cf29d981c6a46c", "RogueBazaar");
         put(F + "NodeChestHelper.java", "e740ba19ffc3248ca73a8706b336fd89f927c8d354be7484a0cd854fb90297de", "RogueChest");
         put(F + "NodeEventHelper.java", "789f1e29c40782e09219dcbb050727fd363d66c6df4579567aaac91eafacbbb2", "RogueEvents");
         put(F + "NodeSanctumHelper.java", "d4b16825498e43d5d3af16c405595627355e9def47311604aa6ac4ca8f3cf9eb", "RogueSanctum");
@@ -51,13 +51,13 @@ public final class RogueSources {
         put(F + "EffectResultHelper.java", "e4178139f8ed5298a9fec11082240c21e461426a93bb718818f4695d15679830", "RogueCardEffects");
         put(F + "NodePlaneboundHelper.java", "804467afcfb056d071519aba14ab6f42596820615aaf44af01b2263dca96f682", "RogueDuel");
         put("forge-gui-desktop/src/main/java/forge/screens/match/RogueWinLose.java",
-            "9c57d0852736eddb07dd765f67517a98fc4befa3957688baeef01fb9e7ea0bb7", "RogueDuel");
+            "9511afc14aabc169a7ce8c5c8bc741bb1a8cb9db9e2be1c096b8c533ed5a768c", "RogueDuel");
         // El flujo de la run (mapa, nodos, fin de partida) y el inicio: antes en
         // CSubmenuRogueMap/Start de Swing, desde #13023 en RogueFlow/RogueStart.
-        put(F + "RogueFlow.java", "93ddd7971b2c279f86897a38fe7a7d3f13a78cee3962e304e29a1c4f7b47bbde", "RogueSession y RogueDuel");
+        put(F + "RogueFlow.java", "eb566df61339398069a948ad393f79206d5a653ee8762b3da1f20057a19b522e", "RogueSession y RogueDuel");
         put(F + "RogueStart.java", "be1771e1d0b2559a94df30939de36331972b18a419accbcbcfa9cc5076065381", "RogueSession y RogueStartRules");
         put(D + "CSubmenuRogueMap.java", "7b43507ad56bb03bb9afaf2a1ca5503abfd3bfac96161368590032e2504c6e85", "RogueSession");
-        put(D + "CSubmenuRogueStart.java", "7997763434189b01b56457115a71818d5ef9e930ba0afba7888993934ab82dd2", "RogueSession");
+        put(D + "CSubmenuRogueStart.java", "fc7803a4567d41a3c5eb0449cb33eb07664ab111bc4286e98c9641bc992981a2", "RogueSession");
         put(D + "PathVisualizerPanel.java", "e8e16cff8a82071ce2afe75b0dc0692b4769fc450af53d390433ff130d4fd201",
             "RogueMapModel, RoguePathLayout y ui.RogueMapScreen");
         // Que nodos salen boca abajo: desde #13023 lo calcula RoguePath.isFaceDown.
@@ -73,7 +73,7 @@ public final class RogueSources {
         put(D + "NodeChestPanel.java", "89bc9b1954c9da1bf42046c9a63bc40ab445655c39978ad579169a286b6417b1", "ui.RogueNodeIcons");
         put(D + "NodeEventPanel.java", "30b3fe01e9564c180f1eea3da61e0d510ebd681ac76dc9b92f20e8f884d6d53d", "ui.RogueNodeIcons");
         // Las reglas que Forge tiene en sus pantallas (24-11-2026, para Android).
-        put(D + "VSubmenuRogueStart.java", "043a13920bcaf25607e885a832f8acedc8c4920068b1b9e94b111566c9c2c24d", "RogueStartRules");
+        put(D + "VSubmenuRogueStart.java", "175a0edf93c2685bed72c95ccc15e30dc6941cf3044c764261799d9a9d660286", "RogueStartRules");
         put(D + "CSubmenuRogueAether.java", "4b4c8232386149ee4ca6a27deec58b75f758f32435ac612e03cefa1d38cbaa45", "RogueMeta");
         put(D + "VSubmenuRogueAether.java", "e315e66dc9add0a0024e419a110b5550ab66b78b85ee980803adeaccc41090d1", "RogueMeta");
         put(D + "VSubmenuRogueHistory.java", "657eafb1c3109783796070315ccbee7b5313853b73b9e82b38090192c3a030c7", "RogueMeta");

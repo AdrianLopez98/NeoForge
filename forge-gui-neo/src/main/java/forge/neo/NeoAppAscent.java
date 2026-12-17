@@ -267,6 +267,15 @@ final class NeoAppAscent {
                     }
 
                     @Override
+                    public void startThemed(final forge.neo.ascent.AscentSeed.Recipe recipe) {
+                        final AscentRun previous = AscentRun.current();
+                        if (previous != null) {
+                            previous.discard();
+                        }
+                        showMap(AscentRun.beginThemed(recipe));
+                    }
+
+                    @Override
                     public void startDraft(final forge.neo.ascent.AscentSeed.Recipe recipe) {
                         showDraft(recipe, false);
                     }
@@ -359,6 +368,11 @@ final class NeoAppAscent {
         // Si el jefe ya cayo, aqui no se pinta el mapa de este acto: o se pasa
         // al siguiente (y entonces lo que se pinta abajo ya es OTRO mapa, con
         // sus nodos sin resolver) o se acabo la run, y esta ganada.
+        // La lista de temas, en otro hilo y antes del primer premio: calcularla
+        // ahi pararia la pantalla (AscentDeckTheme).
+        if (run.getTheme() != null) {
+            forge.neo.ascent.AscentDeckTheme.warmUp();
+        }
         final AscentRun.Step paso = run.advance();
         if (paso == AscentRun.Step.RUN_COMPLETED) {
             victory(run);

@@ -211,14 +211,18 @@ public class CardNode extends StackPane {
      * recuadro del dibujo agrandado y el nombre en una tira abajo). Achicar la
      * baldosa, como en Android (su decision 73), tocaria el reparto entero de la
      * mesa — las filas, lo enganchado, la pila «xN», la carta girada —, y eso
-     * es justo lo que no se puede romper. Solo en la mesa: la mano, la carta
-     * ampliada, los visores y el catalogo siguen con la carta entera. Lo pide
-     * quien crea el nodo ({@link #setArtOnlyEligible}).
+     * es justo lo que no se puede romper. En la mesa y, desde el 17-12-2026, en
+     * la <b>mano</b> (pedido por un jugador; Ana: el mismo ajuste, no otro): la
+     * carta ampliada, los visores y el catalogo siguen con la carta entera. Lo
+     * pide quien crea el nodo ({@link #setArtOnlyEligible}, {@link #setHandCard}).
      */
     public static final String ART_ONLY = "tableArtOnly";
 
     /** Si este nodo es de la mesa y puede ir con solo el arte. Ver {@link #ART_ONLY}. */
     private boolean artOnlyEligible;
+
+    /** Si este nodo es de la mano: vale en cualquier zona. Ver {@link #setHandCard}. */
+    private boolean handCard;
 
     /** Si ahora mismo se pinta solo el arte. */
     private boolean artOnly;
@@ -318,6 +322,10 @@ public class CardNode extends StackPane {
      */
     private final HBox bigCost = new HBox(1);
     private String bigCostShown;
+    /** El coste de la carta, se ensenye en grande o no. Ver {@link #setBigCost}. */
+    private String bigCostText;
+    /** Si el ajuste del coste en grande esta puesto (si no, sale solo con el arte). */
+    private boolean bigCostAlways;
     /**
      * Provocada (Discord, 29-10-2026). Solo el icono, abajo a la izquierda: la
      * esquina que en la mesa esta libre (el rating solo sale en el draft), y
@@ -900,6 +908,16 @@ public class CardNode extends StackPane {
     }
 
     /**
+     * Lo pide la MANO ({@code TableScreen.newHandNode}): tambien con solo el
+     * arte, este la carta en la mano o sea una copia de lo que se puede lanzar
+     * desde el cementerio o el exilio.
+     */
+    public void setHandCard(final boolean on) {
+        handCard = on;
+        setArtOnlyEligible(on);
+    }
+
+    /**
      * Si esta carta va con solo el arte. No las que no tienen el dibujo donde el
      * marco normal: las que se leen de lado (batallas, partidas, habitaciones),
      * la flip girada, Sagas y Clases (el dibujo va en vertical a un lado), boca
@@ -907,7 +925,7 @@ public class CardNode extends StackPane {
      */
     private boolean wantsArtOnly(final CardStateView st, final boolean hasArt) {
         if (!artOnlyEligible || !hasArt || card == null || st == null
-                || card.getZone() != ZoneType.Battlefield || card.isFaceDown()
+                || !handCard && card.getZone() != ZoneType.Battlefield || card.isFaceDown()
                 || !(Boolean.getBoolean("neo.artOnly") || forge.neo.NeoSettings.getBool(ART_ONLY, false))) {
             return false;
         }
@@ -992,12 +1010,9 @@ public class CardNode extends StackPane {
         taxBadge.setStyle("-fx-font-size:" + (fs * 1.15) + "px;");
         StackPane.setMargin(taxBadge, new javafx.geometry.Insets(w * 0.035, w * 0.035, 0, 0));
         originTag.setStyle("-fx-font-size:" + (fs * 1.0) + "px;");
-        StackPane.setMargin(originTag, new javafx.geometry.Insets(0, 0, w * 0.06, 0));
         goadTag.setStyle("-fx-font-size:" + (fs * 0.95) + "px;");
         hintTag.setStyle("-fx-font-size:" + (fs * 0.9) + "px;");
         hintTag.setMaxWidth(w * 0.86);
-        StackPane.setMargin(hintTag, new javafx.geometry.Insets(0, 0, w * 0.2, 0));
-        StackPane.setMargin(bigCost, new javafx.geometry.Insets(0, 0, w * 0.05, w * 0.04));
         for (final javafx.scene.Node n : bigCost.getChildren()) {
             if (n instanceof javafx.scene.image.ImageView iv) {
                 iv.setFitWidth(w * BIG_COST_SIZE);
@@ -1319,6 +1334,7 @@ public class CardNode extends StackPane {
         }
         artName.setVisible(artOnly && badgesVisible);
         placeStatusTags();
+        showBigCost();
 
         // --- si es una carta NUESTRA, su cara dibujada ---
         //
@@ -1832,10 +1848,17 @@ public class CardNode extends StackPane {
      * <p>Solo en el campo de batalla. Fuera de el, la lealtad que devuelve el
      * motor es la impresa en la carta y repetirla encima del arte solo estorba
      * (se veria en cada planeswalker del deck builder).
+     *
+     * <p><b>Y en el exilio</b> (un jugador, 16-12-2026: <i>"when we open exile
+     * to see them, the game could show the time counters on them"</i>): ahi
+     * viven los contadores de tiempo de Suspender, y los de hora, pagina... de
+     * las cartas que exilian con ellos. Sin la lealtad ni la defensa, que en
+     * una carta exiliada no cuentan nada.
      */
     private void refreshCounters() {
         final Multiset<CounterType> all = card == null ? null : card.getCounters();
-        final boolean inPlay = card != null && ZoneType.Battlefield == card.getZone();
+        final boolean exiled = card != null && ZoneType.Exile == card.getZone();
+        final boolean inPlay = exiled || card != null && ZoneType.Battlefield == card.getZone();
         setCornerLoyalty(null);
         if (!inPlay || !countersVisible || all == null || all.isEmpty()) {
             counters.getChildren().clear();
@@ -1846,6 +1869,14 @@ public class CardNode extends StackPane {
         // La lealtad primero: es el numero que se mira. Luego +1/+1 y -1/-1,
         // que son los que cambian el combate, y despues el resto por nombre.
         final List<CounterType> types = new ArrayList<>(all.elementSet());
+        if (exiled) {
+            types.removeIf(t -> t.is(CounterEnumType.LOYALTY) || t.is(CounterEnumType.DEFENSE));
+            if (types.isEmpty()) {
+                counters.getChildren().clear();
+                counters.setVisible(false);
+                return;
+            }
+        }
         // Con el ajuste, la lealtad se va a la esquina de abajo, encima de la
         // impresa (CounterHelp.LOYALTY_BOTTOM_RIGHT): sale de la fila de arriba.
         // -Dneo.loyaltyBottomRight=true lo enciende sin tocar los ajustes (fotos).
@@ -1967,6 +1998,14 @@ public class CardNode extends StackPane {
         final double fs = Math.max(7, w * 0.085);
         final double bottom = artName.isVisible() ? fs * 1.75 : w * 0.035;
         StackPane.setMargin(statusTags, new javafx.geometry.Insets(0, 0, bottom, w * 0.035));
+        // Lo de abajo en la mano (coste en grande, de que zona viene y el aviso
+        // del coste), por encima de la tira del nombre y sin pisarse.
+        final boolean strip = artName.isVisible();
+        StackPane.setMargin(bigCost, new javafx.geometry.Insets(0, 0, strip ? bottom : w * 0.05, w * 0.04));
+        StackPane.setMargin(originTag, new javafx.geometry.Insets(0, 0,
+                strip ? bottom + w * (BIG_COST_SIZE + 0.03) : w * 0.06, 0));
+        StackPane.setMargin(hintTag, new javafx.geometry.Insets(0, 0,
+                strip ? bottom + w * (BIG_COST_SIZE + 0.17) : w * 0.2, 0));
     }
 
     private void refreshKeywords() {
@@ -2547,11 +2586,19 @@ public class CardNode extends StackPane {
     private static final double BIG_COST_SIZE = 0.2;
 
     /**
-     * El coste en grande ({@code "{2}{U}{U}"}), o null para quitarlo. Solo se
-     * rehace si cambia: la mano se repinta en cada aviso del motor.
+     * El coste ({@code "{2}{U}{U}"}; null si no tiene) y si se ensenya en grande
+     * SIEMPRE (el ajuste). Con solo el arte sale aunque el ajuste este apagado:
+     * el coste impreso no se ve, y en la mano es lo que se mira para jugar.
      */
-    public void setBigCost(final String cost) {
-        final String want = cost == null || cost.isEmpty() ? null : cost;
+    public void setBigCost(final String cost, final boolean always) {
+        bigCostText = cost == null || cost.isEmpty() ? null : cost;
+        bigCostAlways = always;
+        showBigCost();
+    }
+
+    /** Solo se rehace si cambia: la mano se repinta en cada aviso del motor. */
+    private void showBigCost() {
+        final String want = bigCostAlways || artOnly ? bigCostText : null;
         if (java.util.Objects.equals(want, bigCostShown)) {
             return;
         }

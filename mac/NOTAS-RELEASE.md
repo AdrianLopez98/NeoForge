@@ -1,13 +1,12 @@
-**NeoForge para macOS 1.0.72 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.73 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Duel Commander, el de verdad**: en Otros formatos y en la partida privada, con las reglas de Forge (20 vidas, sin daño de comandante, su lista de prohibidas).
-- **Temporadas de draft**: 3, 5 o 7 drafts seguidos contra los mismos siete rivales, con su clasificación.
-- **Two-Headed Giant en la partida privada**, y **tus propios mazos de esquemas y de planos** en el constructor.
-- **Las cartas de Rogue Commander tienen dibujo**, y el dado planar es el de verdad.
-- **Mesa solo con el arte**, como en Arena, y **las macros funcionan como las nuevas de Forge** (ajustes nuevos, apagados de fábrica).
-- **El mareo de invocación es un reloj**, flechas del hechizo a sus objetivos y el juego pregunta antes de cerrarse a mitad de partida.
-- Forge al día: cartas nuevas y arreglos del motor y de la IA.
+- **Los brackets nuevos de Commander** (Wizards, 14 de diciembre): Exhibition, Battlecruiser, Clash, High-Power y Unlimited.
+- **Ascenso**: empezar la run con un mazo de un tema (dragones, vampiros, mutar, fichas...) y duplicar una carta de tu mazo.
+- **Elegir expansiones en una lista con casillas**, en la Quest nueva y en Ascenso.
+- **Solo el arte y el nombre también en la mano**, los contadores de las cartas suspendidas en el exilio y la curva de maná en Rogue Commander.
+- **Las cartas que se quedaban sin arte** se vuelven a bajar solas.
+- Forge al día: cartas nuevas, y Griselbrand y Sylvan Primordial vuelven a ser legales en Commander.
 
 Descarga el `.dmg` de tu Mac:
 

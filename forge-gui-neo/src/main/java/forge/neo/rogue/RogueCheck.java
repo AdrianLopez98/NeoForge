@@ -209,6 +209,14 @@ public final class RogueCheck {
             alive.addGold(40);
             final int goldBefore = alive.getCurrentGold();
             final int deckBefore = alive.getCurrentDeck().getMain().countAll();
+            // Forge #13358 (16-12-2026): tiradas contadas, y el texto trae dos numeros.
+            final forge.gamemodes.rogue.effect.CardSelectionContext roll =
+                forge.gamemodes.rogue.CardRewardHelper.createCardSelectionContext(alive, 0, true);
+            final String rollText = RogueText.rerollLabel(roll.rerollLabel, roll.rerollCost);
+            check(roll.maxRerolls >= 1 && rollText.equals(
+                    forge.neo.NeoText.get("rogue.rerollPaid", roll.maxRerolls, roll.rerollCost)),
+                "volver a tirar dice cuantas quedan y lo que cuesta: " + rollText,
+                "el boton de volver a tirar lee mal el texto de Forge: \"" + roll.rerollLabel + "\" -> " + rollText);
             final NodeBazaar bazaar = new NodeBazaar();
             session.enterForTest(bazaar);
             check(bazaar.isCompleted() && script.lastBazaarItems > 0

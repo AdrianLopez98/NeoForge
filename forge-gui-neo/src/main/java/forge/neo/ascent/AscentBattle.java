@@ -1016,8 +1016,8 @@ public final class AscentBattle {
     }
 
     /**
-     * Si esta carta es rara o mitica COMO CARTA: la impresion lo es y no tiene
-     * ninguna comun ni infrecuente. Tu arte favorito entra en tu mazo sea de la
+     * Si esta carta es rara o mitica COMO CARTA: lo es en {@link StablePrint} y no
+     * tiene ninguna impresion comun ni infrecuente. Tu arte favorito entra en tu mazo sea de la
      * rareza que sea (Discord, 30-10-2026; {@code AscentArt.forDeck}): una
      * Reassembling Skeleton de Secret Lair sigue siendo la infrecuente de M19 con
      * otro dibujo, no una rara colada. Juzgar la impresion ponia en rojo
@@ -1026,7 +1026,7 @@ public final class AscentBattle {
      * 03-11-2026.
      */
     public static boolean rareCard(final PaperCard card) {
-        final forge.card.CardRarity r = card.getRarity();
+        final CardRarity r = StablePrint.rarity(card);
         if (r != forge.card.CardRarity.Rare && r != forge.card.CardRarity.MythicRare) {
             return false;
         }
@@ -1042,9 +1042,12 @@ public final class AscentBattle {
      * Con {@code byCard}, una rara cuenta solo si lo es como CARTA
      * ({@link #rareCard}): es como se mide TU mazo. Tu arte favorito
      * entra sea de la rareza que sea (Discord, 30-10-2026), y una Reassembling
-     * Skeleton de Secret Lair hacia mas duro al rival solo por el dibujo. Los
-     * rivales se siguen ordenando por la impresion: cambiarlo cambiaria que
-     * rival sale con cada semilla.
+     * Skeleton de Secret Lair hacia mas duro al rival solo por el dibujo.
+     *
+     * <p>Y la rareza es siempre la de {@link StablePrint}, tambien para ordenar a
+     * los rivales (17-12-2026): muchos preconstruidos no dicen de que expansion es
+     * cada carta, asi que su impresion la pone el arte preferido de Ajustes, y con
+     * otro ajuste el mismo codigo sentaba enfrente a otro rival.
      */
     static double power(final Deck deck, final boolean byCard) {
         int spells = 0;
@@ -1057,9 +1060,10 @@ public final class AscentBattle {
             if (byCard && !rareCard(e.getKey())) {
                 continue;
             }
-            if (e.getKey().getRarity() == CardRarity.MythicRare) {
+            final CardRarity rarity = StablePrint.rarity(e.getKey());
+            if (rarity == CardRarity.MythicRare) {
                 score += 2 * e.getValue();
-            } else if (e.getKey().getRarity() == CardRarity.Rare) {
+            } else if (rarity == CardRarity.Rare) {
                 score += e.getValue();
             }
         }
@@ -1123,7 +1127,7 @@ public final class AscentBattle {
             return out;
         }
         PaperCard land = null;
-        for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
+        for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(deck.getMain())) {
             final PaperCard c = e.getKey();
             if (!c.getRules().getType().isLand()) {
                 continue;

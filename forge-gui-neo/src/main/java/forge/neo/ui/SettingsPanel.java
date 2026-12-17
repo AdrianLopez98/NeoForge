@@ -399,14 +399,18 @@ public class SettingsPanel extends VBox {
                     NeoSettings.save();
                 }));
 
-        // --- las cartas de la mesa con solo el arte ---
+        // --- las cartas de la mesa y de la mano con solo el arte ---
         //
-        // GitHub #9, 06-12-2026 (como en Arena). Apagado de fabrica. Se nota en
-        // el siguiente refresco. Ver forge.neo.card.CardNode.ART_ONLY.
+        // GitHub #9, 06-12-2026 (como en Arena); la mano, el 17-12-2026, en el
+        // MISMO ajuste (Ana). Apagado de fabrica. La mano se repinta ya; la
+        // mesa, en el siguiente refresco. Ver forge.neo.card.CardNode.ART_ONLY.
         getChildren().add(toggleRow(NeoText.get("settings.tableArtOnly"),
                 NeoSettings.getBool(forge.neo.card.CardNode.ART_ONLY, false), on -> {
                     NeoSettings.setBool(forge.neo.card.CardNode.ART_ONLY, on);
                     NeoSettings.save();
+                    if (getScene() != null && getScene().getRoot() != null) {
+                        TableScreen.reorderHandsIn(getScene().getRoot());
+                    }
                 }));
 
         // --- la lealtad abajo a la derecha, encima de la impresa ---

@@ -227,6 +227,10 @@ public class QuestSetupScreen extends BorderPane {
         if (drawn != null) {
             poolPicker.drawRandom(drawn);
         }
+        // -Dneo.quest.setupAllSets=true: con setupPool=set:X, el boton "Marcar todas".
+        if (Boolean.getBoolean("neo.quest.setupAllSets")) {
+            poolPicker.selectAll();
+        }
 
         // --- pie ---
         final TextField name = new TextField(suggestName());
@@ -240,6 +244,12 @@ public class QuestSetupScreen extends BorderPane {
         go.getStyleClass().add("btn-primary");
         go.setMinWidth(Region.USE_PREF_SIZE);
         go.setOnAction(e -> {
+            // Las ultimas marcas de la lista de expansiones, si no se han
+            // recontado aun; y puede que con ellas ya no se pueda empezar.
+            poolPicker.flush();
+            if (go.isDisabled()) {
+                return;
+            }
             final String n = name.getText() == null || name.getText().isBlank()
                     ? suggestName() : name.getText().trim();
             if (fromColours && modalidad == NeoQuest.Modalidad.COMMANDER) {

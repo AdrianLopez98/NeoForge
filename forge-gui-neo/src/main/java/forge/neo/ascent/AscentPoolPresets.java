@@ -107,6 +107,35 @@ public final class AscentPoolPresets {
     /** Cuantas expansiones caben en la pastilla antes de resumir las demas. */
     static final int LABEL_SETS = 6;
 
+    /**
+     * Los primeros {@code max} nombres y cuantos faltan. Con "Marcar todas" un
+     * bloque son mas de 300: ni un globo ni un resumen pueden ensenyarlos.
+     */
+    public static String some(final List<String> names, final String separator, final int max) {
+        if (names.size() <= max) {
+            return String.join(separator, names);
+        }
+        return String.join(separator, names.subList(0, max - 1)) + separator + "+" + (names.size() - (max - 1));
+    }
+
+    /**
+     * El codigo de una run para <b>ensenyarlo</b>: con un bloque de muchas
+     * expansiones, las tres primeras y puntos suspensivos. Entero serian mas de
+     * mil caracteres en un boton. Se copia siempre el de verdad.
+     */
+    public static String shownCode(final String code) {
+        if (code == null) {
+            return null;
+        }
+        final List<String> out = new ArrayList<>();
+        for (final String token : code.split("-")) {
+            final String[] parts = token.split("\\.");
+            out.add("X".equals(parts[0]) && parts.length > LABEL_SETS + 1
+                    ? "X." + parts[1] + "." + parts[2] + "." + parts[3] + "\u2026" : token);
+        }
+        return String.join("-", out);
+    }
+
     private static void write(final List<AscentPool> list) {
         final List<String> raw = new ArrayList<>();
         for (final AscentPool p : list) {

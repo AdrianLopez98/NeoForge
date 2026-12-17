@@ -100,6 +100,7 @@ public final class ImageScaleCheck {
         //    en calidad "Maxima" no bajaba ni una carta suelta, porque el PNG de
         //    Scryfall trae transparencia y se volvia a escribir en JPG.
         savingKeepsTheBytes();
+        failedDownloads();
         planesInEveryQuality();
         // 10. La imagen de relleno de Scryfall ("Localized Image Not
         //     Available"), 24-11-2026. Ver forge.neo.card.LocalizedPlaceholder.
@@ -174,6 +175,54 @@ public final class ImageScaleCheck {
      * los ficheros ahi). Su clave del motor no lleva ".full" y el descargador
      * los guarda como ".fullborder": {@code exactFile} tiene que encontrarlos.
      */
+    private static void failedDownloads() {
+        // Una descarga que falla por la red se vuelve a pedir; un 404, no.
+        final forge.neo.card.FetchRetry retry = new forge.neo.card.FetchRetry();
+        final String[] urls = {"https://api.scryfall.com/cards/plst/E01-89/en"};
+        final Runnable told = () -> { };
+        final String[] seen = new String[2];
+        final forge.neo.card.FetchRetry.Maker maker = (u, d, n) -> {
+            seen[0] = d;
+            seen[1] = retry.current();
+            return n;
+        };
+        check(retry.again("c:Sword|PLST|1", maker) == null, "lo que no ha fallado sigue el camino de Forge");
+        retry.asking("c:Sword|PLST|1");
+        final String key = retry.current();
+        retry.asked();
+        retry.start();
+        retry.exhausted(key, urls, "a.jpg", told);
+        check(retry.again(key, maker) == null, "un 404 no se vuelve a pedir");
+        retry.start();
+        retry.transientFailure();
+        retry.exhausted(key, urls, "a.jpg", told);
+        check(retry.again(key, maker) == told && "a.jpg".equals(seen[0]) && key.equals(seen[1]),
+                "un fallo de red se repite, con el mismo destino y el mismo aviso");
+        check(retry.current() == null && retry.again(key, maker) == null, "y solo una vez por fallo");
+        retry.start();
+        retry.exhausted(key, urls, "a.jpg", told);
+        check(retry.again(key, maker) == null, "el fallo de una tarea no se queda para la siguiente del mismo hilo");
+
+        // Un fichero vacio o a ceros es una descarga cortada; lo demas no se toca.
+        try {
+            final java.io.File dir = java.nio.file.Files.createTempDirectory("neo-rotas").toFile();
+            final java.io.File empty = new java.io.File(dir, "vacia.jpg");
+            final java.io.File zeros = new java.io.File(dir, "ceros.jpg");
+            final java.io.File odd = new java.io.File(dir, "rara.jpg");
+            java.nio.file.Files.write(empty.toPath(), new byte[0]);
+            java.nio.file.Files.write(zeros.toPath(), new byte[4096]);
+            java.nio.file.Files.write(odd.toPath(), new byte[] {0, 0, 0, 24, 'f', 't', 'y', 'p'});
+            check(forge.neo.card.BrokenImage.discard(empty) && !empty.exists()
+                    && forge.neo.card.BrokenImage.discard(zeros) && !zeros.exists(),
+                    "una imagen vacia o a ceros se borra, para volver a bajarla");
+            check(!forge.neo.card.BrokenImage.discard(odd) && odd.exists()
+                    && !forge.neo.card.BrokenImage.discard(empty), "un formato raro no se borra, y lo que no esta no es una rota");
+            deleteTree(dir);
+        } catch (final java.io.IOException e) {
+            check(false, "imagenes rotas sin excepciones: " + e);
+        }
+    }
+
     private static void planesInEveryQuality() {
         java.io.File root = null;
         try {

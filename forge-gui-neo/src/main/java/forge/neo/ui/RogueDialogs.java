@@ -396,7 +396,8 @@ public final class RogueDialogs implements RoguePrompts {
             top.setAlignment(Pos.CENTER_LEFT);
             top.getChildren().addAll(goldLabel(gold), grow());
             if (rerollLabel != null) {
-                final Button reroll = button(rerollText(rerollLabel), "btn-secondary", () -> done.accept(REROLL));
+                final Button reroll = button(forge.neo.rogue.RogueText.rerollLabel(rerollLabel, rerollCost), "btn-secondary",
+                    () -> done.accept(REROLL));
                 reroll.setDisable(!rerollEnabled);
                 top.getChildren().add(reroll);
             }
@@ -414,12 +415,6 @@ public final class RogueDialogs implements RoguePrompts {
 
     /** Marca de "volver a tirar" (las respuestas de cartas son listas; esto no). */
     private static final Object REROLL = new Object();
-
-    /** "Reroll: N" (texto fijo en ingles de CardRewardHelper) en nuestro idioma. */
-    private static String rerollText(final String forgeLabel) {
-        final String n = forgeLabel == null ? "" : forgeLabel.replaceAll("[^0-9]", "");
-        return n.isEmpty() || "0".equals(n) ? NeoText.get("rogue.rerollFree") : NeoText.get("rogue.reroll", n);
-    }
 
     private static Label goldLabel(final int gold) {
         final Label g = new Label(NeoText.get("rogue.gold", gold));
@@ -686,7 +681,7 @@ public final class RogueDialogs implements RoguePrompts {
                     () -> done.accept(new BazaarAnswer(false, Set.of(), current[0]))),
                 grow(), viewDeck(() -> deckOf(run)));
             if (rerollLabel != null) {
-                final Button reroll = button(rerollText(rerollLabel), "btn-secondary",
+                final Button reroll = button(rerollLabel, "btn-secondary",
                     () -> done.accept(new BazaarAnswer(true, Set.of(), current[0])));
                 reroll.setDisable(!rerollEnabled);
                 footer.getChildren().add(1, reroll);

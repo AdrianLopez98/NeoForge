@@ -96,7 +96,9 @@ public final class AscentShop {
         /** Una reliquia. */
         RELIC,
         /** El servicio de quitar una carta del mazo (hay que elegir cual). */
-        REMOVE
+        REMOVE,
+        /** El servicio de duplicar una carta del mazo (hay que elegir cual). */
+        DUPLICATE
     }
 
     /** Un articulo del mostrador. */
@@ -172,6 +174,7 @@ public final class AscentShop {
         @Override
         public String toString() {
             final String what = kind == Kind.REMOVE ? "quitar una carta"
+                    : kind == Kind.DUPLICATE ? "duplicar una carta"
                     : kind == Kind.RELIC ? String.valueOf(relic) : String.valueOf(card);
             return what + " — " + price + " creditos" + (sold ? " (VENDIDO)" : "");
         }
@@ -197,7 +200,7 @@ public final class AscentShop {
         // acto 2 vende lo que se premia ahi, no lo que se premiaba al empezarlo.
         final double climb = AscentBattle.progress(act, node.getRow());
         for (final PaperCard c : AscentRewards.offer(run, climb, rnd, CARDS)) {
-            out.add(new Item(Kind.CARD, c, null, jitter(cardPrice(c), rnd, run)));
+            out.add(new Item(Kind.CARD, c, null, jitter(cardPrice(run.getPool().rarity(c)), rnd, run)));
         }
 
         // La reliquia de la tienda es COMUN en el acto 1 y RARA despues: en el
@@ -226,12 +229,107 @@ public final class AscentShop {
         // no movería la aguja. Ver AscentRun.cardBatch().
         removal.removalsLeft = run.cardBatch();
         out.add(removal);
+        // Duplicar, el ultimo y sin gastar `rnd`: el resto del mostrador de
+        // una semilla sigue saliendo igual. Solo si hay algo que duplicar: en
+        // Commander sin la casilla de copias casi nunca.
+        if (!duplicable(run).isEmpty()) {
+            out.add(new Item(Kind.DUPLICATE, null, null, duplicatePrice(run)));
+        }
         return out;
     }
 
-    /** Lo que cuesta una carta segun su rareza. */
-    private static int cardPrice(final PaperCard card) {
-        final CardRarity r = card == null ? null : card.getRarity();
+    // ------------------------------------------------------------------
+    //  Duplicar una carta del mazo
+    // ------------------------------------------------------------------
+
+    /**
+     * Lo que cuesta <b>duplicar una carta</b> (Discord, 16-12-2026: <i>"Add a
+     * way to duplicate an already existing card from the deck for a cost in the
+     * shop (similar to removing a card)... Make the cost go higher with each
+     * use"</i>), y lo que sube cada vez que duplicas en la run, aqui o en el
+     * evento del espejo.
+     *
+     * <p>Mas que una rara del mostrador (100): la copia es de la carta que tu
+     * elijas, o sea siempre la mejor. Numeros de partida, sin jugar.
+     */
+    private static final int DUPLICATE_PRICE = 110;
+    private static final int DUPLICATE_STEP = 50;
+
+    /** Lo que cuesta en la tienda la proxima copia de esta run. */
+    public static int duplicatePrice(final AscentRun run) {
+        return ascendPrice(DUPLICATE_PRICE + DUPLICATE_STEP * run.getDuplicated(), run);
+    }
+
+    /**
+     * Las cartas del mazo de las que <b>cabe otra copia</b>, una por carta y en
+     * el orden de "Tu mazo".
+     *
+     * <p>El tope lo dice {@link AscentRewards#maxCopies}, el mismo de los
+     * premios: cuatro en Estandar; en Commander una, o dos con la casilla de
+     * copias. Se cuenta por <b>nombre</b>: dos artes de la misma carta son la
+     * misma carta. Y sin basicas, que no merecen pagarse.
+     */
+    public static List<PaperCard> duplicable(final AscentRun run) {
+        final List<PaperCard> out = new ArrayList<>();
+        final Deck deck = run == null ? null : AscentDecks.load(run);
+        if (deck == null) {
+            return out;
+        }
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        for (final PaperCard c : AscentDecks.sorted(deck)) {
+            if (c.getRules() != null && !c.getRules().getType().isBasicLand()
+                    && seen.add(c.getName()) && fitsAnother(run, deck, c)) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    private static boolean fitsAnother(final AscentRun run, final Deck deck, final PaperCard card) {
+        int have = 0;
+        for (final java.util.Map.Entry<PaperCard, Integer> e : deck.getMain()) {
+            if (e.getKey().getName().equals(card.getName())) {
+                have += e.getValue();
+            }
+        }
+        return have > 0 && have < AscentRewards.maxCopies(run, card);
+    }
+
+    /** Paga el servicio de duplicar y mete la copia. */
+    public static boolean duplicateCard(final AscentRun run, final Item item, final PaperCard card) {
+        if (run == null || item == null || item.sold || item.kind != Kind.DUPLICATE
+                || !duplicate(run, card, item.price, 0)) {
+            return false;
+        }
+        item.sold = true;
+        return true;
+    }
+
+    /**
+     * Mete otra copia de esa carta (la misma impresion) y la cobra, en creditos
+     * o en vida. <b>El unico sitio donde se duplica</b>: la tienda y el evento,
+     * en PC y en Android. Si no se puede pagar o no cabe, no toca nada.
+     */
+    static boolean duplicate(final AscentRun run, final PaperCard card, final int credits, final int life) {
+        final Deck deck = run == null || card == null ? null : AscentDecks.load(run);
+        if (deck == null || !deck.getMain().contains(card) || card.getRules().getType().isBasicLand()
+                || !fitsAnother(run, deck, card) || life > 0 && run.getLife() <= life) {
+            return false;
+        }
+        if (credits > 0 && !run.spend(credits)) {
+            return false;
+        }
+        if (life > 0) {
+            run.hurt(life);
+        }
+        deck.getMain().add(card);
+        AscentDecks.save(deck);
+        run.noteDuplicated();
+        return true;
+    }
+
+    /** Lo que cuesta una carta segun su rareza en la run ({@link AscentPool#rarity}). */
+    private static int cardPrice(final CardRarity r) {
         if (r == CardRarity.MythicRare || r == CardRarity.Special) {
             return CARD_PRICE[3];
         }
@@ -322,7 +420,7 @@ public final class AscentShop {
     }
 
     public static boolean buy(final AscentRun run, final Item item) {
-        if (run == null || item == null || item.sold || item.kind == Kind.REMOVE) {
+        if (run == null || item == null || item.sold || item.kind == Kind.REMOVE || item.kind == Kind.DUPLICATE) {
             return false;
         }
         if (!run.spend(item.price)) {

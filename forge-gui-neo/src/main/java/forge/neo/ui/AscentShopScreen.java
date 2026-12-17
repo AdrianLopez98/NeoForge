@@ -59,6 +59,9 @@ public class AscentShopScreen extends StackPane {
     private Runnable quickLook;
 
     private final VBox body = new VBox(14);
+    /** La fila del mostrador que hay puesta, y el ancho con el que se hizo. */
+    private Region shelf;
+    private double shelfCell;
     private AscentShop.Item selected;
     /** La reliquia tuya elegida para vender, en la vista de vender. */
     private AscentRelic sellPick;
@@ -82,6 +85,21 @@ public class AscentShopScreen extends StackPane {
         // El borde del papel esta ROTO: ver Parchment.SAFE_EDGE.
         body.setPadding(new Insets(Parchment.SAFE_EDGE, 28, Parchment.SAFE_EDGE, 28));
         rebuild();
+        // Al saber el ancho de la ventana (o al cambiarlo), si las fichas ya no
+        // caben o vuelven a caber. Solo con el mostrador delante: no se toca
+        // una eleccion a medias.
+        shelfCell = cellWidth();
+        widthProperty().addListener((o, was, now) -> {
+            if (shelf != null && shelf.getParent() == body && Math.abs(cellWidth() - shelfCell) > 0.5) {
+                shelfCell = cellWidth();
+                // Fuera del layout: cambiar hijos en mitad de uno no vale.
+                javafx.application.Platform.runLater(() -> {
+                    if (shelf.getParent() == body) {
+                        rebuild();
+                    }
+                });
+            }
+        });
         // -Dneo.ascent.shopSell=true abre la vista de vender, y con
         // -Dneo.ascent.shopSellPick=N deja elegida la N-esima: para capturarla.
         if (Boolean.getBoolean("neo.ascent.shopSell") && !run.relics().isEmpty()) {
@@ -115,7 +133,8 @@ public class AscentShopScreen extends StackPane {
         final Label hint = new Label(NeoText.get("ascent.shop.hint"));
         hint.getStyleClass().add("ascent-hint");
 
-        body.getChildren().addAll(title, credits, hint, shelf());
+        shelf = shelf();
+        body.getChildren().addAll(title, credits, hint, shelf);
 
         final Button buy = new Button(buyLabel());
         buy.getStyleClass().addAll("ascent-button", "btn-primary");
@@ -260,6 +279,9 @@ public class AscentShopScreen extends StackPane {
             // que ya ha pagado por algo sin elegir.
             return NeoText.get("ascent.shop.buyRemove", selected.getPrice());
         }
+        if (selected.getKind() == AscentShop.Kind.DUPLICATE) {
+            return NeoText.get("ascent.shop.buyDuplicate", selected.getPrice());
+        }
         return NeoText.get("ascent.shop.buy", selected.getPrice());
     }
 
@@ -267,10 +289,42 @@ public class AscentShopScreen extends StackPane {
     private Region shelf() {
         final HBox row = new HBox(16);
         row.setAlignment(Pos.CENTER);
+        // Los dos servicios (quitar y duplicar), uno encima del otro en la
+        // ultima columna: con el escudo serian siete fichas, y siete no caben
+        // a 1080p sin encoger las cartas.
+        final boolean both = stock.stream().anyMatch(i -> i.getKind() == AscentShop.Kind.DUPLICATE);
+        final VBox services = new VBox(16);
         for (final AscentShop.Item item : stock) {
+            if (both && (item.getKind() == AscentShop.Kind.REMOVE || item.getKind() == AscentShop.Kind.DUPLICATE)) {
+                final Region cell = cell(item);
+                VBox.setVgrow(cell, Priority.ALWAYS);
+                services.getChildren().add(cell);
+                continue;
+            }
             row.getChildren().add(cell(item));
         }
+        if (both) {
+            row.getChildren().add(services);
+        }
         return row;
+    }
+
+    /**
+     * El ancho de la carta de cada ficha: el de siempre, o lo que quepa. Con el
+     * escudo en venta son seis columnas, y a 1440p no cabian: la ultima salia
+     * cortada por el borde de la pantalla.
+     */
+    private double cellWidth() {
+        final double wanted = cardWidth * 1.1;
+        final int columns = stock.size()
+                - (stock.stream().anyMatch(i -> i.getKind() == AscentShop.Kind.DUPLICATE) ? 1 : 0);
+        if (getWidth() <= 0 || columns <= 0) {
+            return wanted;
+        }
+        // Los margenes del papel (28 + 10 por lado), el hueco entre fichas y
+        // el relleno de cada una (12 por lado, mas su borde).
+        final double free = getWidth() - 2 * 38 - 16 * (columns - 1) - columns * 27.0;
+        return Math.max(90, Math.min(wanted, Math.floor(free / columns)));
     }
 
     /** Un articulo: lo que es, lo que cuesta y si te llega. */
@@ -283,17 +337,19 @@ public class AscentShopScreen extends StackPane {
                 : item.getKind() == AscentShop.Kind.RELIC ? AscentRelics.cardOf(item.getRelic())
                 : null;
         if (card != null) {
-            final CardNode node = new CardNode(cardWidth * 1.1);
+            final CardNode node = new CardNode(cellWidth());
             node.setRotationEnabled(false);
             node.setCard(CardView.getCardForUi(card));
             cell.getChildren().add(node);
         } else {
-            // El servicio de quitar carta no tiene carta que ensenyar, asi que
-            // ocupa el mismo hueco con su rotulo: si midiera distinto, la fila
+            // Los servicios (quitar y duplicar carta) no tienen carta que
+            // ensenyar, asi que ocupan el mismo hueco con su rotulo: si midiera distinto, la fila
             // se descuadraria y parecería que falta algo.
-            final Label icon = new Label("✕");
+            final Label icon = new Label(item.getKind() == AscentShop.Kind.DUPLICATE ? "×2" : "✕");
             icon.getStyleClass().add("ascent-shop-icon");
-            icon.setMinSize(cardWidth * 1.1, cardWidth * 1.1 * 1.4);
+            // Media altura si van los dos en una columna (ver shelf).
+            final boolean shared = stock.stream().anyMatch(i -> i.getKind() == AscentShop.Kind.DUPLICATE);
+            icon.setMinSize(cellWidth(), cellWidth() * (shared ? 0.4 : 1.4));
             icon.setAlignment(Pos.CENTER);
             cell.getChildren().add(icon);
         }
@@ -304,7 +360,7 @@ public class AscentShopScreen extends StackPane {
             RelicColors.decorate(name, item.getRelic());
         }
         name.setWrapText(true);
-        name.setMaxWidth(cardWidth * 1.1);
+        name.setMaxWidth(cellWidth());
         cell.getChildren().add(name);
 
         // Una reliquia nuestra no tiene arte: sin su texto se compraria a
@@ -316,9 +372,18 @@ public class AscentShopScreen extends StackPane {
                 final Label what = new Label(text);
                 what.getStyleClass().add("ascent-info-text");
                 what.setWrapText(true);
-                what.setMaxWidth(cardWidth * 1.1);
+                what.setMaxWidth(cellWidth());
                 cell.getChildren().add(what);
             }
+        }
+
+        // Duplicar dice que su precio sube: es lo unico de aqui que cambia con el uso.
+        if (item.getKind() == AscentShop.Kind.DUPLICATE) {
+            final Label what = new Label(NeoText.get("ascent.shop.duplicate.desc"));
+            what.getStyleClass().add("ascent-info-text");
+            what.setWrapText(true);
+            what.setMaxWidth(cellWidth());
+            cell.getChildren().add(what);
         }
 
         final Label price = new Label(NeoText.get("ascent.shop.price", item.getPrice()));
@@ -360,6 +425,8 @@ public class AscentShopScreen extends StackPane {
                 return item.getCard() == null ? "?" : item.getCard().getName();
             case RELIC:
                 return item.getRelic() == null ? "?" : item.getRelic().getCardName();
+            case DUPLICATE:
+                return NeoText.get("ascent.shop.duplicate");
             default:
                 // En Commander el servicio quita DOS por el mismo precio, y eso
                 // tiene que decirlo la etiqueta: un mostrador que cobra por algo
@@ -388,9 +455,39 @@ public class AscentShopScreen extends StackPane {
             showDeck(selected);
             return;
         }
+        if (selected.getKind() == AscentShop.Kind.DUPLICATE) {
+            showDuplicate(selected);
+            return;
+        }
         AscentShop.buy(run, selected);
         selected = null;
         rebuild();
+    }
+
+    /**
+     * Elegir de que carta quieres otra igual. Solo salen las que admiten una
+     * copia mas ({@link AscentShop#duplicable}); cobra al elegirla, y hasta
+     * entonces se puede volver.
+     */
+    private void showDuplicate(final AscentShop.Item item) {
+        body.getChildren().clear();
+        final Label title = new Label(NeoText.get("ascent.shop.duplicateTitle"));
+        title.getStyleClass().add("ascent-act");
+        final AscentDeckView grid = new AscentDeckView(AscentShop.duplicable(run), cardWidth * 0.85, card -> {
+            AscentShop.duplicateCard(run, item, card);
+            selected = null;
+            rebuild();
+        });
+        VBox.setVgrow(grid, Priority.ALWAYS);
+        final Button back = new Button(NeoText.get("common.back"));
+        back.getStyleClass().add("ascent-button");
+        back.setOnAction(e -> {
+            selected = null;
+            rebuild();
+        });
+        final HBox buttons = new HBox(back);
+        buttons.setAlignment(Pos.CENTER);
+        body.getChildren().addAll(title, grid, buttons);
     }
 
     /** Elegir que carta se va. Sale del mazo entero, como en el descanso. */

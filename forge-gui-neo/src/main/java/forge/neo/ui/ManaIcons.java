@@ -183,6 +183,8 @@ public final class ManaIcons {
         final Node lead = l.getGraphic();
         final javafx.scene.control.ContentDisplay plain = l.getContentDisplay();
         final double[] wrap = {-1};
+        // Texto nuevo, aun sin colocar: ver refresh.
+        final boolean[] fresh = {false};
         final TextFlow flow = new TextFlow() {
             @Override
             protected double computePrefWidth(final double height) {
@@ -202,8 +204,8 @@ public final class ManaIcons {
             box.setMouseTransparent(true);
         }
         final Runnable measure = () -> {
-            double w = l.getWidth() > 0 ? l.getWidth()
-                    : l.getMaxWidth() > 0 && l.getMaxWidth() < 1e5 ? l.getMaxWidth() : -1;
+            final double max = l.getMaxWidth() > 0 && l.getMaxWidth() < 1e5 ? l.getMaxWidth() : -1;
+            double w = l.getWidth() > 0 && !(fresh[0] && max > 0) ? l.getWidth() : max;
             if (w > 0) {
                 w -= l.snappedLeftInset() + l.snappedRightInset();
                 if (lead != null && !Boolean.TRUE.equals(lead.getProperties().get(NumberedChoice.DROPPED))) {
@@ -243,12 +245,28 @@ public final class ManaIcons {
                 l.setGraphic(flow);
             }
             l.setContentDisplay(javafx.scene.control.ContentDisplay.GRAPHIC_ONLY);
+            // ⚠️ Con texto nuevo se pide sitio hasta el TOPE de la etiqueta, no
+            // el ancho que tiene ahora, que es el del texto ANTERIOR: una que se
+            // reutiliza y mide lo que pide (el cartel del stack) se quedaba en
+            // una tira de palabras partidas si lo de antes era corto (Discord,
+            // 17-12-2026, Recursive Recruitment). Una vez colocada, la medida
+            // buena vuelve a ser la suya.
+            fresh[0] = true;
             measure.run();
         };
+        l.needsLayoutProperty().addListener((o, was, needs) -> {
+            if (!needs && fresh[0]) {
+                fresh[0] = false;
+                measure.run();
+            }
+        });
         l.textProperty().addListener((o, a, b) -> refresh.run());
         l.fontProperty().addListener((o, a, b) -> refresh.run());
         l.textFillProperty().addListener((o, a, b) -> refresh.run());
-        l.widthProperty().addListener((o, a, b) -> measure.run());
+        l.widthProperty().addListener((o, a, b) -> {
+            fresh[0] = false;
+            measure.run();
+        });
         refresh.run();
     }
 

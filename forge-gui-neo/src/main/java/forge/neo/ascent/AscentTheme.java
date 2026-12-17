@@ -163,7 +163,7 @@ public final class AscentTheme {
         // criatura (Discord, 03-11-2026: Tam, the Possibility salia en Ascenso
         // sin planeswalkers; en la Quest si). Se cambian hechizo por hechizo.
         final List<PaperCard> offThemeSpells = new ArrayList<>();
-        for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
+        for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(deck.getMain())) {
             final PaperCard c = e.getKey();
             inDeck.add(c.getName());
             final CardType t = c.getRules().getType();
@@ -257,7 +257,7 @@ public final class AscentTheme {
         if (type.hasAllCreatureTypes() || !onTheme(c, theme, more)) {
             return false;
         }
-        final CardRarity r = c.getRarity();
+        final CardRarity r = StablePrint.rarity(c);
         if (r != CardRarity.Common && r != CardRarity.Uncommon) {
             return false;
         }

@@ -123,6 +123,14 @@ public class AscentSetupScreen extends StackPane {
         default void startRecipe(final AscentSeed.Recipe recipe) {
         }
 
+        /**
+         * Empezar una run de Estandar con el mazo de salida de un tema
+         * ({@link forge.neo.ascent.AscentDeckTheme}); la receta lo lleva. Sube la
+         * Ascension como cualquier run nueva.
+         */
+        default void startThemed(final AscentSeed.Recipe recipe) {
+        }
+
         void back();
     }
 
@@ -184,6 +192,25 @@ public class AscentSetupScreen extends StackPane {
      */
     private boolean draftStart = forge.neo.NeoSettings.getBool(DRAFT_SETTING, false)
             || Boolean.getBoolean("neo.ascent.setupDraft");
+    private static final String THEMED_SETTING = "ascentSetup.themed";
+    private static final String THEME_SETTING = "ascentSetup.theme";
+    /**
+     * <b>Mazo de salida de un tema</b> (Discord, 16-12-2026: <i>"dragon, sliver,
+     * vampire, mutate, evolve"</i>). Solo Estandar; se recuerdan la eleccion y el
+     * tema. {@code -Dneo.ascent.setupTheme=Dragon} lo deja puesto para
+     * capturarlo ("pick" = con la lista abierta y nada elegido), sin guardar.
+     */
+    private final String themeForTest = System.getProperty("neo.ascent.setupTheme");
+    private boolean themed = forge.neo.NeoSettings.getBool(THEMED_SETTING, false) || themeForTest != null;
+    /** El selector: uno para toda la pantalla, que se rehace entera en cada clic. */
+    private final AscentThemePicker themes = new AscentThemePicker(
+            themeForTest == null ? forge.neo.NeoSettings.get(THEME_SETTING, null)
+                    : "pick".equals(themeForTest) ? null : themeForTest, id -> {
+                forge.neo.NeoSettings.set(THEME_SETTING, id);
+                forge.neo.NeoSettings.save();
+                refreshFooter();
+            }, this::refreshFooter);
+
     private PaperCard commander;
     /** Donde se recuerda la pestanya del mazo de Commander. Sin {@code ascent.}: eso es la run. */
     private static final String PRECON_SETTING = "ascentSetup.precon";
@@ -273,6 +300,25 @@ public class AscentSetupScreen extends StackPane {
         } else if (preset.kind == forge.neo.ascent.AscentPool.Kind.SET) {
             poolSets.addAll(preset.sets);
         }
+    }
+
+    /**
+     * Las expansiones del bloque a medida, en una lista con casillas
+     * ({@link SetChecklist}, la de la Quest nueva). UNA para toda la pantalla,
+     * que se rehace entera en cada clic; null = aun no se ha abierto.
+     */
+    private SetChecklist poolList;
+    /**
+     * Lo que depende del pozo (cartas que deja, comandantes, temas) se recuenta
+     * al PARAR de marcar: cada combinacion nueva recorre las 95.000 impresiones.
+     */
+    private final javafx.animation.PauseTransition poolSettle =
+            new javafx.animation.PauseTransition(javafx.util.Duration.millis(350));
+    /** Se esta aplicando una marca: rebuild() no toca el desplazamiento. */
+    private boolean poolMarking;
+
+    {
+        poolSettle.setOnFinished(e -> poolMarked());
     }
 
     /** Solo pruebas: ya se ha pulsado "Al azar" por -Dneo.ascent.rollPool. */
@@ -438,6 +484,11 @@ public class AscentSetupScreen extends StackPane {
         }
         final AscentSeed.Recipe r = recipe();
         final boolean own = seedSource == SeedSource.CODE && ownDeck;
+        if (!own && r.hasTheme() && !forge.neo.ascent.AscentDeckTheme.ready()) {
+            // La lista de temas se esta leyendo: al llegar, la pantalla se rehace.
+            waitForThemes();
+            return NeoText.get("ascent.theme.loading");
+        }
         final String key = r.code() + (own ? "+own" : "") + "/" + seedSource;
         if (key.equals(checkedFor)) {
             return checkedProblem;
@@ -457,6 +508,9 @@ public class AscentSetupScreen extends StackPane {
             problem = NeoText.get(r.pool.problem(r.mode), forge.neo.ascent.AscentPool.MIN_CARDS);
         } else if (!own && r.hasPrecon() && forge.neo.ascent.AscentPrecons.find(r) == null) {
             problem = NeoText.get("ascent.seed.err.precon");
+        } else if (!own && r.hasTheme() && !forge.neo.ascent.AscentDeckTheme.fits(
+                forge.neo.ascent.AscentDeckTheme.of(r), r.pool, r.colours)) {
+            problem = NeoText.get("ascent.seed.err.theme");
         } else if (!own && r.hasCommander() && (AscentSeedDeck.commanderFor(r) == null
                 || r.hasPartner() && AscentSeedDeck.partnerFor(r) == null)) {
             problem = NeoText.get("ascent.seed.err.commander");
@@ -468,9 +522,21 @@ public class AscentSetupScreen extends StackPane {
 
     /** Empezar con lo que haya puesto: la semilla, o lo elegido en la pantalla. */
     private void startNow() {
+        // Un clic justo despues de marcar una expansion: primero se aplica, y si
+        // con eso ya no se puede empezar (o se cae el comandante), se queda aqui.
+        if (poolSettle.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+            final PaperCard had = commander;
+            poolMarked();
+            if (!canStart() || had != commander) {
+                return;
+            }
+        }
         if (seedSource == SeedSource.RANDOM && mode == AscentRun.Mode.STANDARD && draftStart) {
             actions.startDraft(AscentSeed.fresh(mode, ascension, AscentSeedDeck.NO_COLOURS, null, pool())
                     .withDraft(true).withWards(wards));
+        } else if (showingThemes()) {
+            actions.startThemed(AscentSeed.fresh(mode, ascension, colours, null, pool())
+                    .withTheme(themes.getPicked()).withWards(wards));
         } else if (seedSource == SeedSource.RANDOM && showingPrecons()) {
             forge.deck.Deck picked = precon;
             final List<forge.deck.Deck> all = precons();
@@ -507,6 +573,7 @@ public class AscentSetupScreen extends StackPane {
     private boolean canStart() {
         return seedSource == SeedSource.RANDOM
                 ? pool().problem(mode) == null && (!showingPrecons() || !precons().isEmpty())
+                        && (!showingThemes() || themes.getPicked() != null)
                 : recipe() != null && seedProblem() == null;
     }
 
@@ -652,6 +719,13 @@ public class AscentSetupScreen extends StackPane {
         } else if (r.draft) {
             box.getChildren().add(line(NeoText.get("ascent.seed.sum.draft")));
         } else {
+            if (r.hasTheme() && forge.neo.ascent.AscentDeckTheme.ready()) {
+                final String theme = forge.neo.ascent.AscentDeckTheme.of(r);
+                if (theme != null) {
+                    box.getChildren().add(line(NeoText.get("ascent.seed.sum.theme",
+                            forge.neo.ascent.AscentDeckTheme.label(theme))));
+                }
+            }
             box.getChildren().add(line(r.colours == AscentSeedDeck.NO_COLOURS
                     ? NeoText.get("ascent.seed.sum.coloursRandom") : coloursCaption(r.colours)));
         }
@@ -665,7 +739,8 @@ public class AscentSetupScreen extends StackPane {
                 for (final String c : r.pool.sets) {
                     names.add(editionName(c));
                 }
-                box.getChildren().add(line(NeoText.get("ascent.seed.sum.poolSets", String.join(", ", names))));
+                box.getChildren().add(line(NeoText.get("ascent.seed.sum.poolSets",
+                        forge.neo.ascent.AscentPoolPresets.some(names, ", ", 12))));
                 break;
             default:
                 box.getChildren().add(line(NeoText.get("ascent.seed.sum.poolAll")));
@@ -819,6 +894,11 @@ public class AscentSetupScreen extends StackPane {
         // rueda: -Dneo.ascent.setupBottom=true
         if (Boolean.getBoolean("neo.ascent.setupBottom")) {
             javafx.application.Platform.runLater(() -> javafx.application.Platform.runLater(() -> scroll.setVvalue(1)));
+            // Y otra vez cuando la lista de temas ya esta: llega despues y rehace la pantalla.
+            final javafx.animation.PauseTransition again =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.seconds(5));
+            again.setOnFinished(e -> scroll.setVvalue(1));
+            again.play();
         }
 
         getChildren().addAll(paper, body);
@@ -852,7 +932,13 @@ public class AscentSetupScreen extends StackPane {
         // Un hueco elastico arriba y otro abajo: el contenido sigue centrado
         // y los botones quedan al pie del pergamino, donde estan en todas las
         // pantallas (las notas de diseño, principio 12).
-        content.getChildren().add(stretch());
+        // Con la lista de expansiones abierta, no: el hueco cambia con lo que
+        // haya debajo y la lista se moveria al marcar.
+        final boolean picking = seedSource == SeedSource.RANDOM
+                && poolKind == forge.neo.ascent.AscentPool.Kind.SET;
+        if (!picking) {
+            content.getChildren().add(stretch());
+        }
 
         final Label title = new Label(NeoText.get("ascent.setup.title"));
         title.getStyleClass().add("ascent-act");
@@ -904,7 +990,11 @@ public class AscentSetupScreen extends StackPane {
             content.getChildren().add(copiesRow());
         } else {
             // Primero COMO se monta el mazo; los colores solo si lo genera el juego.
-            content.getChildren().addAll(label("ascent.setup.start"), draftRow());
+            content.getChildren().addAll(label("ascent.setup.startDeck"), draftRow());
+            if (showingThemes()) {
+                themes.update(pool(), colours);
+                content.getChildren().addAll(label("ascent.setup.theme"), themes);
+            }
             if (!draftStart) {
                 content.getChildren().addAll(label("ascent.setup.colours"), coloursBox());
             }
@@ -926,6 +1016,9 @@ public class AscentSetupScreen extends StackPane {
 
         content.getChildren().add(stretch());
         body.getChildren().setAll(scroll, footer());
+        if (poolMarking) {
+            return;
+        }
         if (kept > 0) {
             javafx.application.Platform.runLater(() -> scroll.setVvalue(kept));
         } else if (Boolean.getBoolean("neo.ascent.setupScrollEnd")) {
@@ -1001,31 +1094,68 @@ public class AscentSetupScreen extends StackPane {
     }
 
     /**
-     * <b>Mazo de salida: generado / drafteado de sobres</b> (Discord,
-     * 08-11-2026). Apagado de fabrica; se recuerda la ultima eleccion.
+     * <b>Mazo de salida: generado / de un tema / drafteado de sobres</b> (Discord,
+     * 08-11-2026 y 16-12-2026). Apagado de fabrica; se recuerda la ultima eleccion.
      */
     private Region draftRow() {
         final HBox row = new HBox(12);
         row.setAlignment(Pos.CENTER);
-        final Button off = choice(NeoText.get("ascent.setup.start.generated"), !draftStart);
-        off.setOnAction(e -> setDraftStart(false));
+        final Button off = choice(NeoText.get("ascent.setup.start.generated"), !draftStart && !themed);
+        off.setOnAction(e -> setStart(false, false));
+        final Button theme = choice(NeoText.get("ascent.setup.start.themed"), showingThemes());
+        theme.setId("ascent-themed-on");
+        theme.setOnAction(e -> setStart(false, true));
         final Button on = choice(NeoText.get("ascent.setup.start.draft"), draftStart);
         on.setId("ascent-draft-on");
-        on.setOnAction(e -> setDraftStart(true));
-        row.getChildren().addAll(off, on);
+        on.setOnAction(e -> setStart(true, false));
+        row.getChildren().addAll(off, theme, on);
         final VBox box = new VBox(6, row, line(draftStart
                 ? NeoText.get("ascent.setup.start.draft.desc", forge.neo.ascent.AscentDraft.PACKS,
                         forge.neo.ascent.AscentDraft.PACK_SIZE, forge.neo.ascent.AscentDraft.PICKS_PER_PACK)
+                : themed ? NeoText.get("ascent.setup.start.themed.desc", forge.neo.ascent.AscentDeckTheme.THEMED)
                 : NeoText.get("ascent.setup.start.generated.desc")));
         box.setAlignment(Pos.CENTER);
         return box;
     }
 
-    private void setDraftStart(final boolean on) {
-        draftStart = on;
-        forge.neo.NeoSettings.setBool(DRAFT_SETTING, on);
+    private void setStart(final boolean draft, final boolean theme) {
+        draftStart = draft;
+        themed = theme;
+        forge.neo.NeoSettings.setBool(DRAFT_SETTING, draft);
+        forge.neo.NeoSettings.setBool(THEMED_SETTING, theme);
         forge.neo.NeoSettings.save();
         rebuild();
+    }
+
+    /** Se esta montando una run nueva de Estandar con mazo de tema. */
+    private boolean showingThemes() {
+        return seedSource == SeedSource.RANDOM && mode == AscentRun.Mode.STANDARD && themed && !draftStart;
+    }
+
+    private boolean waitingThemes;
+
+    /** Para un codigo con tema: la lista, en otro hilo, y al llegar se rehace la pantalla. */
+    private void waitForThemes() {
+        if (waitingThemes) {
+            return;
+        }
+        waitingThemes = true;
+        final Thread t = new Thread(() -> {
+            forge.neo.ascent.AscentDeckTheme.names("");
+            javafx.application.Platform.runLater(() -> {
+                waitingThemes = false;
+                rebuild();
+            });
+        }, "ascent-themes");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Elegir un tema solo cambia si se puede empezar: el pie, y nada mas. */
+    private void refreshFooter() {
+        if (body.getChildren().size() == 2) {
+            body.getChildren().set(1, footer());
+        }
     }
 
     private void setMelee(final boolean on) {
@@ -1900,34 +2030,19 @@ public class AscentSetupScreen extends StackPane {
             unRow.setAlignment(Pos.CENTER);
             box.getChildren().add(unRow);
         } else if (poolKind == forge.neo.ascent.AscentPool.Kind.SET) {
-            // Un bloque a medida (Discord, 03-10-2026): se anyaden con el
-            // desplegable y cada una sale como una pastilla; clicarla la quita.
-            final Region adder = editionBox(null, true, c -> {
-                if (!poolSets.contains(c)) {
-                    poolSets.add(c);
-                    poolChanged();
-                }
-            });
-            ((javafx.scene.control.ComboBox<?>) adder).setPromptText(NeoText.get("ascent.pool.add"));
-            final HBox pick = new HBox(10, adder);
-            pick.setAlignment(Pos.CENTER);
-            box.getChildren().add(pick);
-            if (!poolSets.isEmpty()) {
-                final javafx.scene.layout.FlowPane chips = new javafx.scene.layout.FlowPane(6, 6);
-                chips.setAlignment(Pos.CENTER);
-                chips.setMaxWidth(UiScale.px(720));
-                for (final String code : pool().sets) {
-                    final Button chip = new Button(editionName(code) + "  \u00d7");
-                    chip.getStyleClass().add("ascent-set-chip");
-                    chip.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("ascent.pool.remove")));
-                    chip.setOnAction(ev -> {
-                        poolSets.remove(code);
-                        poolChanged();
-                    });
-                    chips.getChildren().add(chip);
-                }
-                box.getChildren().add(chips);
+            // Un bloque a medida (Discord, 03-10-2026), en la lista con casillas de
+            // la Quest (17-12-2026). Las Un-sets salen tambien aqui.
+            if (poolList == null) {
+                poolList = new SetChecklist(poolSets, new SetChecklist.Style(
+                        "ascent-set-box", "ascent-set-chip", "ascent-info-text", "ascent-button"),
+                        poolSettle::playFromStart);
+                poolList.setMaxWidth(UiScale.px(1100));
+                poolList.setEditions(forge.neo.ascent.AscentPool.pickableEditions());
             }
+            poolList.sync();
+            final javafx.scene.layout.FlowPane tools = poolList.tools(Pos.CENTER);
+            tools.setMaxWidth(UiScale.px(1100));
+            box.getChildren().addAll(tools, poolList);
         }
         if (poolKind != forge.neo.ascent.AscentPool.Kind.ALL) {
             final forge.neo.ascent.AscentPool p = pool();
@@ -1941,7 +2056,18 @@ public class AscentSetupScreen extends StackPane {
             info.getStyleClass().add(problem != null ? "ascent-info-duel" : "ascent-hint");
             info.setWrapText(true);
             info.setMaxWidth(UiScale.px(620));
-            box.getChildren().add(info);
+            final boolean picking = poolKind == forge.neo.ascent.AscentPool.Kind.SET;
+            if (picking) {
+                // El mismo alto con una linea que con dos: al marcar nada se mueve.
+                info.setMinHeight(UiScale.px(44));
+                info.setAlignment(Pos.CENTER);
+                info.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+                // Encima de la lista: debajo, en una pantalla baja queda fuera de
+                // la vista y Empezar sale apagado sin decir por que.
+                box.getChildren().add(box.getChildren().indexOf(poolList), info);
+            } else {
+                box.getChildren().add(info);
+            }
             // Solo Un-sets: se avisa, pero se deja empezar (es cosa del jugador).
             final String warn = p.warning();
             if (warn != null) {
@@ -1953,9 +2079,11 @@ public class AscentSetupScreen extends StackPane {
                 box.getChildren().add(w);
             }
             // Guardarla, si vale para una run y no esta ya.
-            if (problem == null && forge.neo.ascent.AscentPoolPresets.canSave(p)) {
+            final boolean canSave = problem == null && forge.neo.ascent.AscentPoolPresets.canSave(p);
+            if (canSave || picking) {
                 final Button save = choice(NeoText.get("ascent.pool.save"), false);
                 save.setId("ascent-pool-save");
+                save.setDisable(!canSave);
                 save.setOnAction(e -> {
                     forge.neo.ascent.AscentPoolPresets.save(pool());
                     poolChanged();
@@ -1989,7 +2117,7 @@ public class AscentSetupScreen extends StackPane {
         for (final String c : p.sets) {
             names.add(editionName(c));
         }
-        return String.join("\n", names);
+        return forge.neo.ascent.AscentPoolPresets.some(names, "\n", 25);
     }
 
     /** "Zendikar (ZEN)", o el codigo si el motor no la conoce. */
@@ -2004,19 +2132,9 @@ public class AscentSetupScreen extends StackPane {
 
     /** Un desplegable de expansiones, de la mas vieja a la mas nueva. */
     private Region editionBox(final String selected, final java.util.function.Consumer<String> onPick) {
-        return editionBox(selected, false, onPick);
-    }
-
-    /**
-     * Con {@code withUn}, tambien las Un-sets: solo para el bloque a medida
-     * ({@code AscentPool.pickableEditions}); el desde/hasta no las ofrece.
-     */
-    private Region editionBox(final String selected, final boolean withUn,
-                              final java.util.function.Consumer<String> onPick) {
         final javafx.scene.control.ComboBox<forge.card.CardEdition> box = new javafx.scene.control.ComboBox<>();
         box.getStyleClass().add("team-combo");
-        box.getItems().addAll(withUn ? forge.neo.ascent.AscentPool.pickableEditions()
-                : forge.neo.ascent.AscentPool.editions());
+        box.getItems().addAll(forge.neo.ascent.AscentPool.editions());
         box.setVisibleRowCount(16);
         box.setPrefWidth(UiScale.px(300));
         box.setConverter(new javafx.util.StringConverter<>() {
@@ -2050,8 +2168,23 @@ public class AscentSetupScreen extends StackPane {
         return box;
     }
 
+    /** Se ha parado de marcar expansiones: lo demas de la pantalla, sin que la lista se mueva. */
+    private void poolMarked() {
+        final double before = poolList.localToScene(0, 0).getY();
+        final Runnable focus = poolList.keepFocus(this);
+        poolMarking = true;
+        try {
+            poolChanged();
+        } finally {
+            poolMarking = false;
+        }
+        focus.run();
+        SetChecklist.holdStill(poolList, before);
+    }
+
     /** Al cambiar el pozo: el comandante elegido puede haberse quedado fuera. */
     private void poolChanged() {
+        poolSettle.stop();
         if (commander != null && !pool().allows(commander)) {
             commander = null;
         }

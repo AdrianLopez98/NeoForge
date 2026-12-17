@@ -396,8 +396,20 @@ public final class NeoCommanderDuels {
         }
         // Y los staples, con tope de incoloros: sin el, de "lo que se juega en
         // cualquier mazo" salen sobre todo artefactos, que caben en todos.
+        // Sin ese tope si el comandante ES incoloro (Kozilek): sus staples son
+        // todos incoloros, y con 14 se quedaba sin candidatas.
         addWeighted(candidates, seen, AscentSynergy.popularity(), CANDIDATES,
-                format, identity, maxRarity, quota, STAPLE_COLOURLESS);
+                format, identity, maxRarity, quota,
+                identity.isColorless() ? Integer.MAX_VALUE : STAPLE_COLOURLESS);
+        // Y SI AUN ASI NO LLEGAN, de todo lo de sus colores (17-12-2026). Es lo
+        // que haria el montador (addRandomCards), pero el suyo baraja con un azar
+        // SIN SEMILLA: el mismo codigo de Ascenso daba otro mazo cada vez. Aqui,
+        // con MyRandom y mirando la rareza.
+        final int missing = GeneratedDecks.ENOUGH_SPELLS - GeneratedDecks.spells(candidates, identity);
+        if (missing > 0) {
+            addWeighted(candidates, seen, catalogue(), candidates.size() + missing,
+                    format, identity, maxRarity, quota, Integer.MAX_VALUE);
+        }
 
         final List<PaperCard> pool = GeneratedDecks.limitToBracket(candidates, cmd, null, maxBracket);
         final CardThemedCommanderDeckBuilder gen =
@@ -415,6 +427,18 @@ public final class NeoCommanderDuels {
         // Ver GeneratedDecks. Antes que enforceStarterRarity, que es rara.
         GeneratedDecks.fixCopyLimits(deck, format);
         return deck;
+    }
+
+    /** Todas las cartas que no son tierra, con el mismo peso y por nombre (el orden no puede ser el de carga). */
+    private static List<Map.Entry<PaperCard, Integer>> catalogue() {
+        final List<Map.Entry<PaperCard, Integer>> out = new ArrayList<>();
+        for (final PaperCard c : FModel.getMagicDb().getCommonCards().getUniqueCards()) {
+            if (!c.getRules().getType().isLand()) {
+                out.add(Map.entry(c, 1));
+            }
+        }
+        out.sort(java.util.Comparator.comparing(e -> e.getKey().getName()));
+        return out;
     }
 
     /**

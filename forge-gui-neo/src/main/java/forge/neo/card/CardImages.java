@@ -533,7 +533,9 @@ public final class CardImages {
                     return;
                 }
                 final File localized = findLocalized(imageKey);
-                if (localized != null) {
+                // Las de aqui abajo, si son un fichero vacio de una descarga
+                // cortada, se borran y cuentan como que no estan: ver BrokenImage.
+                if (localized != null && !BrokenImage.discard(localized)) {
                     decode(imageKey, localized);
                     return;
                 }
@@ -550,14 +552,14 @@ public final class CardImages {
                 for (final ImageQuality q : ImageQuality.lookupOrder()) {
                     final File exact = imageKey.startsWith(ImageKeys.CARD_PREFIX)
                             ? exactOnDisk(q, imageKey) : (q == ImageQuality.NORMAL ? findOnDisk(imageKey) : null);
-                    if (exact != null && exact.exists()) {
+                    if (exact != null && exact.exists() && !BrokenImage.discard(exact)) {
                         file = exact;
                         break;
                     }
                     // Sin la impresion exacta: el arte bajado de antemano para
                     // jugar sin internet, si esta. Ver OfflineArt.
                     final File art = OfflineArt.find(imageKey, false, q.artDir());
-                    if (art != null && art.exists()) {
+                    if (art != null && art.exists() && !BrokenImage.discard(art)) {
                         file = art;
                         fallback = true;
                         break;

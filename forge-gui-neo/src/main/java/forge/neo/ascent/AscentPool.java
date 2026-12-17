@@ -589,6 +589,21 @@ public final class AscentPool {
         return p == null ? card : p;
     }
 
+    /**
+     * La rareza de esa carta <b>en esta run</b>, que es una regla y no un
+     * dibujo: en que cubo de premios cae, si vale para el mazo de salida, lo que
+     * cuesta en la tienda. Con expansiones elegidas, la de su impresion de ahi;
+     * con todas, la de {@link StablePrint}. Nunca {@code getRarity()} de la
+     * carta que se ensenya: esa la mueve el arte preferido de cada jugador.
+     */
+    public CardRarity rarity(final PaperCard card) {
+        if (card == null) {
+            return null;
+        }
+        final PaperCard p = isAll() ? null : index().byName.get(card.getName());
+        return p == null ? StablePrint.rarity(card) : p.getRarity();
+    }
+
     /** Cuantos hechizos (cartas con coste, sin tierras) entran. */
     public int spellCount() {
         return isAll() ? Integer.MAX_VALUE : index().spells.size();
@@ -663,7 +678,7 @@ public final class AscentPool {
         final List<Integer> goneCopies = new ArrayList<>();
         int lands = 0;
         final CardPool keep = new CardPool();
-        for (final Map.Entry<PaperCard, Integer> e : main) {
+        for (final Map.Entry<PaperCard, Integer> e : StablePrint.inOrder(main)) {
             final PaperCard c = e.getKey();
             final boolean fits = !singleton
                     || c.getRules().getColorIdentity().hasNoColorsExcept(colours);
@@ -777,7 +792,7 @@ public final class AscentPool {
     private static PaperCard closest(final PaperCard old, final List<PaperCard> candidates,
                                      final Set<String> used, final Random rnd) {
         final int cmc = old.getRules().getManaCost().getCMC();
-        final CardRarity rarity = bucket(old.getRarity());
+        final CardRarity rarity = bucket(StablePrint.rarity(old));
         final boolean creature = old.getRules().getType().isCreature();
         List<PaperCard> best = new ArrayList<>();
         int bestScore = Integer.MAX_VALUE;

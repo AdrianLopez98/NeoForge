@@ -359,6 +359,7 @@ public final class GeneratedDecks {
                 candidates.add(c);
             }
         }
+        fillShort(candidates, commander, partner, format, taken);
         final List<PaperCard> pool = limitToBracket(candidates, commander, partner, maxBracket);
 
         final CardThemedCommanderDeckBuilder gen =
@@ -376,6 +377,65 @@ public final class GeneratedDecks {
             deck.get(DeckSection.Commander).add(partner);
         }
         return deck;
+    }
+
+    /** Con menos hechizos que estos, el montador de Forge rellena al azar (usa unos 65). */
+    public static final int ENOUGH_SPELLS = 85;
+
+    /**
+     * Cuantas de estas puede usar el montador: ni tierras ni de otro color, que
+     * las descarta el (de las 256 de Tevesh Szat, casi todas son de los colores
+     * de los companeros con que se juega).
+     */
+    public static int spells(final List<PaperCard> cards, final ColorSet identity) {
+        int n = 0;
+        for (final PaperCard c : cards) {
+            if (!c.getRules().getType().isLand()
+                    && c.getRules().getColorIdentity().hasNoColorsExcept(identity)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * Si los candidatos no llegan para un mazo (Tevesh Szat con Keleth: la
+     * matriz conoce muy pocas cartas de SUS colores), los completa con lo que mas se
+     * juega de sus colores.
+     *
+     * <p>Sin esto los completaba el montador ({@code addRandomCards}) con
+     * cualquier carta, y <b>con un azar sin semilla</b>: el mismo codigo de
+     * Ascenso daba otro mazo cada vez (17-12-2026).
+     */
+    private static void fillShort(final List<PaperCard> candidates, final PaperCard commander,
+                                  final PaperCard partner, final DeckFormat format, final Set<String> taken) {
+        final ColorSet identity = ColorSet.fromMask(commander.getRules().getColorIdentity().getColor()
+                | (partner == null ? 0 : partner.getRules().getColorIdentity().getColor()));
+        final int missing = ENOUGH_SPELLS - spells(candidates, identity);
+        if (missing <= 0) {
+            return;
+        }
+        final Set<String> seen = new HashSet<>(taken);
+        for (final PaperCard c : candidates) {
+            seen.add(normalized(c.getName()));
+        }
+        final Map<String, Integer> weight = new HashMap<>();
+        for (final Map.Entry<PaperCard, Integer> e : AscentSynergy.popularity()) {
+            weight.merge(e.getKey().getName(), e.getValue(), Math::max);
+        }
+        final List<Map.Entry<PaperCard, Integer>> rest = new ArrayList<>();
+        for (final PaperCard c : FModel.getMagicDb().getCommonCards().getUniqueCards()) {
+            if (!c.getRules().getType().isLand() && format.isLegalCard(c) && !notForDecks(c)
+                    && c.getRules().getColorIdentity().hasNoColorsExcept(identity)
+                    && !c.getRules().getAiHints().getRemAIDecks()
+                    && !seen.contains(normalized(c.getName()))) {
+                rest.add(Map.entry(c, weight.getOrDefault(c.getName(), 1)));
+            }
+        }
+        // Por nombre antes de sortear: el orden de carga no puede decidir nada.
+        rest.sort(java.util.Comparator.comparing(e -> e.getKey().getName()));
+        final List<PaperCard> order = weightedOrder(rest);
+        candidates.addAll(order.subList(0, Math.min(missing, order.size())));
     }
 
     /**
@@ -403,6 +463,15 @@ public final class GeneratedDecks {
      * entre 1 y 3, igual que alli. El bracket lo calcula el motor
      * ({@code CommanderBracketCalculator}).
      *
+     * <p><b>Salvo si el comandante ya se pasa EL SOLO</b> (17-12-2026): Grand
+     * Arbiter Augustin IV es un <i>game changer</i>, o sea bracket 3, y con
+     * techo 2 no entraba NI UNA carta. El montador se quedaba sin candidatas y
+     * rellenaba el mazo con cartas al azar, con un azar que encima no lleva
+     * semilla ({@code CardThemedDeckBuilder.addRandomCards}): un mazo sin
+     * sentido, y distinto cada vez con el mismo codigo de Ascenso. Su potencia
+     * ya la ha elegido el jugador; lo que se limita es lo demas, asi que las
+     * cartas se juzgan sin contarlo a el.
+     *
      * @param partner el segundo comandante, o null
      */
     public static List<PaperCard> limitToBracket(final List<PaperCard> cards, final PaperCard commander,
@@ -414,6 +483,9 @@ public final class GeneratedDecks {
         Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         names.addAll(CommanderBracketCalculator.getCardNames(commander));
         names.addAll(CommanderBracketCalculator.getCardNames(partner));
+        if (CommanderBracketCalculator.calculate(names).getBracket() > maxBracket) {
+            names.clear();
+        }
         for (final PaperCard c : cards) {
             final Set<String> next = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             next.addAll(names);
@@ -703,11 +775,24 @@ public final class GeneratedDecks {
      * dice con todas las letras, que una ilegal.
      */
     private static PaperCard mostCommonBasic(final CardPool pool, final DeckFormat format) {
+        // Por NOMBRE, y a igualdad el primero por orden alfabetico: el mazo
+        // reparte las basicas entre varios artes y se recorre en un orden que
+        // depende de la impresion, asi que contando impresiones el mismo codigo
+        // de Ascenso rellenaba con otra basica segun el arte preferido
+        // (17-12-2026, ver ascent.StablePrint).
+        final Map<String, Integer> copies = new java.util.TreeMap<>();
+        final Map<String, PaperCard> prints = new HashMap<>();
+        for (final Map.Entry<PaperCard, Integer> e : pool) {
+            if (e.getKey().getRules().getType().isBasicLand()) {
+                copies.merge(e.getKey().getName(), e.getValue(), Integer::sum);
+                prints.put(e.getKey().getName(), e.getKey());
+            }
+        }
         PaperCard best = null;
         int most = 0;
-        for (final Map.Entry<PaperCard, Integer> e : pool) {
-            if (e.getKey().getRules().getType().isBasicLand() && e.getValue() > most) {
-                best = e.getKey();
+        for (final Map.Entry<String, Integer> e : copies.entrySet()) {
+            if (e.getValue() > most) {
+                best = prints.get(e.getKey());
                 most = e.getValue();
             }
         }

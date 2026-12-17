@@ -123,7 +123,8 @@ public interface RoguePrompts {
     /** Un cofre: dos botines, o saltar ({@code ChestDialog}). */
     ChestAnswer chest(List<ChestEffect> choices, RogueRun run, int rerolls);
 
-    /** El bazar ({@code BazaarDialog}). {@code rerollLabel} null = sin volver a tirar. */
+    /** El bazar ({@code BazaarDialog}). {@code rerollLabel} ya en nuestro idioma
+     *  ({@link RogueText#rerollLabel}); null = sin volver a tirar. */
     BazaarAnswer bazaar(List<BazaarItem> items, RogueRun run, String title, String rerollLabel,
                         boolean rerollEnabled, int tab);
 

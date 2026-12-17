@@ -553,7 +553,9 @@ public final class AscentRewards {
                     || c.getRules().getType().isBasicLand()) {
                 continue;
             }
-            if (!rarityFits(c.getRarity(), act)) {
+            // La rareza es regla: la de la run, no la del arte (AscentPool.rarity).
+            final CardRarity rarity = run.getPool().rarity(raw);
+            if (!rarityFits(rarity, act)) {
                 continue;
             }
             final ColorSet id = c.getRules().getColorIdentity();
@@ -568,8 +570,8 @@ public final class AscentRewards {
             // Dual o triple, o buena de verdad. Una tierra infrecuente que solo
             // produce un color y entra girada no es un premio, es un hueco.
             if (id.countColors() < 2
-                    && c.getRarity() != CardRarity.Rare
-                    && c.getRarity() != CardRarity.MythicRare) {
+                    && rarity != CardRarity.Rare
+                    && rarity != CardRarity.MythicRare) {
                 continue;
             }
             if (owned != null && owned.full(run, c)) {
@@ -748,8 +750,9 @@ public final class AscentRewards {
      * deja de ser una eleccion. Dos de tres tematicas y una suelta es lo que
      * mantiene la decision viva.
      *
-     * <p>⚠️ En Estandar esto no hace nada — no hay comandante, asi que el cubo
-     * sinergico se queda vacio y el sorteo es el de siempre.
+     * <p>⚠️ En Estandar solo cuenta si la run empezo con un TEMA
+     * ({@link AscentDeckTheme}, 17-12-2026), que hace de comandante. Sin el, el
+     * cubo sinergico se queda vacio y el sorteo es el de siempre.
      */
     public static double synergyChance(final double climb) {
         final double c = Math.max(0.0, Math.min(1.0, climb));
@@ -794,8 +797,12 @@ public final class AscentRewards {
                 return uncommon.isEmpty() && rare.isEmpty() && mythic.isEmpty();
             }
 
-            void add(final PaperCard c) {
-                switch (c.getRarity()) {
+            /** Con la rareza de la RUN, no la de la impresion que se ensenya ({@link AscentPool#rarity}). */
+            void add(final PaperCard c, final CardRarity rarity) {
+                if (rarity == null) {
+                    return;
+                }
+                switch (rarity) {
                     case Uncommon:
                         uncommon.add(c);
                         break;
@@ -945,11 +952,14 @@ public final class AscentRewards {
         final Owned have = mine == null ? null : new Owned(mine);
         final Set<String> changers = gameChangerNames();
         // Lo que pega con TU comandante, segun los mazos reales que trae Forge.
-        // Vacio en Estandar (no hay comandante) y vacio tambien si la matriz no
+        // Vacio en Estandar sin tema (no hay comandante) y vacio tambien si la matriz no
         // conoce al tuyo, que es el caso normal: entonces el premio se sortea
         // como se sorteaba antes de todo esto.
         final Set<String> synergy = run.getMode() == AscentRun.Mode.COMMANDER && mine != null
                 ? AscentSynergy.namesFor(mine.getCommanders())
+                // En Estandar, el tema elegido al montar la run (AscentDeckTheme):
+                // asi las cartas fuertes del tema van llegando segun subes.
+                : run.getMode() == AscentRun.Mode.STANDARD ? AscentDeckTheme.names(run.getTheme())
                 : Set.of();
         final Pools out = new Pools();
         // Todas las tematicas por NOMBRE, tambien los gamechangers (que van a
@@ -998,11 +1008,12 @@ public final class AscentRewards {
             // es un subconjunto del general, y tiene que serlo — si la carta
             // solo estuviera en el sinergico, apagarlo la haria desaparecer del
             // premio en vez de dejar de favorecerla.
-            out.all.add(c);
+            final CardRarity rarity = run.getPool().rarity(raw);
+            out.all.add(c, rarity);
             if (synergy.contains(c.getName())) {
-                out.synergy.add(c);
+                out.synergy.add(c, rarity);
             } else {
-                out.open.add(c);
+                out.open.add(c, rarity);
             }
         }
         return out;
@@ -1127,7 +1138,7 @@ public final class AscentRewards {
      * manyana entraria sola. Las tierras ya se han filtrado antes, asi que aqui
      * "sin coste de mana" solo deja fuera lo que de verdad no se puede lanzar.
      */
-    private static boolean castable(final PaperCard c) {
+    static boolean castable(final PaperCard c) {
         final forge.card.mana.ManaCost cost = c.getRules().getManaCost();
         // Las de apuesta no: el motor las quita del mazo al empezar la partida.
         return cost != null && !cost.isNoCost() && !AscentPool.isAnte(c);

@@ -100,10 +100,37 @@ public class NeoImageFetcher extends ImageFetcher {
         return ms <= 0 ? 0 : (ms + 999) / 1000;
     }
 
+    /** Lo que fallo una vez y se puede volver a pedir. Ver {@link forge.neo.card.FetchRetry}. */
+    private final forge.neo.card.FetchRetry retry = new forge.neo.card.FetchRetry();
+
+    /**
+     * El de Forge, salvo si esa imagen ya fallo en esta sesion: Forge la da por
+     * "bajandose" para siempre y se volveria sin hacer nada. Entonces se repite
+     * la descarga que no salio.
+     */
+    @Override
+    public void fetchImage(final String imageKey, final Callback callback) {
+        if (FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER)) {
+            final Runnable again = retry.again(imageKey, this::getDownloadTask);
+            if (again != null) {
+                ThreadUtil.getServicePool().submit(again);
+                return;
+            }
+        }
+        retry.asking(imageKey);
+        try {
+            super.fetchImage(imageKey, callback);
+        } finally {
+            retry.asked();
+        }
+    }
+
     @Override
     protected Runnable getDownloadTask(final String[] downloadUrls, final String destPath,
                                        final Runnable notifyObservers) {
+        final String imageKey = retry.current();
         return () -> {
+            retry.start();
             if (DEBUG) {
                 System.out.println("[neo-img] tarea para " + destPath
                         + " con " + downloadUrls.length + " url(s)");
@@ -125,8 +152,12 @@ public class NeoImageFetcher extends ImageFetcher {
                     } catch (final IOException e) {
                         System.err.println("[neo-img] fallo al descargar " + destPath
                                 + " desde " + url + ": " + e);
+                        if (!url.startsWith(ForgeConstants.URL_CARDFORGE)) {
+                            retry.transientFailure();
+                        }
                     }
                 }
+                retry.exhausted(imageKey, downloadUrls, destPath, notifyObservers);
                 System.err.println("[neo-img] agotadas las " + downloadUrls.length
                         + " url(s) sin exito para " + destPath);
             } catch (final Throwable t) {
@@ -364,6 +395,7 @@ public class NeoImageFetcher extends ImageFetcher {
             return false;
         }
         if (ScryfallRateLimiter.shouldSkip(urlToDownload)) {
+            retry.transientFailure();
             return false;
         }
 
@@ -387,6 +419,9 @@ public class NeoImageFetcher extends ImageFetcher {
         if (connection instanceof HttpURLConnection http) {
             final int code = http.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
+                if (code == 429 || code >= 500) {
+                    retry.transientFailure();
+                }
                 if (code == 429 && ScryfallRateLimiter.isApiUrl(urlToDownload)) {
                     System.err.println("[neo] Scryfall nos ha limitado. Pausando descargas.");
                     // El Retry-After manda; si no viene, el motor pone su

@@ -156,7 +156,7 @@ final class NeoAppRogue {
         final java.util.List<forge.item.PaperCard> some = new java.util.ArrayList<>(pool.subList(0, Math.min(7, pool.size())));
         switch (what) {
             case "reward" -> dialogs.cardReward(Localizer.getInstance().getMessage("lblRogueChooseRewards"), some, 3,
-                "Reroll: 2", 2, true, 8);
+                "Reroll (2 left): 3", 3, true, 8);
             case "choose" -> dialogs.chooseCards(Localizer.getInstance().getMessage("lblRogueCardSelection"),
                 Localizer.getInstance().getMessage("lblRogueChooseOneToRemove"), some, 1, 1, run, null);
             case "bazaar" -> {
@@ -164,7 +164,8 @@ final class NeoAppRogue {
                 for (final forge.item.PaperCard c : some) {
                     items.add(forge.gamemodes.rogue.effect.BazaarItem.forCard(c).withPrice(3, 4));
                 }
-                dialogs.bazaar(items, run, Localizer.getInstance().getMessage("lblRogueBazaar"), "Reroll: 0", true, 0);
+                dialogs.bazaar(items, run, Localizer.getInstance().getMessage("lblRogueBazaar"), 
+                    forge.neo.rogue.RogueText.rerollLabel("Reroll (1 left): 3", 3), true, 0);
             }
             case "chest" -> {
                 final java.util.List<forge.gamemodes.rogue.effect.ChestEffect> all =

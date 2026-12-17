@@ -164,7 +164,7 @@ public final class RogueStartScreen extends RogueScreen {
         HBox.setHgrow(gap, Priority.ALWAYS);
         final HBox footer = new HBox(10, aether, history);
         // El "Unlock All" de Forge, solo con el modo desarrollador (Discord, 07-12-2026).
-        // Dura hasta cerrar el juego: el flag de Forge no se guarda.
+        // Se guarda (Forge #13358) y se quita con el mismo boton.
         // -Dneo.rogue.devButton=true lo ensenya sin tocar los ajustes; =press ademas lo pulsa.
         final String devFlag = System.getProperty("neo.rogue.devButton", "");
         if (NeoSettings.devMode() || !devFlag.isEmpty()) {

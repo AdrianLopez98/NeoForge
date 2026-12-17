@@ -36,6 +36,12 @@ import forge.item.PaperCard;
  *       Java ({@code seedprint}) que calcula las mismas huellas por su cuenta, y
  *       tienen que coincidir linea a linea. Eso es lo que hace un jugador al
  *       pegar el codigo de otro.</li>
+ *   <li><b>Y con OTRO ARTE</b> (17-12-2026): dos procesos mas, con otra politica
+ *       de arte en Ajustes y con favoritos. El mismo codigo tiene que dar las
+ *       mismas cartas, premios y precios ({@link #cardsOf}): el arte es dibujo.
+ *       En procesos aparte porque los temas, los rivales y los generados se
+ *       calculan una vez y se quedan con las impresiones de la primera
+ *       politica. Ver {@link StablePrint}.</li>
  * </ol>
  */
 public final class AscentSeedCheck {
@@ -59,8 +65,24 @@ public final class AscentSeedCheck {
                 AscentPool.ALL, 0x0F0E0D0C0BL, v));
         out.add(new AscentSeed.Recipe(AscentRun.Mode.COMMANDER, 0, AscentSeedDeck.NO_COLOURS,
                 "Krenko, Mob Boss", AscentPool.ALL, 0x0055AA55AAL, v));
+        // Los casos en que el montador se quedaba sin candidatas y rellenaba
+        // con un azar sin semilla (17-12-2026): un comandante que ya se pasa el
+        // solo del bracket, y uno incoloro. Ver NeoCommanderDuels.build.
+        out.add(new AscentSeed.Recipe(AscentRun.Mode.COMMANDER, 0, AscentSeedDeck.NO_COLOURS,
+                "Grand Arbiter Augustin IV", AscentPool.ALL, 0x0031415926L, v));
+        out.add(new AscentSeed.Recipe(AscentRun.Mode.COMMANDER, 0, AscentSeedDeck.NO_COLOURS,
+                "Kozilek, Butcher of Truth", AscentPool.ALL, 0x0027182818L, v));
+        // Y una pareja cuyo pozo es casi todo de otros colores (GeneratedDecks.fillShort).
+        out.add(new AscentSeed.Recipe(AscentRun.Mode.COMMANDER, 0, AscentSeedDeck.NO_COLOURS,
+                "Tevesh Szat, Doom of Fools", "Keleth, Sunmane Familiar", AscentPool.ALL, 0x0016180339L, v));
         out.add(new AscentSeed.Recipe(AscentRun.Mode.STANDARD, 0, AscentSeedDeck.NO_COLOURS, null,
                 AscentPool.range("LEA", "4ED"), 0x00DEADBEEFL, v));
+        // El mazo de salida de un tema, con colores y sin ellos: la lista de
+        // temas se calcula una vez por proceso, y tiene que dar lo mismo.
+        out.add(new AscentSeed.Recipe(AscentRun.Mode.STANDARD, 0, AscentSeedDeck.NO_COLOURS, null,
+                AscentPool.ALL, 0x0012344321L, v).withTheme("Dragon"));
+        out.add(new AscentSeed.Recipe(AscentRun.Mode.STANDARD, 0, forge.card.MagicColor.GREEN, null,
+                AscentPool.ALL, 0x0043211234L, v).withTheme("kw:Evolve"));
         // Un reto de la semana con su tema: el otro proceso lo tiene que sacar
         // igual (mismos dos mundos, mismo pozo, misma run).
         out.add(AscentSeed.weekly(LocalDate.of(2026, 10, 5)));
@@ -114,7 +136,7 @@ public final class AscentSeedCheck {
         check(!other.equals(here.get(0)), "otra semilla, otra run");
 
         // Y otro proceso, que es lo que hace quien pega el codigo.
-        final List<String> there = child();
+        final List<String> there = child("");
         if (there == null) {
             check(false, "el segundo proceso no ha contestado");
         } else {
@@ -130,16 +152,191 @@ public final class AscentSeedCheck {
             }
         }
 
+        otherArt();
+
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de la semilla han fallado");
         }
     }
 
+    /** La politica de arte del proceso hijo: {@code latest}, {@code core} y {@code fav}, las que se quieran. */
+    private static final String ART = "neo.seed.art";
+
+    /** Las politicas que se comparan: la de fabrica, y dos que eligen otra impresion para miles de cartas. */
+    private static final String[] ARTS = {"latest+core", "latest+fav", "original"};
+
+    /** Las recetas que se comparan con otro arte: las de siempre, las dos del informe y unas cuantas mas. */
+    private static List<AscentSeed.Recipe> artRecipes() {
+        final String v = AscentSeed.currentVersion();
+        final List<AscentSeed.Recipe> out = new ArrayList<>(recipes());
+        for (final String code : new String[] {"G4NAMWFN", "S26PJS3Z"}) {
+            out.add(new AscentSeed.Recipe(AscentRun.Mode.STANDARD, 0, AscentSeedDeck.NO_COLOURS, null,
+                    AscentPool.ALL, AscentSeed.seedOf(code), v));
+        }
+        out.add(new AscentSeed.Recipe(AscentRun.Mode.COMMANDER, 3, AscentSeedDeck.NO_COLOURS, null,
+                AscentPool.range("ZEN", "M15"), 0x0077665544L, v));
+        // Para buscar a mano: N semillas mas de cada modo.
+        for (int i = 1; i <= Integer.getInteger("neo.seed.art.extra", 0); i++) {
+            final long seed = (i * 0x9E3779B97F4AL) & AscentSeed.MASK;
+            out.add(new AscentSeed.Recipe(AscentRun.Mode.STANDARD, i % 4, AscentSeedDeck.NO_COLOURS, null,
+                    i % 5 == 0 ? AscentPool.range("ZEN", "M15") : AscentPool.ALL, seed, v));
+            out.add(new AscentSeed.Recipe(AscentRun.Mode.COMMANDER, i % 4, AscentSeedDeck.NO_COLOURS, null,
+                    i % 5 == 0 ? AscentPool.range("ZEN", "M15") : AscentPool.ALL, seed, v));
+        }
+        return out;
+    }
+
+    /**
+     * El mismo codigo con otra politica de arte (Ajustes) y con artes favoritos
+     * elegidos a mano: las mismas cartas. Uno con la de fabrica y los demas
+     * contra el, cada uno en su proceso y a la vez.
+     */
+    private static void otherArt() {
+        final List<java.util.concurrent.CompletableFuture<List<String>>> runs = new ArrayList<>();
+        for (final String art : ARTS) {
+            runs.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> child(art)));
+        }
+        final List<String> base = runs.get(0).join();
+        final List<AscentSeed.Recipe> recipes = artRecipes();
+        for (int a = 1; a < ARTS.length; a++) {
+            final List<String> other = runs.get(a).join();
+            if (base == null || other == null || base.size() != recipes.size() + 1 || other.size() != base.size()) {
+                check(false, "otro arte (" + ARTS[a] + "): el proceso no ha contestado a todo");
+                continue;
+            }
+            // La ultima es la huella del arte: si saliera igual, la prueba no
+            // estaria probando nada.
+            check(!base.get(recipes.size()).equals(other.get(recipes.size())),
+                    "otro arte (" + ARTS[a] + "): de verdad cambia la impresion que se ensenya");
+            for (int i = 0; i < recipes.size(); i++) {
+                final boolean same = base.get(i).equals(other.get(i));
+                check(same, "otro arte (" + ARTS[a] + "), las mismas cartas, premios y precios: "
+                        + recipes.get(i).code());
+                if (!same) {
+                    firstDifference(base.get(i), other.get(i));
+                }
+            }
+        }
+    }
+
+    /** Pone la politica de arte como la ponen los Ajustes; con "fav", ademas favoritos a mano (solo en memoria). */
+    private static void applyArt(final String art) {
+        final forge.card.CardDb db = forge.model.FModel.getMagicDb().getCommonCards();
+        forge.model.FModel.getMagicDb().setCardArtPreference(art.contains("latest"), art.contains("core"));
+        if (art.contains("fav")) {
+            int n = 0;
+            for (final PaperCard c : new ArrayList<>(db.getUniqueCards())) {
+                final List<PaperCard> prints = db.getAllCards(c.getName());
+                if (prints.size() > 1 && n++ % 3 == 0) {
+                    final PaperCard pick = prints.get(n % prints.size());
+                    db.setPreferredArt(c.getName(), pick.getEdition(), pick.getArtIndex());
+                }
+            }
+        }
+        forge.neo.card.UniquePrints.rebuild();
+    }
+
+    private static void printCards() {
+        applyArt(System.getProperty(ART));
+        for (final AscentSeed.Recipe r : artRecipes()) {
+            for (final String line : cardsOf(r).split("\n")) {
+                System.out.println("FP|" + line);
+            }
+            System.out.println("FP-END");
+        }
+        int h = 0;
+        for (final PaperCard c : forge.model.FModel.getMagicDb().getCommonCards().getUniqueCards()) {
+            h = h * 31 + (c.getEdition() + c.getCollectorNumber()).hashCode();
+        }
+        System.out.println("FP|arte " + h);
+        System.out.println("FP-END");
+    }
+
+    /**
+     * Lo que se juega en la run de esa receta, <b>por nombre</b> (la impresion es
+     * del que mira): el mazo de salida, y de todo el acto 1 los rivales con su
+     * mazo y su vida, los premios con sus tierras y creditos, las tiendas con
+     * sus precios y los eventos; y premios sueltos a tres alturas.
+     */
+    private static String cardsOf(final AscentSeed.Recipe recipe) {
+        final AscentRun run = AscentRun.begin(recipe);
+        final StringBuilder sb = new StringBuilder();
+        sb.append("deck ").append(byName(AscentDecks.load(run))).append('\n');
+        final AscentMap map = run.map();
+        for (int row = 0; row < AscentMap.ROWS; row++) {
+            for (final AscentNode n : map.row(row)) {
+                final AscentNode.Kind k = n.getKind();
+                if (k == AscentNode.Kind.COMBAT || k == AscentNode.Kind.ELITE || k == AscentNode.Kind.BOSS) {
+                    final AscentBattle.Plan plan = AscentBattle.plan(run, n);
+                    sb.append("fight ").append(n.key()).append(' ').append(plan.opponentDeck.getName())
+                            .append(" life ").append(plan.opponentLife)
+                            .append(" start ").append(names(plan.opponentHeadStart))
+                            .append(" deck ").append(byName(plan.opponentDeck)).append('\n');
+                    final AscentRewards.Reward rw = AscentRewards.of(run, n);
+                    sb.append("reward ").append(n.key()).append(' ').append(names(rw.cards))
+                            .append(" lands ").append(names(rw.lands))
+                            .append(" credits ").append(rw.credits).append('\n');
+                } else if (k == AscentNode.Kind.SHOP) {
+                    final List<String> items = new ArrayList<>();
+                    for (final AscentShop.Item it : AscentShop.stock(run, n)) {
+                        items.add(it.getKind() + ":" + (it.getCard() != null ? it.getCard().getName()
+                                : it.getRelic() != null ? it.getRelic().getId() : "-") + "=" + it.getPrice());
+                    }
+                    sb.append("shop ").append(n.key()).append(' ').append(String.join(", ", items)).append('\n');
+                } else if (k == AscentNode.Kind.EVENT) {
+                    sb.append("event ").append(n.key()).append(' ').append(AscentEvent.of(run, n).getId()).append('\n');
+                }
+            }
+        }
+        for (int act = 1; act <= 3; act++) {
+            final java.util.Random rnd = new java.util.Random(recipe.seed + act);
+            sb.append("act ").append(act).append(' ').append(names(AscentRewards.offer(run, act, rnd, 12)))
+                    .append(" lands ").append(names(AscentRewards.landsFor(run, act, rnd))).append('\n');
+        }
+        // Y de los actos 2 y 3 el jefe y un combate: en Commander sus rivales
+        // llevan mazo GENERADO (AscentGenerated), que es otro camino.
+        while (run.nextAct()) {
+            final AscentMap next = run.map();
+            boolean combat = false;
+            for (int row = 0; row < AscentMap.ROWS; row++) {
+                for (final AscentNode n : next.row(row)) {
+                    final boolean boss = n.getKind() == AscentNode.Kind.BOSS;
+                    if (!boss && (combat || n.getKind() != AscentNode.Kind.COMBAT)) {
+                        continue;
+                    }
+                    combat |= !boss;
+                    final AscentBattle.Plan plan = AscentBattle.plan(run, n);
+                    sb.append("act ").append(run.getAct()).append(" fight ").append(n.key()).append(' ')
+                            .append(plan.opponentDeck.getName()).append(" life ").append(plan.opponentLife)
+                            .append(" start ").append(names(plan.opponentHeadStart))
+                            .append(" deck ").append(byName(plan.opponentDeck)).append('\n');
+                }
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    private static String byName(final Deck deck) {
+        final Map<String, Integer> cards = new java.util.TreeMap<>();
+        for (final DeckSection section : new DeckSection[] {DeckSection.Commander, DeckSection.Main}) {
+            if (deck.has(section)) {
+                for (final Map.Entry<PaperCard, Integer> e : deck.get(section)) {
+                    cards.merge(section.name().charAt(0) + ":" + e.getKey().getName(), e.getValue(), Integer::sum);
+                }
+            }
+        }
+        return cards.toString();
+    }
+
     /** Lo que hace el segundo proceso: las huellas, una por receta, en lineas con prefijo. */
     public static void print() {
         AscentRelics.install();
         AscentRun.demo(AscentRun.Mode.STANDARD, 20);
+        if (!System.getProperty(ART, "").isEmpty()) {
+            printCards();
+            return;
+        }
         for (final AscentSeed.Recipe r : recipes()) {
             for (final String line : fingerprint(r).split("\n")) {
                 System.out.println("FP|" + line);
@@ -595,11 +792,14 @@ public final class AscentSeedCheck {
     }
 
     /** Lanza {@code seedprint} en otro Java, con lo mismo que lleva este, y recoge sus huellas. */
-    private static List<String> child() {
+    private static List<String> child(final String art) {
         try {
             final List<String> cmd = new ArrayList<>();
             cmd.add(System.getProperty("java.home") + java.io.File.separator + "bin" + java.io.File.separator + "java");
             cmd.addAll(java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
+            if (!art.isEmpty()) {
+                cmd.add("-D" + ART + "=" + art);
+            }
             cmd.add("-cp");
             cmd.add(System.getProperty("java.class.path"));
             cmd.add("forge.neo.NeoMain");
@@ -607,7 +807,8 @@ public final class AscentSeedCheck {
             final ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.directory(new java.io.File(System.getProperty("user.dir")));
             pb.redirectErrorStream(true);
-            System.out.println("  (segundo proceso: calculando las mismas huellas por su cuenta...)");
+            System.out.println("  (" + (art.isEmpty() ? "segundo proceso" : "otro arte: " + art)
+                    + ": calculando las mismas huellas por su cuenta...)");
             final Process proc = pb.start();
             final List<String> out = new ArrayList<>();
             StringBuilder current = new StringBuilder();
@@ -638,8 +839,16 @@ public final class AscentSeedCheck {
             final String x = i < la.length ? la[i] : "(nada)";
             final String y = i < lb.length ? lb[i] : "(nada)";
             if (!x.equals(y)) {
-                System.out.println("       aqui:  " + cut(x));
-                System.out.println("       alli:  " + cut(y));
+                // Desde un poco antes de donde se separan: en una linea larga
+                // (un mazo entero) las dos empiezan igual.
+                int at = 0;
+                while (at < x.length() && at < y.length() && x.charAt(at) == y.charAt(at)) {
+                    at++;
+                }
+                at = Math.max(0, at - 60);
+                System.out.println("       " + x.split(" ")[0] + " (caracter " + at + ")");
+                System.out.println("       aqui:  " + cut(x.substring(at)));
+                System.out.println("       alli:  " + cut(y.substring(at)));
                 return;
             }
         }

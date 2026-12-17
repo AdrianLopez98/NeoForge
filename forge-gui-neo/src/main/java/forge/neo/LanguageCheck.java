@@ -68,6 +68,7 @@ public final class LanguageCheck {
         final String gateBefore = System.getProperty("neo.arabic");
         final String forcedBefore = System.getProperty("neo.language");
         try {
+            noRepeatedKeys();
             theTenAsAlways();
             theTenStillReadTheirOwnFile();
             arabicBehindItsSwitch();
@@ -90,6 +91,42 @@ public final class LanguageCheck {
     }
 
     // ---------------------------------------------------------------
+
+    /**
+     * Ninguna clave dos veces en un fichero nuestro. {@code Properties} se
+     * queda con la ultima <b>sin decir nada</b>: el boton de empezar Ascenso
+     * estuvo diciendo "Mazo de salida" desde que la fila de ese nombre
+     * reutilizo su clave (encontrado el 17-12-2026).
+     */
+    private static void noRepeatedKeys() {
+        System.out.println("  Nuestros textos, sin claves repetidas");
+        final List<String> ids = new ArrayList<>(List.of(TEN));
+        ids.add(NeoLanguage.ARABIC);
+        for (final String id : ids) {
+            final TreeSet<String> twice = new TreeSet<>();
+            final java.util.Set<String> seen = new java.util.HashSet<>();
+            int read = 0;
+            try (InputStream in = LanguageCheck.class.getResourceAsStream("/forge/neo/lang/neo-" + id + ".properties");
+                 java.io.BufferedReader lines = new java.io.BufferedReader(
+                         new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                for (String line = lines.readLine(); line != null; line = lines.readLine()) {
+                    final int eq = line.indexOf('=');
+                    if (eq <= 0 || line.startsWith("#")) {
+                        continue;
+                    }
+                    read++;
+                    final String key = line.substring(0, eq).trim();
+                    if (!seen.add(key)) {
+                        twice.add(key);
+                    }
+                }
+            } catch (IOException e) {
+                check(false, id + ": no se puede leer (" + e.getMessage() + ")");
+                continue;
+            }
+            check(read > 100 && twice.isEmpty(), id + ": " + read + " textos, repetidos " + twice);
+        }
+    }
 
     private static void theTenAsAlways() {
         System.out.println("  Los diez de siempre");

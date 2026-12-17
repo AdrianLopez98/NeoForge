@@ -8,13 +8,14 @@ import java.util.function.Function;
 import forge.card.CardEdition;
 import forge.neo.NeoText;
 import forge.neo.ascent.AscentPool;
+import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * <b>Con que expansiones</b>: todas, desde una hasta otra, o las que se elijan
@@ -27,6 +28,10 @@ import javafx.scene.layout.VBox;
  * cartas deja o por que no se puede jugar, que es lo que hay que saber ANTES
  * de empezar: el texto lo pone quien lo usa ({@code describe}), porque cada
  * modo explica cosas distintas.
+ *
+ * <p><b>Elegirlas una a una es una lista con casillas, siempre abierta</b>:
+ * {@link SetChecklist}, la misma de Ascenso. Todo lo que cambia con las marcas
+ * tiene el alto fijo.
  */
 public final class SetPoolPicker extends VBox {
 
@@ -45,6 +50,19 @@ public final class SetPoolPicker extends VBox {
      */
     private boolean alchemy;
 
+    // --- la lista con casillas (Kind.SET) ---
+    /** Viva desde que se abre; null = aun no se ha abierto. */
+    private SetChecklist checklist;
+    /** Hay que volver a preguntar cuales se ofrecen (cambio Alchemy). */
+    private boolean staleEditions = true;
+    /** El texto de debajo (cuantas cartas, o que falla). */
+    private final Label info = new Label();
+    /**
+     * Las cartas se recuentan al PARAR de marcar, no en cada clic: cada
+     * combinacion nueva recorre las 95.000 impresiones en el hilo de interfaz.
+     */
+    private final PauseTransition settle = new PauseTransition(Duration.millis(350));
+
     private final Consumer<AscentPool> onChange;
     private final Function<AscentPool, String[]> describe;
 
@@ -59,6 +77,7 @@ public final class SetPoolPicker extends VBox {
         this.onChange = onChange;
         this.describe = describe;
         setAlignment(Pos.TOP_LEFT);
+        settle.setOnFinished(e -> applyMarks());
         rebuild();
     }
 
@@ -86,11 +105,13 @@ public final class SetPoolPicker extends VBox {
             sets.addAll(p.sets);
             alchemy = p.sets.stream().anyMatch(c -> AscentPool.isAlchemy(c));
         }
+        staleEditions = true;
         rebuild();
     }
 
     /** Vuelve a "todas" sin avisar (lo pide quien elige un mundo). */
     public void reset() {
+        settle.stop();
         if (kind != AscentPool.Kind.ALL) {
             kind = AscentPool.Kind.ALL;
             rebuild();
@@ -117,7 +138,27 @@ public final class SetPoolPicker extends VBox {
         rebuild();
     }
 
+    /**
+     * Si quedan marcas sin recontar, ahora. Lo llama Empezar: sin esto, un clic
+     * justo despues de marcar empezaria la Quest con las de antes.
+     */
+    public void flush() {
+        if (settle.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+            settle.stop();
+            applyMarks();
+        }
+    }
+
+    /** Lo de debajo y quien escucha, sin tocar la lista. */
+    private void applyMarks() {
+        final double before = localToScene(0, 0).getY();
+        describeInto();
+        onChange.accept(pool());
+        SetChecklist.holdStill(this, before);
+    }
+
     private void changed() {
+        settle.stop();
         rebuild();
         onChange.accept(pool());
     }
@@ -161,13 +202,6 @@ public final class SetPoolPicker extends VBox {
             pick.setAlignment(Pos.CENTER_LEFT);
             getChildren().add(pick);
         } else if (kind == AscentPool.Kind.SET) {
-            final ComboBox<CardEdition> adder = editionBox(AscentPool.editions(false, alchemy), null, c -> {
-                if (!sets.contains(c)) {
-                    sets.add(c);
-                    changed();
-                }
-            });
-            adder.setPromptText(NeoText.get("ascent.pool.add"));
             // N AL AZAR (itch.io, 14-11-2026: "a button to pick an X number of
             // random sets"): cambia la lista entera; otro clic, otras. El numero
             // con - y +, que un Spinner no casa con los botones oscuros.
@@ -191,44 +225,58 @@ public final class SetPoolPicker extends VBox {
             random.setTooltip(new javafx.scene.control.Tooltip(
                     NeoText.get("ascent.pool.randomMany.tip", randomCount)));
             random.setOnAction(e -> drawRandom(randomCount));
-            final HBox addRow = new HBox(10, adder, less, random, more);
-            addRow.setAlignment(Pos.CENTER_LEFT);
-            getChildren().add(addRow);
-            final List<String> chosen = pool().sets;
-            if (!chosen.isEmpty()) {
-                final FlowPane chips = new FlowPane(6, 6);
-                for (final String code : chosen) {
-                    final Button chip = new Button(nameOf(code) + "  \u00d7");
-                    chip.getStyleClass().add("keyword-chip");
-                    chip.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("ascent.pool.remove")));
-                    chip.setOnAction(e -> {
-                        sets.remove(code);
-                        changed();
-                    });
-                    chips.getChildren().add(chip);
-                }
-                getChildren().add(chips);
+            if (checklist == null) {
+                // Las marcas se ven ya; las cartas se cuentan al parar.
+                checklist = new SetChecklist(sets,
+                        new SetChecklist.Style("shop-filter", "keyword-chip", "caption", "btn-secondary"),
+                        settle::playFromStart);
             }
+            if (staleEditions) {
+                checklist.setEditions(AscentPool.editions(false, alchemy));
+                staleEditions = false;
+            }
+            checklist.sync();
+            getChildren().add(checklist.tools(Pos.CENTER_LEFT, new HBox(10, less, random, more)));
+            getChildren().add(checklist);
         }
 
         if (kind != AscentPool.Kind.ALL) {
             getChildren().add(alchemyRow());
         }
 
-        final AscentPool p = pool();
-        if (!p.isAll()) {
-            final String[] text = describe.apply(p);
-            final Label info = new Label(text[0]);
-            info.getStyleClass().add(text[1] != null ? "quest-problem" : "home-subtitle");
-            info.setWrapText(true);
-            info.setMaxWidth(UiScale.px(760));
+        if (!pool().isAll()) {
+            describeInto();
             getChildren().add(info);
+        }
+    }
+
+    private void describeInto() {
+        final AscentPool p = pool();
+        if (p.isAll()) {
+            return;
+        }
+        final String[] text = describe.apply(p);
+        info.setText(text[0]);
+        info.getStyleClass().removeAll("quest-problem", "home-subtitle");
+        info.getStyleClass().add(text[1] != null ? "quest-problem" : "home-subtitle");
+        info.setWrapText(true);
+        info.setMaxWidth(UiScale.px(760));
+        // Dos lineas siempre: "Elige las expansiones" ocupa una y el recuento
+        // dos, y al pasar de una a otra se moveria la pantalla entera.
+        info.setMinHeight(UiScale.px(44));
+        info.setAlignment(Pos.TOP_LEFT);
+    }
+
+    /** Marca las que se ven, como su boton. Publico para la captura. */
+    public void selectAll() {
+        if (checklist != null) {
+            checklist.selectAll();
         }
     }
 
     /**
      * La casilla de Alchemy. En "desde / hasta" mete las de esas fechas; en
-     * "elegir" las pone en el desplegable. Al quitarla se van las elegidas: si
+     * "elegir" las pone en la lista. Al quitarla se van las elegidas: si
      * no, la casilla diria "sin Alchemy" con Alchemy dentro.
      */
     private HBox alchemyRow() {
@@ -242,6 +290,7 @@ public final class SetPoolPicker extends VBox {
             if (!alchemy) {
                 sets.removeIf(c -> AscentPool.isAlchemy(c));
             }
+            staleEditions = true;
             changed();
         });
         final Label hint = new Label(NeoText.get("questNew.alchemy.hint"));
@@ -250,16 +299,6 @@ public final class SetPoolPicker extends VBox {
         final HBox row = new HBox(12, box, hint);
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
-    }
-
-    /** "Zendikar (ZEN)", o el codigo si el motor no la conoce. */
-    private static String nameOf(final String code) {
-        try {
-            final CardEdition ed = forge.model.FModel.getMagicDb().getEditions().get(code);
-            return ed == null ? code : ed.getName() + " (" + code + ")";
-        } catch (final RuntimeException e) {
-            return code;
-        }
     }
 
     /** Un desplegable de expansiones, de la mas vieja a la mas nueva, con su anyo. */
@@ -276,10 +315,7 @@ public final class SetPoolPicker extends VBox {
                 if (ed == null) {
                     return "";
                 }
-                final String year = ed.getDate() == null ? ""
-                        : "  \u00b7  " + new java.text.SimpleDateFormat("yyyy", java.util.Locale.ROOT)
-                                .format(ed.getDate());
-                return ed.getName() + " (" + ed.getCode() + ")" + year;
+                return SetChecklist.labelOf(ed);
             }
 
             @Override

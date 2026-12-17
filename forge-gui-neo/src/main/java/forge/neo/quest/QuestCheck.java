@@ -349,7 +349,10 @@ public final class QuestCheck {
             int rares = 0;
             int offColour = 0;
             for (final PaperCard c : d.getMain().toFlatList()) {
-                if (c.getRarity() == CardRarity.Rare || c.getRarity() == CardRarity.MythicRare) {
+                // La rareza con la que se elige, no la del arte que se ensenya
+                // (una comun reeditada en un Secret Lair): ver AscentPool.rarity.
+                final CardRarity rarity = forge.neo.ascent.AscentPool.ALL.rarity(c);
+                if (rarity == CardRarity.Rare || rarity == CardRarity.MythicRare) {
                     rares++;
                 }
                 final byte own = c.getRules().getColor().getColor();
