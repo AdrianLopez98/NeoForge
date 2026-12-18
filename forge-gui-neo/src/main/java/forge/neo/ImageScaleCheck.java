@@ -105,6 +105,10 @@ public final class ImageScaleCheck {
         // 10. La imagen de relleno de Scryfall ("Localized Image Not
         //     Available"), 24-11-2026. Ver forge.neo.card.LocalizedPlaceholder.
         localizedPlaceholders();
+        // 11. Las imagenes de Scryfall de despues del 1-1-2027: nombres nuevos
+        //     con los de antes de reserva, y el WebP guardado en JPEG.
+        //     18-12-2026. Ver forge.neo.card.ScryfallVersions y WebpImages.
+        scryfallWebp();
 
         System.out.println();
         System.out.printf(Locale.ROOT, "  %d bien, %d mal%n", passed, failed);
@@ -416,6 +420,140 @@ public final class ImageScaleCheck {
 
     private static int clamp(final int v) {
         return v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+
+    /** Un WebP de 24x32 de un azul plano (51,102,153), hecho con Pillow. */
+    private static final String WEBP_OPAQUE = "UklGRkgAAABXRUJQVlA4IDwAAABQAwCdASoYACAAPjEYikOiIaEUBAAgAwSygDsAfgAASesIAAD+8ZWP//npmvMH9eH//zsFqm89RAAAAAA=";
+    /** Uno rojo (200,30,30) con la esquina de arriba (4x4) transparente. */
+    private static final String WEBP_ALPHA = "UklGRpAAAABXRUJQVlA4WAoAAAAQAAAAFwAAHwAAQUxQSBYAAAABDzD/ERFCSED8f+uBJhkQ0f8JQMMzVlA4IFQAAACwAwCdASoYACAAPjEYikOiIaEUBAAgAwSxgDsAfgAiVX9AAIq2sAD+9r4H//w1pZK9+y/YqaGZPah//+CB/2v/B/sqn/2WvaO6G/S4P0uD/0XAAAA=";
+
+    private static void scryfallWebp() {
+        final String api = "https://api.scryfall.com/cards/kld/235/?format=image&version=";
+        final String cdn = "https://cards.scryfall.io/%s/front/7/8/x.%s?1783937147";
+        // Los nombres: lo nuevo, y lo de antes de reserva.
+        check((api + "jpeg").equals(forge.neo.card.ScryfallVersions.modern(api + "normal"))
+                        && (api + "art").equals(forge.neo.card.ScryfallVersions.modern(api + "art_crop"))
+                        && (api + "display").equals(forge.neo.card.ScryfallVersions.modern(api + "large"))
+                        && (api + "jpeg").equals(forge.neo.card.ScryfallVersions.modern(api + "grid")),
+                "la API pide los nombres nuevos: normal y grid -> jpeg, art_crop -> art, large -> display");
+        check(String.format(cdn, "art", "webp").equals(
+                        forge.neo.card.ScryfallVersions.modern(String.format(cdn, "art_crop", "jpg")))
+                        && String.format(cdn, "display", "webp").equals(
+                        forge.neo.card.ScryfallVersions.modern(String.format(cdn, "large", "jpg")))
+                        && String.format(cdn, "normal", "jpg").equals(
+                        forge.neo.card.ScryfallVersions.modern(String.format(cdn, "grid", "webp")))
+                        && String.format(cdn, "normal", "jpg").equals(
+                        forge.neo.card.ScryfallVersions.modern(String.format(cdn, "normal", "jpg"))),
+                "la CDN igual (con su .webp), y la carta entera sigue en /normal/...jpg");
+        check((api + "normal").equals(forge.neo.card.ScryfallVersions.legacy(api + "jpeg"))
+                        && (api + "art_crop").equals(forge.neo.card.ScryfallVersions.legacy(api + "art"))
+                        && String.format(cdn, "large", "jpg").equals(
+                        forge.neo.card.ScryfallVersions.legacy(String.format(cdn, "display", "webp")))
+                        && String.format(cdn, "art_crop", "jpg").equals(
+                        forge.neo.card.ScryfallVersions.legacy(String.format(cdn, "art", "webp"))),
+                "y de reserva, tras un 404, los de antes del 1-1-2027");
+        check("https://example.com/x?version=normalish".equals(
+                        forge.neo.card.ScryfallVersions.modern("https://example.com/x?version=normalish"))
+                        && forge.neo.card.ScryfallVersions.modern(null) == null
+                        && "https://c.io/png/front/a/b/x.png?1".equals(
+                        forge.neo.card.ScryfallVersions.modern("https://c.io/png/front/a/b/x.png?1")),
+                "lo que no es un nombre de Scryfall entero no se toca");
+        // La calidad de Ajustes, encima.
+        check((api + "jpeg").equals(forge.neo.card.ImageQuality.NORMAL.rewrite(api + "normal"))
+                        && (api + "display").equals(forge.neo.card.ImageQuality.LARGE.rewrite(api + "normal"))
+                        && (api + "png").equals(forge.neo.card.ImageQuality.PNG.rewrite(api + "normal"))
+                        && (api + "display").equals(forge.neo.card.ImageQuality.LARGE.rewrite(api + "grid")),
+                "la calidad elegida pide jpeg, display o png (venga normal o grid)");
+        check(String.format(cdn, "display", "webp").equals(
+                        forge.neo.card.ImageQuality.LARGE.rewrite(String.format(cdn, "normal", "jpg")))
+                        && String.format(cdn, "png", "png").equals(
+                        forge.neo.card.ImageQuality.PNG.rewrite(String.format(cdn, "normal", "jpg")))
+                        && (api + "art").equals(forge.neo.card.ImageQuality.LARGE.rewrite(api + "art_crop")),
+                "en la CDN igual, y el recorte de arte sigue siendo recorte en alta");
+        // Las claves de image_uris: la nueva, y si la ficha no la trae, la de antes.
+        final com.google.gson.JsonObject both = com.google.gson.JsonParser.parseString(
+                "{\"jpeg\":\"J\",\"normal\":\"N\",\"art\":\"A\",\"png\":\"P\"}").getAsJsonObject();
+        final com.google.gson.JsonObject old = com.google.gson.JsonParser.parseString(
+                "{\"normal\":\"N\",\"art_crop\":\"C\",\"large\":\"L\"}").getAsJsonObject();
+        check("J".equals(forge.neo.card.ScryfallVersions.imageUri(both, "jpeg"))
+                        && "A".equals(forge.neo.card.ScryfallVersions.imageUri(both, "art"))
+                        && "P".equals(forge.neo.card.ScryfallVersions.imageUri(both, "png"))
+                        && "N".equals(forge.neo.card.ScryfallVersions.imageUri(old, "jpeg"))
+                        && "C".equals(forge.neo.card.ScryfallVersions.imageUri(old, "art"))
+                        && "L".equals(forge.neo.card.ScryfallVersions.imageUri(old, "display"))
+                        && forge.neo.card.ScryfallVersions.imageUri(old, "png") == null,
+                "image_uris: jpeg/art/display, y si no estan, normal/art_crop/large");
+        check(forge.neo.card.LocalizedPlaceholder.imageUrl(
+                        "{\"image_uris\":{\"jpeg\":\"https://cards.scryfall.io/normal/front/a/b/j.jpg?1\"}}", false)
+                        != null,
+                "la carta traducida tambien sale de una ficha que solo trae 'jpeg'");
+
+        // El WebP: se reconoce, se lee y se guarda en JPEG.
+        final byte[] webp = java.util.Base64.getDecoder().decode(WEBP_OPAQUE);
+        final byte[] alpha = java.util.Base64.getDecoder().decode(WEBP_ALPHA);
+        check(forge.neo.card.ScryfallVersions.isWebp(webp) && forge.neo.card.ScryfallVersions.isWebp(alpha)
+                        && !forge.neo.card.ScryfallVersions.isWebp(new byte[] {(byte) 0xFF, (byte) 0xD8, 0, 0,
+                        0, 0, 0, 0, 0, 0, 0, 0}),
+                "un WebP se reconoce por dentro (RIFF....WEBP) y un JPEG no");
+        check(forge.neo.card.WebpImages.canRead(),
+                "hay quien lea WebP (el plugin de TwelveMonkeys en el classpath)");
+        java.io.File root = null;
+        try {
+            root = java.nio.file.Files.createTempDirectory("neo-webp-").toFile();
+            final java.io.File saved = new java.io.File(root, "Card.fullborder.jpg");
+            check(forge.neo.card.ImageSave.save(webp, saved), "un WebP recien bajado se guarda");
+            final byte[] got = java.nio.file.Files.readAllBytes(saved.toPath());
+            final java.awt.image.BufferedImage back = javax.imageio.ImageIO.read(saved);
+            check(got.length > 2 && (got[0] & 0xFF) == 0xFF && (got[1] & 0xFF) == 0xD8
+                            && !forge.neo.card.ScryfallVersions.isWebp(saved),
+                    "...en JPEG de verdad, para la Aventura y el Forge instalado");
+            check(back != null && back.getWidth() == 24 && back.getHeight() == 32
+                            && near(back.getRGB(12, 16), 51, 102, 153),
+                    "...del mismo tamanyo y color");
+            final java.io.File corner = new java.io.File(root, "Alpha.jpg");
+            check(forge.neo.card.ImageSave.save(alpha, corner), "uno con transparencia tambien se guarda");
+            final java.awt.image.BufferedImage c = javax.imageio.ImageIO.read(corner);
+            check(c != null && near(c.getRGB(1, 1), 0, 0, 0) && near(c.getRGB(12, 16), 200, 30, 30),
+                    "...con lo transparente en negro (el borde de la carta) y lo demas igual");
+            // Uno que ya estaba en disco en WebP con nombre .jpg se arregla en el sitio.
+            final java.io.File stale = new java.io.File(root, "Old.artcrop.jpg");
+            java.nio.file.Files.write(stale.toPath(), webp);
+            stale.setLastModified(1_700_000_000_000L);
+            check(forge.neo.card.WebpImages.healInPlace(stale) && !forge.neo.card.ScryfallVersions.isWebp(stale)
+                            && javax.imageio.ImageIO.read(stale) != null
+                            && stale.lastModified() / 1000L == 1_700_000_000L,
+                    "un .jpg con un WebP dentro pasa a JPEG en el sitio, con su fecha de antes");
+            final java.io.File named = new java.io.File(root, "Forge.fullborder.webp");
+            java.nio.file.Files.write(named.toPath(), webp);
+            check(!forge.neo.card.WebpImages.healInPlace(named) && forge.neo.card.ScryfallVersions.isWebp(named)
+                            && forge.neo.card.WebpImages.read(named) != null,
+                    "uno que Forge llamo .webp se lee pero no se toca");
+            // Y lo que Forge guarde en .webp cuenta como que esta (no se vuelve a bajar).
+            final java.io.File set = new java.io.File(root, "ZZNEOWBP");
+            set.mkdirs();
+            final java.io.File twin = new java.io.File(set, "Skullclamp.fullborder.webp");
+            java.nio.file.Files.write(twin.toPath(), webp);
+            check(twin.equals(forge.neo.card.ImageQuality.findIn(root, "ZZNEOWBP/Skullclamp.full"))
+                            && twin.equals(forge.neo.card.ScryfallVersions.existing(
+                            new java.io.File(set, "Skullclamp.fullborder.jpg"))),
+                    "lo guardado como .webp se encuentra por su nombre .jpg");
+            final java.io.File jpgToo = new java.io.File(set, "Skullclamp.fullborder.jpg");
+            java.nio.file.Files.copy(saved.toPath(), jpgToo.toPath());
+            check(jpgToo.equals(forge.neo.card.ImageQuality.findIn(root, "ZZNEOWBP/Skullclamp.full")),
+                    "y si estan los dos, manda el .jpg de siempre");
+        } catch (final java.io.IOException e) {
+            check(false, "WebP sin excepciones: " + e);
+        } finally {
+            if (root != null) {
+                deleteTree(root);
+            }
+        }
+    }
+
+    /** Si el color se parece (JPEG y WebP pierden un poco). */
+    private static boolean near(final int argb, final int r, final int g, final int b) {
+        return Math.abs(((argb >> 16) & 0xFF) - r) <= 12 && Math.abs(((argb >> 8) & 0xFF) - g) <= 12
+                && Math.abs((argb & 0xFF) - b) <= 12;
     }
 
     private static void deleteTree(final java.io.File f) {

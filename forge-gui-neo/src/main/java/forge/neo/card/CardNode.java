@@ -1830,6 +1830,10 @@ public class CardNode extends StackPane {
     /** Tamano de letra de las pastillas de contador, en proporcion a la carta. */
     private double counterFontPx = 10;
 
+    /** Cuanto mas grande va la lealtad que el resto de contadores: ver {@link #applyCounterFont}. */
+    private static final double LOYALTY_FONT =
+            Double.parseDouble(System.getProperty("neo.loyaltyFont", "1.75"));
+
     /**
      * Cuantas pastillas caben antes de que la carta parezca un semaforo.
      *
@@ -1920,7 +1924,7 @@ public class CardNode extends StackPane {
                     Color.rgb(t.getRed(), t.getGreen(), t.getBlue()));
             if (t.is(CounterEnumType.LOYALTY) || t.is(CounterEnumType.DEFENSE)) {
                 // La lealtad es LA cifra de un planeswalker, igual que la P/T
-                // lo es de una criatura: va del mismo tamano. Y la DEFENSA es
+                // lo es de una criatura: va MAS grande (LOYALTY_FONT). Y la DEFENSA es
                 // lo mismo para una Batalla — se mira igual y baja igual.
                 pill.getStyleClass().add("card-counter-loyalty");
                 applyCounterFont(pill);
@@ -2316,7 +2320,7 @@ public class CardNode extends StackPane {
                 total += pillWidth("+" + (types.size() - shown), em) + 3;
                 break;
             }
-            final double loyal = t.is(CounterEnumType.LOYALTY) || t.is(CounterEnumType.DEFENSE) ? 1.28 : 1;
+            final double loyal = t.is(CounterEnumType.LOYALTY) || t.is(CounterEnumType.DEFENSE) ? LOYALTY_FONT : 1;
             total += pillWidth(counterText(t, all.count(t), true), em * loyal) + (shown > 0 ? 3 : 0);
             shown++;
         }
@@ -2339,8 +2343,12 @@ public class CardNode extends StackPane {
     }
 
     private void applyCounterFont(final Label l) {
+        // La lealtad (y la defensa de una Batalla) MAS GRANDE que la P/T, no
+        // igual (Discord, 18-12-2026: "the most important thing on a
+        // planeswalker"). Era 1,28, o sea la talla de la P/T; con 1,75 sale un
+        // 40 % mas grande y se lee de un vistazo con la mesa llena.
         final double px = l.getStyleClass().contains("card-counter-loyalty")
-                ? counterFontPx * 1.28 : counterFontPx;
+                ? counterFontPx * LOYALTY_FONT : counterFontPx;
         final String colours = l.getStyle();
         l.setStyle(colours.replaceAll("-fx-font-size:[^;]*;", "")
                 + "-fx-font-size:" + px + "px;");

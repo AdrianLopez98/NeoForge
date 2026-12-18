@@ -43,7 +43,7 @@ public final class RogueSources {
     static {
         // Desde Forge #13023 (25-11-2026) los helpers de cada nodo viven en
         // forge-gui/gamemodes/rogue/flow, ya sin Swing (RogueDecisions).
-        put(F + "NodeBazaarHelper.java", "f1550e2f9b6ba9bb3a97d31893990e4728947e7913abda1cb3cf29d981c6a46c", "RogueBazaar");
+        put(F + "NodeBazaarHelper.java", "006c2911b54b5f7a3c2c769df9c9be3c2128217e146b374bad3507e3d78552f8", "RogueBazaar");
         put(F + "NodeChestHelper.java", "e740ba19ffc3248ca73a8706b336fd89f927c8d354be7484a0cd854fb90297de", "RogueChest");
         put(F + "NodeEventHelper.java", "789f1e29c40782e09219dcbb050727fd363d66c6df4579567aaac91eafacbbb2", "RogueEvents");
         put(F + "NodeSanctumHelper.java", "d4b16825498e43d5d3af16c405595627355e9def47311604aa6ac4ca8f3cf9eb", "RogueSanctum");

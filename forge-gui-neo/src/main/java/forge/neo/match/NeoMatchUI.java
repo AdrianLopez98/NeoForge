@@ -364,6 +364,13 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
 
     public void leaveMatch(final Exit action) {
         this.exitAction = action;
+        // Con el cuadro del final de "Ver a la IA" puesto la partida ya acabo:
+        // no hay nada que conceder, y quien espera es awaitWatchEnd.
+        final java.util.concurrent.CountDownLatch watching = watchEndLatch;
+        if (watching != null) {
+            watching.countDown();
+            return;
+        }
         if (isReplay()) {
             // Ni motor ni partida que conceder: se para la reproduccion, y
             // ella misma llama a afterGameEnd, que es lo que quita la mesa.
@@ -5407,6 +5414,123 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                 }), draw)))));
         return true;
     }
+
+    /**
+     * EL CUADRO DEL FINAL MIRANDO A LA IA (Discord, 18-12-2026: <i>"After an AI
+     * vs. AI match, keep the battlefield and game log accessible instead of
+     * immediately returning to deck selection"</i>). Observando no hay nadie a
+     * quien el motor espere ({@code nextGameDecision} es de los humanos), asi
+     * que el partido se cierra solo y {@code NeoApp} volvia al menu en el acto:
+     * la mesa final, el registro y las estadisticas se perdian sin verlos.
+     *
+     * <p>Lo llama {@link NeoGame#play} desde el hilo que lanzo la partida (ni el
+     * de JavaFX ni el del motor: el motor ya ha terminado) y lo deja <b>esperando
+     * al clic</b>. Es el mismo cuadro de siempre con "Gana X" (como en hot seat:
+     * aqui no hay "has ganado" que valga), "Registro", "Estadisticas", "Ver la
+     * mesa", "Volver al menu" y "Otra partida" (que repite la misma con los
+     * mismos mazos). Solo en la partida suelta con mesa ({@code Ending.NORMAL}):
+     * el torneo y la Copa de la Quest tienen su propio camino de vuelta.
+     *
+     * <p>Si se sale por otro lado (Escape: "Salir al menu" o "Reiniciar", que
+     * pasan por {@link #leaveMatch}) o la mesa sale de la escena DE VERDAD, se
+     * suelta igual: nunca se queda colgado el hilo que lanzo la partida. Ampliar
+     * una carta tambien la saca de la escena, pero solo un instante: eso no
+     * cuenta.
+     */
+    public void awaitWatchEnd() {
+        final TableScreen t = table;
+        final UiDispatcher ui = uiDispatcher();
+        final GameView gv = getGameView();
+        if (mode != Mode.OBSERVE || ending != Ending.NORMAL || t == null || ui == null
+                || gv == null || exitAction != null || Boolean.getBoolean("neo.watch.noEnd")) {
+            return;
+        }
+        final int winningTeam = NeoTeams.winningTeam(gv);
+        final String winner = winningTeam >= 0
+                ? forge.util.Localizer.getInstance().getMessage("lblTeam") + " " + (winningTeam + 1)
+                : gv.getWinningPlayerName();
+        final boolean draw = winner == null || winner.isBlank();
+        final java.util.concurrent.CountDownLatch picked = new java.util.concurrent.CountDownLatch(1);
+        watchEndLatch = picked;
+        ui.runLater(() -> {
+            if (t.getScene() == null) {
+                picked.countDown();
+                return;
+            }
+            final javafx.beans.value.ChangeListener<javafx.scene.Scene> gone =
+                    new javafx.beans.value.ChangeListener<>() {
+                        @Override
+                        public void changed(final javafx.beans.value.ObservableValue<? extends javafx.scene.Scene> o,
+                                final javafx.scene.Scene was, final javafx.scene.Scene now) {
+                            // Ampliar una carta (CardZoom) saca la mesa de la
+                            // escena un instante y la vuelve a meter: solo
+                            // cuenta si al momento siguiente sigue fuera.
+                            if (now == null) {
+                                javafx.application.Platform.runLater(() -> {
+                                    if (t.getScene() == null) {
+                                        t.sceneProperty().removeListener(this);
+                                        picked.countDown();
+                                    }
+                                });
+                            }
+                        }
+                    };
+            t.sceneProperty().addListener(gone);
+            log("The watched game is over: %s wins on turn %d", draw ? "nobody" : winner, gv.getTurn());
+            gameOverShowing = true;
+            final java.util.function.Consumer<NextGameDecision> onPick = decision -> {
+                if (picked.getCount() == 0) {
+                    return;
+                }
+                t.getOverlay().hide();
+                gameOverShowing = false;
+                t.sceneProperty().removeListener(gone);
+                log("End of the watched game: the player chooses %s", decision);
+                exitAction = decision == NextGameDecision.NEW ? Exit.RESTART : Exit.MENU;
+                picked.countDown();
+            };
+            later(GAME_OVER_BREATH_MS, () -> {
+                if (t.getScene() == null) {
+                    return;
+                }
+                showFaded(lookButtons(gv, withDraw(new GameOverScreen(true, winner, gv.getTurn(),
+                        Ending.NORMAL, true, 0, 0, true, onPick), draw)));
+                // -Dneo.watch.endPick=menu|new: pulsa "Volver al menu" u "Otra
+                // partida" al segundo, para probar los dos caminos sin raton.
+                // =zoom amplia antes una carta (que saca la mesa de la escena
+                // un instante) y dice si el cuadro sigue esperando.
+                final String auto = System.getProperty("neo.watch.endPick");
+                if ("zoom".equals(auto)) {
+                    later(1000, () -> {
+                        final CardView any = gv.getPlayers().stream()
+                                .flatMap(p -> { final var cs = p.getCards(forge.game.zone.ZoneType.Battlefield);
+                                    return cs == null ? java.util.stream.Stream.<CardView>empty()
+                                            : java.util.stream.StreamSupport.stream(cs.spliterator(), false); })
+                                .findFirst().orElse(null);
+                        forge.neo.ui.CardZoom.show(t, any);
+                        later(2000, () -> {
+                            log("Watch end after zooming %s: still waiting = %s",
+                                    any == null ? "nothing" : any.getName(), picked.getCount() == 1);
+                            onPick.accept(NextGameDecision.QUIT);
+                        });
+                    });
+                } else if (auto != null) {
+                    later(1000, () -> onPick.accept("new".equals(auto)
+                            ? NextGameDecision.NEW : NextGameDecision.QUIT));
+                }
+            });
+        });
+        try {
+            picked.await();
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        watchEndLatch = null;
+        gameOverShowing = false;
+    }
+
+    /** Quien espera el cuadro del final de "Ver a la IA" (null si no hay). */
+    private volatile java.util.concurrent.CountDownLatch watchEndLatch;
 
     /** Lo que se queda la mesa a la vista antes del cuadro de fin de partida. */
     private static final long GAME_OVER_BREATH_MS = Long.getLong("neo.gameOver.breathMs", 1500L);

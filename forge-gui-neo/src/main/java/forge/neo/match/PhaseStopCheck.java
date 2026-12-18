@@ -77,6 +77,20 @@ public final class PhaseStopCheck {
         stops = new java.util.ArrayList<>(NewlyCastable.STOPS);
         check(stops.stream().noneMatch(x -> x.startsWith("T3:")), "sin con que pagarlo, no se para " + stops);
 
+        // Greasefang (Discord, 17-12-2026): devuelve un vehiculo con prisa al
+        // empezar TU combate; hay que pararse ahi para tripularlo.
+        vehicle("greasefang", true, GREASEFANG + ";" + BEARS + ";" + PLAINS, COPTER);
+        seen = PhaseOnlyAbilities.seenForTest();
+        check(seen.contains(FRESH_VEHICLE), "Greasefang trae un vehiculo: se para al empezar el combate " + seen);
+        vehicle("vehiculo de siempre", true, COPTER + ";" + BEARS + ";" + PLAINS, "");
+        seen = PhaseOnlyAbilities.seenForTest();
+        check(seen.stream().noneMatch(x -> x.contains("COMBAT_BEGIN")),
+                "un vehiculo que ya estaba no para (se tripula en la fase principal) " + seen);
+        vehicle("vehiculo recien lanzado", false, COPTER + "|SummonSick;" + BEARS + ";" + PLAINS, "");
+        seen = PhaseOnlyAbilities.seenForTest();
+        check(seen.stream().noneMatch(x -> x.contains("COMBAT_BEGIN")),
+                "un vehiculo sin prisa que acaba de entrar no para (no podria atacar) " + seen);
+
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de las paradas por fase han fallado");
@@ -128,6 +142,37 @@ public final class PhaseStopCheck {
                 "aigraveyard=", "aiexile=", "aicommand="), List.of());
         NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()),
                 NeoMatchUI.Mode.AUTO_PLAY, SECONDS, null, false, null);
+    }
+
+    private static final String GREASEFANG = "Greasefang, Okiba Boss|Set:NEO";
+    private static final String COPTER = "Smuggler's Copter|Set:KLD";
+
+    /** Tu primer combate en la mesa del vehiculo: el turno 3, tuyo. */
+    private static final String FRESH_VEHICLE = "T3:COMBAT_BEGIN:Smuggler's Copter";
+
+    /**
+     * Tu turno 3: el vehiculo, en el cementerio o en la mesa. Con
+     * {@code fromBefore} la mesa se monta en el turno 2, de la IA: lo que se
+     * pone al montarla cuenta como llegado ESE turno, y un vehiculo "de siempre"
+     * tiene que llevar ahi desde antes de tu turno.
+     */
+    private static void vehicle(final String title, final boolean fromBefore, final String humanField,
+                                final String humanGraveyard) {
+        System.out.println("  Mesa: " + title);
+        PhaseOnlyAbilities.resetForTest();
+        final TutorialLesson lesson = new TutorialLesson("phasestop", Arrays.asList(
+                fromBefore ? "turn=2" : "turn=3", fromBefore ? "activeplayer=ai" : "activeplayer=human",
+                "activephase=MAIN1",
+                "humanlife=20", "ailife=20",
+                "humanbattlefield=" + humanField,
+                "humanhand=",
+                "humanlibrary=" + (ISLAND + ";").repeat(6) + ISLAND,
+                "humangraveyard=" + humanGraveyard, "humanexile=", "humancommand=",
+                "aibattlefield=" + ISLAND, "aihand=",
+                "ailibrary=" + (ISLAND + ";").repeat(6) + ISLAND,
+                "aigraveyard=", "aiexile=", "aicommand="), List.of());
+        NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()),
+                NeoMatchUI.Mode.AUTO_PLAY, 16, null, false, null);
     }
 
     private static void check(final boolean ok, final String what) {

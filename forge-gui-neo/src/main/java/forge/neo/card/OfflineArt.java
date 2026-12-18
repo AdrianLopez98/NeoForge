@@ -127,8 +127,9 @@ public final class OfflineArt {
         if (clean.isEmpty()) {
             return null;
         }
-        final File f = new File(new File(dir, folder(clean)), clean + (crop ? ".artcrop.jpg" : ".jpg"));
-        return f.exists() ? f : null;
+        // Y en .webp, lo que guarde Forge asi (ScryfallVersions.existing).
+        return ScryfallVersions.existing(
+                new File(new File(dir, folder(clean)), clean + (crop ? ".artcrop.jpg" : ".jpg")));
     }
 
     /**

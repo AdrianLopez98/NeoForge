@@ -1598,6 +1598,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // La pantalla de mazos de un formato, sin pasar por el menu.
             final NeoFormat homeFormat = NeoFormat.valueOf(
                     optionOf(args, "--home").toUpperCase(java.util.Locale.ROOT));
+            // --rig tambien aqui: con -Dneo.home.watchAt, una partida mirada
+            // que acaba en un turno (Felidar Sovereign) para probar su final.
+            NeoGame.setDevRig(optionOf(args, "--rig"));
             showHome(homeFormat);
             // -Dneo.home.reopenAt=N: a los N ms se quitan los filtros puestos
             // con -D y se rehace la pantalla, como al volver del constructor:
@@ -5205,6 +5208,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                                final boolean backToHome) {
         final TableBinder liveBinder = new TableBinder(table);
         this.binder = liveBinder;
+        // Mirando a la IA: al acabar, el cuadro del final con la mesa y el
+        // registro, en vez de volver al menu en el acto (NeoMatchUI.awaitWatchEnd).
+        liveBinder.setWatchEnd(mode == NeoMatchUI.Mode.OBSERVE && backToHome);
         // La partida SUELTA jugada por ti: la unica en la que el menu de pausa
         // ofrece el modo desarrollador. Ascenso, Quest, draft, torneo, puzzles y
         // red no pasan por aqui (ver NeoSettings.DEV_MODE).

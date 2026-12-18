@@ -43,20 +43,34 @@ import java.util.List;
  */
 public enum ImageQuality {
     /** 488x680, unos 80 KB por carta. Lo de siempre. */
-    NORMAL("normal", 1),
-    /** 672x936, unos 150 KB (medido: 147 KB). */
-    LARGE("large", 2),
+    NORMAL("normal", "jpeg", 1),
+    /** 672x936, unos 150 KB (medido: 147 KB). Desde el 1-1-2027 solo en WebP. */
+    LARGE("large", "display", 2),
     /** 745x1040 en PNG, alrededor de 1,5 MB por carta (medido: 1,46 MB). */
-    PNG("png", 18);
+    PNG("png", "png", 18);
 
-    /** El nombre de la version en Scryfall (y la clave en {@code image_uris}). */
+    /**
+     * El nombre de siempre: el de Ajustes, el de la carpeta
+     * ({@code cards-large}) y el de los textos. NO es lo que se pide a
+     * Scryfall desde el 1-1-2027: eso es {@link #download}.
+     */
     public final String scryfall;
+
+    /**
+     * Como se pide a Scryfall ({@code version=} y la clave de
+     * {@code image_uris}), con los nombres nuevos: la carta normal es
+     * {@code jpeg} y la alta {@code display} (WebP, que se guarda en JPEG).
+     * Si la ficha aun no lo trae, {@link ScryfallVersions#imageUri} cae al de
+     * antes. Ver {@link ScryfallVersions}.
+     */
+    public final String download;
 
     /** Cuanto pesa respecto a la normal, para avisar de lo que ocupa una descarga. */
     public final int weight;
 
-    ImageQuality(final String scryfall, final int weight) {
+    ImageQuality(final String scryfall, final String download, final int weight) {
         this.scryfall = scryfall;
+        this.download = download;
         this.weight = weight;
     }
 
@@ -128,14 +142,14 @@ public enum ImageQuality {
         final String border = relative.endsWith(".full")
                 ? relative.substring(0, relative.length() - 5) + ".fullborder"
                 : relative.endsWith(".fullborder") ? null : relative + ".fullborder";
+        // Y en .webp, lo que guarde Forge asi (ScryfallVersions.existing).
         if (border != null) {
-            final File f = new File(dir, border + ".jpg");
-            if (f.exists()) {
+            final File f = ScryfallVersions.existing(new File(dir, border + ".jpg"));
+            if (f != null) {
                 return f;
             }
         }
-        final File f = new File(dir, relative + ".jpg");
-        return f.exists() ? f : null;
+        return ScryfallVersions.existing(new File(dir, relative + ".jpg"));
     }
 
     /**
@@ -172,35 +186,39 @@ public enum ImageQuality {
     }
 
     /**
-     * La URL con esta calidad. Solo toca las de la carta entera en
-     * {@code normal}: un recorte de arte ({@code art_crop}), una ficha o
-     * cualquier otra cosa se devuelven tal cual.
+     * La URL con esta calidad y con los nombres de Scryfall de despues del
+     * 1-1-2027 ({@link ScryfallVersions#modern}: {@code normal} y
+     * {@code grid} pasan a {@code jpeg}, {@code art_crop} a {@code art}). La
+     * calidad solo cambia la carta entera: un recorte de arte, una ficha o
+     * cualquier otra cosa se quedan en su tamanyo.
      */
     public String rewrite(final String url) {
-        if (this == NORMAL || url == null) {
-            return url;
+        final String modern = ScryfallVersions.modern(url);
+        if (this == NORMAL || modern == null) {
+            return modern;
         }
-        // La API: ...?format=image&version=normal
-        if (url.contains("version=normal")) {
-            return url.replace("version=normal", "version=" + scryfall);
+        // La API: ...?format=image&version=jpeg
+        if (modern.contains("version=" + NORMAL.download)) {
+            return modern.replace("version=" + NORMAL.download, "version=" + download);
         }
-        // La CDN: https://cards.scryfall.io/normal/front/a/b/<uuid>.jpg — y en
-        // PNG el fichero tambien cambia de extension.
+        // La CDN: https://cards.scryfall.io/normal/front/a/b/<uuid>.jpg, que
+        // en "alta" es /display/...webp y en "maxima" /png/...png.
         final String cdn = "cards.scryfall.io/normal/";
-        final int at = url.indexOf(cdn);
+        final int at = modern.indexOf(cdn);
         if (at >= 0) {
-            String out = url.substring(0, at) + "cards.scryfall.io/" + scryfall + "/"
-                    + url.substring(at + cdn.length());
-            if (this == PNG) {
+            String out = modern.substring(0, at) + "cards.scryfall.io/" + download + "/"
+                    + modern.substring(at + cdn.length());
+            final String ext = this == PNG ? ".png" : this == LARGE ? ".webp" : null;
+            if (ext != null) {
                 final int q = out.indexOf('?');
                 final String path = q < 0 ? out : out.substring(0, q);
                 final String rest = q < 0 ? "" : out.substring(q);
                 if (path.endsWith(".jpg")) {
-                    out = path.substring(0, path.length() - 4) + ".png" + rest;
+                    out = path.substring(0, path.length() - 4) + ext + rest;
                 }
             }
             return out;
         }
-        return url;
+        return modern;
     }
 }

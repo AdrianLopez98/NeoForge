@@ -1,12 +1,13 @@
-**NeoForge para macOS 1.0.73 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.74 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Los brackets nuevos de Commander** (Wizards, 14 de diciembre): Exhibition, Battlecruiser, Clash, High-Power y Unlimited.
-- **Ascenso**: empezar la run con un mazo de un tema (dragones, vampiros, mutar, fichas...) y duplicar una carta de tu mazo.
-- **Elegir expansiones en una lista con casillas**, en la Quest nueva y en Ascenso.
-- **Solo el arte y el nombre también en la mano**, los contadores de las cartas suspendidas en el exilio y la curva de maná en Rogue Commander.
-- **Las cartas que se quedaban sin arte** se vuelven a bajar solas.
-- Forge al día: cartas nuevas, y Griselbrand y Sylvan Primordial vuelven a ser legales en Commander.
+- **Las imágenes de las cartas se siguen bajando después del 1 de enero de 2027**, cuando Scryfall pasa a WebP. Lo ya descargado no se toca.
+- **Comparar dos mazos**: en el menú Más… de un mazo, «Comparar con…» enseña lo que sale y lo que entra, por secciones.
+- **Ver a la IA termina en la pantalla del final**: quién gana, el registro, las estadísticas y la mesa final, o la misma partida otra vez.
+- **La lealtad de los planeswalkers, más grande** en la mesa.
+- **Los vehículos que vuelven al inicio del combate** (Greasefang) se pueden tripular.
+- **Las fases abajo** ya no tapan la carta que crece al pasar el ratón.
+- Forge al día: arreglos de la IA y de Rogue Commander.
 
 Descarga el `.dmg` de tu Mac:
 

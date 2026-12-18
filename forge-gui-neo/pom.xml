@@ -20,7 +20,7 @@
              build.properties) y el .dmg de Mac (mac/empaquetar.sh). Se sube
              solo al cerrar una version para publicar; entre medias la fecha de
              compilacion distingue una build de otra. -->
-        <neo.version>1.0.73</neo.version>
+        <neo.version>1.0.74</neo.version>
         <!-- La fecha de compilacion, para sellarla en build.properties y poder
              ensenyar en el menu QUE motor se esta jugando. Se pasa por una
              propiedad propia a proposito: ${maven.build.timestamp} no se
@@ -96,6 +96,22 @@
             <groupId>com.badlogicgames.jlayer</groupId>
             <artifactId>jlayer</artifactId>
             <version>1.0.1-gdx</version>
+        </dependency>
+        <!-- Leer WebP (18-12-2026): desde el 1-1-2027 Scryfall sirve el recorte
+             de arte y la calidad alta solo en WebP, y ni Java ni JavaFX lo leen.
+             Es el plugin de javax.imageio que ha elegido Forge para su
+             escritorio (#12983), pero NO en su version: la 3.12.0 no lee la
+             transparencia de algunas cartas ("Coordinate out of bounds!", 21 de
+             342 imagenes reales de Scryfall, medido el 18-12-2026; lo arreglo
+             TwelveMonkeys en su #1243) y la 3.15.3 las lee todas. Cuando entre
+             el cambio de Forge, su 3.12.0 llegara por forge-gui-mobile-dev y
+             Maven se quedara con esta (la declarada gana a la heredada).
+             Solo escritorio: Android lo deja fuera (isForAndroid) y lee WebP de
+             fabrica. Ver forge.neo.card.WebpImages. -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.15.3</version>
         </dependency>
     </dependencies>
 

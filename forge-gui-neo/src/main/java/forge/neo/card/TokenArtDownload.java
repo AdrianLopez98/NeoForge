@@ -100,8 +100,9 @@ public final class TokenArtDownload extends GuiDownloadService {
             if (url != null) {
                 cdn++;
             } else if (unsure) {
-                url = ForgeConstants.URL_PIC_SCRYFALL_DOWNLOAD
-                        + ImageUtil.getScryfallTokenDownloadUrl(newest[1], newest[0], "en", "");
+                // Con el nombre de despues del 1-1-2027 (normal/grid -> jpeg).
+                url = ScryfallVersions.modern(ForgeConstants.URL_PIC_SCRYFALL_DOWNLOAD
+                        + ImageUtil.getScryfallTokenDownloadUrl(newest[1], newest[0], "en", ""));
             } else {
                 absent++;
                 continue;
@@ -234,7 +235,8 @@ public final class TokenArtDownload extends GuiDownloadService {
             return null;
         }
         final com.google.gson.JsonObject uris = o.getAsJsonObject("image_uris");
-        return uris.has("normal") ? uris.get("normal").getAsString() : null;
+        // "jpeg" desde el 1-1-2027; "normal" en las fichas de antes.
+        return ScryfallVersions.imageUri(uris, ImageQuality.NORMAL.download);
     }
 
     /**

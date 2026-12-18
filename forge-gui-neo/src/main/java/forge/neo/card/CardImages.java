@@ -808,7 +808,12 @@ public final class CardImages {
                     name + ".jpg",
                     // Y el recorte de arte, que es otra preferencia del jugador
                     // (UI_CARD_ART_FORMAT) y deja otro nombre de fichero.
-                    name.replace(".full", ".artcrop") + ".jpg"}) {
+                    name.replace(".full", ".artcrop") + ".jpg",
+                    // Lo que guarde Forge en WebP cuando entre su cambio
+                    // (#12983): con su nombre. Ver ScryfallVersions.
+                    name.replace(".full", ".fullborder") + ".webp",
+                    name + ".webp",
+                    name.replace(".full", ".artcrop") + ".webp"}) {
                 final File f = new File(dir, candidate);
                 if (f.exists()) {
                     return f;
@@ -1201,7 +1206,14 @@ public final class CardImages {
 
     private static void decode(final String imageKey, final File file) {
         try {
-            final Image img = new Image(file.toURI().toString(), false);
+            Image img = new Image(file.toURI().toString(), false);
+            if (img.isError() && ScryfallVersions.isWebp(file)) {
+                // Un WebP, que JavaFX no sabe abrir: ver webp().
+                final Image webp = webp(file);
+                if (webp != null) {
+                    img = webp;
+                }
+            }
             if (img.isError()) {
                 if (DEBUG) {
                     System.out.println("[neo-img] no se pudo leer " + file + ": " + img.getException());
@@ -1216,6 +1228,40 @@ public final class CardImages {
             giveUpForNow(imageKey);
         } finally {
             PENDING.remove(imageKey);
+        }
+    }
+
+    /**
+     * Un WebP en disco, leido por {@code javax.imageio} (el plugin de
+     * TwelveMonkeys) y pasado a pixeles de JavaFX, que no sabe abrirlo. Desde el
+     * 1-1-2027 Scryfall sirve el recorte de arte y la calidad alta solo en WebP
+     * (18-12-2026). Lo que bajamos nosotros ya se guarda en JPEG
+     * ({@link ImageSave}); esto es para lo que haya bajado otro: el descargador
+     * por expansion de Forge, que guarda los bytes tal cual, o Forge mismo
+     * cuando entre su cambio (#12983). Si se llama {@code .jpg}, ademas se
+     * arregla en el sitio para la proxima vez y para la Aventura.
+     */
+    private static Image webp(final File file) {
+        try {
+            final java.awt.image.BufferedImage in = WebpImages.read(file);
+            if (in == null) {
+                return null;
+            }
+            final int w = in.getWidth();
+            final int h = in.getHeight();
+            final int[] argb = in.getRGB(0, 0, w, h, null, 0, w);
+            final javafx.scene.image.WritableImage out = new javafx.scene.image.WritableImage(w, h);
+            out.getPixelWriter().setPixels(0, 0, w, h,
+                    javafx.scene.image.PixelFormat.getIntArgbInstance(), argb, 0, w);
+            if (WebpImages.healInPlace(file) && DEBUG) {
+                System.out.println("[neo-img] WebP pasado a JPEG: " + file);
+            }
+            return out;
+        } catch (final java.io.IOException | RuntimeException e) {
+            if (DEBUG) {
+                System.out.println("[neo-img] no se pudo leer el WebP " + file + ": " + e);
+            }
+            return null;
         }
     }
 

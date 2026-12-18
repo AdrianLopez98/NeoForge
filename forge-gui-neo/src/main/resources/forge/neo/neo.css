@@ -1779,6 +1779,12 @@
    con el gris oscuro de JavaFX, que sobre -neo-panel casi no se ve. */
 .dialog-note { -fx-font-size: 0.95em; -fx-text-fill: derive(-neo-text, -12%); }
 
+/* Comparar dos mazos (DeckDiffView): lo que sale en rojo, lo que entra en verde. */
+.deck-diff-section { -fx-font-size: 1.0em; -fx-font-weight: bold; -fx-text-fill: -neo-text; }
+.deck-diff-head { -fx-font-size: 0.85em; -fx-text-fill: -neo-text-dim; }
+.deck-diff .deck-diff-out { -fx-text-fill: -neo-danger; }
+.deck-diff .deck-diff-in { -fx-text-fill: -neo-valid; }
+
 /* "Vas a dejar tu fase principal": mas grande que un dialogo normal y con el
    borde en el color de aviso. Es una pregunta que aparece JUSTO donde no la
    esperas -- la disparas dando OK por inercia -- y tiene que cortar el gesto,

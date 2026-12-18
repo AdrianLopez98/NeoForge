@@ -134,7 +134,8 @@ public final class LocalizedPlaceholder {
         if (uris == null || !uris.isJsonObject()) {
             return null;
         }
-        final String url = string(uris.getAsJsonObject(), "normal");
+        // "jpeg" desde el 1-1-2027; "normal" en las fichas de antes.
+        final String url = ScryfallVersions.imageUri(uris.getAsJsonObject(), ImageQuality.NORMAL.download);
         return url != null && url.startsWith("https://") ? url : null;
     }
 

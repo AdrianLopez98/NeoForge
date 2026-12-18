@@ -170,8 +170,11 @@ public final class ArtHdScan {
             final boolean crop = file.getName().contains(".artcrop");
             // La de la calidad elegida (ImageQuality): con "normal" fijo, buscar
             // imagenes mejores dejaria la normal encima de una alta.
-            final String version = crop ? "art_crop" : ImageQuality.current().scryfall;
-            final String url = uris.has(version) ? uris.get(version).getAsString() : null;
+            // Con los nombres de despues del 1-1-2027 ("art", "jpeg", "display")
+            // y, si la ficha aun no los trae, los de antes. Un WebP se guarda en
+            // JPEG al bajarlo (ImageSave). Ver ScryfallVersions.
+            final String version = crop ? "art" : ImageQuality.current().download;
+            final String url = ScryfallVersions.imageUri(uris, version);
             final long stamp = stampOf(url);
             if (url == null || stamp <= 0 || file.lastModified() / 1000L >= stamp) {
                 continue;

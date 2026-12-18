@@ -166,6 +166,19 @@ public class DeckPickerDialog extends VBox {
     /** El pie y su boton de "al azar", para colgar el menu de colecciones al lado. */
     private HBox footer;
     private Button randomButton;
+    private Label hintLabel;
+
+    /**
+     * Para elegir UN mazo concreto, no un rival: sin "Al azar" (que aqui no
+     * tendria nada que hacer) ni la nota sobre la potencia de los rivales.
+     * Lo usa comparar mazos ({@code HomeScreen.askCompare}).
+     */
+    public void pickOnly() {
+        randomButton.setVisible(false);
+        randomButton.setManaged(false);
+        hintLabel.setVisible(false);
+        hintLabel.setManaged(false);
+    }
 
     public void setOnDelete(final Consumer<Deck> onDelete) {
         this.onDelete = onDelete;
@@ -235,6 +248,7 @@ public class DeckPickerDialog extends VBox {
         // preconstruidos oficiales, hechos para jugarse entre ellos.
         final Label hint = new Label(
                 NeoText.get("picker.hint"));
+        hintLabel = hint;
         hint.getStyleClass().add("dialog-text");
         hint.setWrapText(true);
         hint.setMaxWidth(UiScale.px(700));

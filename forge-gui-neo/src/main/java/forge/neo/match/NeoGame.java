@@ -578,6 +578,12 @@ public final class NeoGame {
                     timeoutSecs, turns);
         }
 
+        // Mirando a la IA en la mesa: el cuadro del final, y se espera al clic
+        // (Discord, 18-12-2026). Ver NeoMatchUI.awaitWatchEnd.
+        if (completed && mode == NeoMatchUI.Mode.OBSERVE && binder != null && binder.wantsWatchEnd()) {
+            gui.awaitWatchEnd();
+        }
+
         final NeoMatchUI.Exit exit = gui.getExitAction();
         // La vida ANTES de shutdown(): despues la vista ya no tiene por que
         // seguir en pie, y es el dato del que vive una run de Ascenso.
@@ -981,15 +987,25 @@ public final class NeoGame {
         if (game == null || devRig == null) {
             return;
         }
+        forge.game.player.Player to = null;
         for (final forge.game.player.Player p : game.getPlayers()) {
-            if (p.isAI()) {
-                continue;
+            if (!p.isAI()) {
+                to = p;
+                break;
             }
-            for (final String name : devRig.split(";")) {
-                put(game, p, name.trim(), forge.game.zone.ZoneType.Battlefield);
-                System.out.println("  [dev] en tu campo: " + name.trim());
-            }
+        }
+        // Mirando a la IA (--watch) no hay humano: al primer asiento. Asi se
+        // puede acabar una partida observada en un turno (Felidar Sovereign)
+        // para ver el cuadro del final (NeoMatchUI.awaitWatchEnd).
+        if (to == null && !game.getPlayers().isEmpty()) {
+            to = game.getPlayers().get(0);
+        }
+        if (to == null) {
             return;
+        }
+        for (final String name : devRig.split(";")) {
+            put(game, to, name.trim(), forge.game.zone.ZoneType.Battlefield);
+            System.out.println("  [dev] en el campo de " + to.getName() + ": " + name.trim());
         }
     }
 

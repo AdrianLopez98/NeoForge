@@ -72,6 +72,22 @@ public class TableBinder {
         BEFORE_START
     }
 
+    /**
+     * Si al acabar una partida OBSERVADA hay que ensenyar el cuadro del final y
+     * esperar al clic ({@link NeoMatchUI#awaitWatchEnd}). Solo lo pone "Ver a la
+     * IA" del menu: el torneo y la Copa miran tambien una mesa de IA, pero
+     * vuelven a su cuadro, y ahi "Otra partida" mentiria.
+     */
+    private volatile boolean watchEnd;
+
+    public void setWatchEnd(final boolean on) {
+        this.watchEnd = on;
+    }
+
+    public boolean wantsWatchEnd() {
+        return watchEnd;
+    }
+
     private volatile boolean abandoned;
     private volatile java.util.function.Consumer<Abandon> onAbandoned;
 

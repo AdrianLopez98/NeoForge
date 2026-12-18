@@ -83,6 +83,7 @@ public final class DeckRulesCheck {
         ascentCardsStayOutOfGeneratedDecks();
         bracketsMarkFilterAndRivals();
         bracketRulesOfDecember2026();
+        comparingTwoDecks();
         // La ultima: mete las reliquias de Ascenso en el catalogo del motor y
         // ya no las saca. Ver su javadoc.
         ascentCardsStayOutOfTheCatalogue();
@@ -3528,6 +3529,53 @@ public final class DeckRulesCheck {
             DeckBracket.mark(cmd, plain, null);
             DeckBracket.setLimit(cmd, before);
         }
+    }
+
+    /**
+     * COMPARAR DOS MAZOS (DeckDiff, Discord 18-12-2026): por nombre y no por
+     * impresion, cada seccion por su lado, el comandante el primero.
+     */
+    private static void comparingTwoDecks() {
+        final var db = FModel.getMagicDb().getCommonCards();
+        final PaperCard bolt = db.getCard("Lightning Bolt");
+        final PaperCard otherBolt = db.getAllCards("Lightning Bolt").stream()
+                .filter(p -> !p.getEdition().equals(bolt.getEdition())).findFirst().orElse(bolt);
+        final PaperCard mountain = db.getCard("Mountain");
+        final PaperCard shock = db.getCard("Shock");
+        final PaperCard krenko = db.getCard("Krenko, Mob Boss");
+        final PaperCard purphoros = db.getCard("Purphoros, God of the Forge");
+
+        final Deck a = new Deck("A");
+        a.getOrCreate(DeckSection.Commander).add(krenko, 1);
+        a.getMain().add(bolt, 1);
+        a.getMain().add(mountain, 5);
+        a.getMain().add(shock, 2);
+        final Deck b = new Deck("B");
+        b.getOrCreate(DeckSection.Commander).add(purphoros, 1);
+        b.getMain().add(otherBolt, 1);
+        b.getMain().add(mountain, 3);
+        b.getOrCreate(DeckSection.Sideboard).add(shock, 2);
+
+        final DeckDiff d = DeckDiff.of(a, b);
+        check("comparar: otra impresion de Lightning Bolt NO es un cambio ("
+                + bolt.getEdition() + " / " + otherBolt.getEdition() + ")",
+                d.sections().stream().flatMap(x -> java.util.stream.Stream.concat(x.removed().stream(), x.added().stream()))
+                        .noneMatch(c -> c.name().equals("Lightning Bolt")));
+        check("comparar: el comandante va primero y cambia Krenko por Purphoros",
+                !d.sections().isEmpty() && d.sections().get(0).section() == DeckSection.Commander
+                        && d.sections().get(0).removed().equals(List.of(new DeckDiff.Change("Krenko, Mob Boss", 1)))
+                        && d.sections().get(0).added().equals(List.of(new DeckDiff.Change("Purphoros, God of the Forge", 1))));
+        check("comparar: en el mazo salen 2 Mountain y 2 Shock, y no entra nada",
+                d.sections().stream().filter(x -> x.section() == DeckSection.Main).findFirst()
+                        .map(x -> x.removed().equals(List.of(new DeckDiff.Change("Mountain", 2),
+                                new DeckDiff.Change("Shock", 2))) && x.added().isEmpty()).orElse(false));
+        check("comparar: los 2 Shock entran en el banquillo",
+                d.sections().stream().filter(x -> x.section() == DeckSection.Sideboard).findFirst()
+                        .map(x -> x.added().equals(List.of(new DeckDiff.Change("Shock", 2)))).orElse(false));
+        check("comparar: 4 copias en comun (Bolt y 3 Mountain), 5 fuera y 3 dentro (comunes="
+                + d.common() + " fuera=" + d.removedCopies() + " dentro=" + d.addedCopies() + ")",
+                d.common() == 4 && d.removedCopies() == 5 && d.addedCopies() == 3);
+        check("comparar: un mazo consigo mismo no tiene cambios", DeckDiff.of(a, a).isSame());
     }
 
     private static void check(final String what, final boolean ok) {

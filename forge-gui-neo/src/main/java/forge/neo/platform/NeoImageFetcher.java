@@ -376,13 +376,27 @@ public class NeoImageFetcher extends ImageFetcher {
 
     private boolean doFetch(final String requested, final String requestedDest,
                             final Runnable notifyObservers) throws IOException {
+        return doFetch(requested, requestedDest, notifyObservers, false);
+    }
+
+    /**
+     * @param legacy pedirla con el nombre de Scryfall de antes del 1-1-2027
+     *               ({@code art_crop}, {@code large}, {@code normal}): solo
+     *               tras un 404 con el nuevo. Ver forge.neo.card.ScryfallVersions.
+     */
+    private boolean doFetch(final String requested, final String requestedDest,
+                            final Runnable notifyObservers, final boolean legacy) throws IOException {
         // La calidad elegida en Ajustes -> Arte (normal, alta o maxima): Forge
         // pide siempre la normal y la guarda en pics/cards. Una carta se pide a
         // la calidad elegida y va a SU carpeta; una ficha o un sobre, como
         // siempre. Ver forge.neo.card.ImageQuality.
         final forge.neo.card.ImageQuality quality = forge.neo.card.ImageQuality.current();
         final boolean card = forge.neo.card.ImageQuality.isCardImage(requestedDest);
-        final String urlToDownload = card ? quality.rewrite(requested) : requested;
+        // Los nombres de Scryfall de despues del 1-1-2027 (WebP; la carta
+        // entera sigue en JPEG), y los de antes si se piden a proposito.
+        final String modern = card ? quality.rewrite(requested)
+                : forge.neo.card.ScryfallVersions.modern(requested);
+        final String urlToDownload = legacy ? forge.neo.card.ScryfallVersions.legacy(modern) : modern;
         final String destPath = card ? quality.redirect(requestedDest) : requestedDest;
         if (card && quality != forge.neo.card.ImageQuality.NORMAL) {
             final java.io.File parent = new java.io.File(destPath).getParentFile();
@@ -445,7 +459,14 @@ public class NeoImageFetcher extends ImageFetcher {
                 if (code == HttpURLConnection.HTTP_NOT_FOUND) {
                     final String sinIdioma = withoutEmptyLanguage(requested);
                     if (sinIdioma != null) {
-                        return doFetch(sinIdioma, requestedDest, notifyObservers);
+                        // Esa ya prueba, si falla, el nombre de antes.
+                        return doFetch(sinIdioma, requestedDest, notifyObservers, legacy);
+                    }
+                    // CON EL NOMBRE DE ANTES (18-12-2026): hasta el 1-1-2027
+                    // puede haber cartas sin su WebP hecho todavia. Despues
+                    // ya no existe y es un 404 mas, una vez y sin bucle.
+                    if (!legacy && !modern.equals(forge.neo.card.ScryfallVersions.legacy(modern))) {
+                        return doFetch(requested, requestedDest, notifyObservers, true);
                     }
                 }
                 return false;

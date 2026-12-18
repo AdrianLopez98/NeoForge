@@ -575,8 +575,12 @@ public class TableScreen extends Pane {
         spotlight.setArcHeight(14);
         spotlight.setFill(javafx.scene.paint.Color.TRANSPARENT);
 
-        getChildren().addAll(opponentTabs, opponentBar, viewport,
-                selfBar, hand, commandZone, phaseRail, side, combatOverlay, impactLayer, attachFan, logButton, turnButton, viewButton, menuButton, chatButton, macroPlayButton, cooldownBadge,
+        // El rail va JUSTO DETRAS de la mesa, no despues de la mano (Discord,
+        // 18-12-2026): con "Las fases abajo" queda encima de la mano, y la carta
+        // que crece al pasarle el raton se metia DEBAJO de el. Arriba da igual:
+        // nada de la mano llega hasta alli.
+        getChildren().addAll(opponentTabs, opponentBar, viewport, phaseRail,
+                selfBar, hand, commandZone, side, combatOverlay, impactLayer, attachFan, logButton, turnButton, viewButton, menuButton, chatButton, macroPlayButton, cooldownBadge,
                 stackChip, promptBanner, notices, turnBanner, coinFlip, diceRoll, playerDetails, zoomBadge, macroBadge, spotlight,
                 handPeek, overlay, menuOverlay, zoomOverlay, curtain);
         curtain.getStyleClass().add("hotseat-curtain");

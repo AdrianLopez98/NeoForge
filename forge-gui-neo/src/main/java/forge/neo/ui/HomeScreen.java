@@ -485,7 +485,21 @@ et}) y no se tocan.
             p.setOnFinished(e -> play.fire());
             p.play();
         }
+        // -Dneo.home.watchAt=N: lo mismo con "Ver a la IA".
+        final int watchAt = Integer.getInteger("neo.home.watchAt", -1);
+        if (watchAt >= 0 && watchButton != null) {
+            final javafx.animation.PauseTransition p =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(watchAt));
+            // Una vez: al volver al menu no se vuelve a pulsar.
+            p.setOnFinished(e -> {
+                System.clearProperty("neo.home.watchAt");
+                watchButton.fire();
+            });
+            p.play();
+        }
     }
+
+    private Button watchButton;
 
     // ---------------------------------------------------------------
     //  Tu mazo al azar
@@ -1706,7 +1720,7 @@ et}) y no se tocan.
             // (Discord, 21 y 22-11-2026). Duplicar vale tambien para uno de
             // Forge (la copia va a "Mis mazos"); renombrar y notas, solo los
             // tuyos. Nada de esto en draft y sellado (no hay colecciones).
-            if (canRename(deck) || canDuplicate(deck)) {
+            if (canRename(deck) || canDuplicate(deck) || canCompare(deck)) {
                 tile.setOnMore(anchor -> {
                     select(deck);
                     showMoreMenu(deck, anchor);
@@ -1795,7 +1809,11 @@ et}) y no se tocan.
         final String notesSet = System.getProperty("neo.home.notesSet");
         final long moreAt = Long.getLong("neo.home.moreMenuAt", -1L);
         final long notesAt = Long.getLong("neo.home.notesDialogAt", -1L);
-        if ((dupTo != null || notesSet != null || moreAt >= 0 || notesAt >= 0) && selected != null) {
+        // -Dneo.home.compareWith=NOMBRE: abre la comparacion del mazo elegido con
+        // ese (DeckDiffView), para capturarla sin clicar.
+        final String compareWith = System.getProperty("neo.home.compareWith");
+        if ((dupTo != null || notesSet != null || moreAt >= 0 || notesAt >= 0 || compareWith != null)
+                && selected != null) {
             final javafx.animation.PauseTransition d = new javafx.animation.PauseTransition(
                     javafx.util.Duration.millis(Math.max(1500, Math.max(moreAt, notesAt))));
             d.setOnFinished(e -> {
@@ -1810,7 +1828,18 @@ et}) y no se tocan.
                     System.out.println("[duplicar] elegido ahora: " + selected.getName()
                             + " notas=" + forge.neo.deck.DeckNotes.of(selected).replace("\n", "|"));
                 }
-                if (notesAt >= 0 && canRename(selected)) {
+                if (compareWith != null) {
+                    final Deck other = decks.stream().filter(x -> x.getName().equalsIgnoreCase(compareWith))
+                            .findFirst().orElse(null);
+                    System.out.println("[comparar] " + selected.getName() + " con " + compareWith
+                            + (other == null ? ": no existe" : ""));
+                    if (other != null) {
+                        final forge.neo.deck.DeckDiff diff = forge.neo.deck.DeckDiff.of(selected, other);
+                        System.out.println("[comparar] comunes=" + diff.common() + " fuera=" + diff.removedCopies()
+                                + " dentro=" + diff.addedCopies() + " secciones=" + diff.sections().size());
+                        showCompare(selected, other);
+                    }
+                } else if (notesAt >= 0 && canRename(selected)) {
                     askNotes(selected);
                 } else if (moreAt >= 0) {
                     final DeckTile t = tiles.stream().filter(x -> x.getDeck() == selected)
@@ -1925,7 +1954,44 @@ et}) y no se tocan.
             notes.setOnAction(e -> askNotes(deck));
             menu.getItems().add(notes);
         }
+        if (canCompare(deck)) {
+            final javafx.scene.control.MenuItem compare = new javafx.scene.control.MenuItem(
+                    NeoText.get("deck.compare") + "\u2026");
+            compare.setOnAction(e -> askCompare(deck));
+            menu.getItems().add(compare);
+        }
         menu.show(anchor, javafx.geometry.Side.BOTTOM, 0, 4);
+    }
+
+    /** Si hay con que compararlo: cualquier mazo, mientras haya otro (DeckDiffView). */
+    private boolean canCompare(final Deck deck) {
+        return deck != null && decks.size() > 1;
+    }
+
+    /**
+     * COMPARAR CON OTRO MAZO (Discord, 18-12-2026): se elige el segundo con el
+     * selector de siempre (los tuyos, colecciones, de Forge y de internet) y se
+     * ve que sale y que entra. Es una consulta: no toca ninguno de los dos.
+     */
+    private void askCompare(final Deck deck) {
+        final DeckPickerDialog chooser = new DeckPickerDialog(
+                NeoText.get("deck.compare.pick", deck.getName()), mine, stock, tileWidth * 0.72,
+                other -> showCompare(deck, other),
+                overlay::hide);
+        chooser.setCollections(collections);
+        chooser.setNetDecks(net);
+        chooser.pickOnly();
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(chooser);
+    }
+
+    private void showCompare(final Deck deck, final Deck other) {
+        if (other == null) {
+            overlay.hide();
+            return;
+        }
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(new DeckDiffView(deck, other, overlay::hide));
     }
 
     private void askDuplicate(final Deck deck) {
@@ -2203,6 +2269,7 @@ et}) y no se tocan.
         final Button watch = new Button(NeoText.get("home.watch"));
         unshrinkable(watch).getStyleClass().add("btn-secondary");
         watch.setOnAction(e -> launch(onStart, true));
+        watchButton = watch;
 
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);

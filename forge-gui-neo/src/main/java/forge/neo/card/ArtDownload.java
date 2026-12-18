@@ -267,7 +267,9 @@ public final class ArtDownload extends GuiDownloadService {
             if (new File(path).getName().startsWith("A-")) {
                 continue;
             }
-            out.put(path.replace("%", "%25").replace("+", "%2B"), e.getValue());
+            // Con los nombres de Scryfall de despues del 1-1-2027 (normal y grid
+            // pasan a jpeg, que es el mismo JPEG). Ver ScryfallVersions.
+            out.put(path.replace("%", "%25").replace("+", "%2B"), ScryfallVersions.modern(e.getValue()));
         }
         return out;
     }
@@ -532,6 +534,11 @@ public final class ArtDownload extends GuiDownloadService {
         // Por el tamanyo y no exists(): un fichero vacio es una descarga que se
         // corto (ver BrokenImage) y hay que volver a bajarla. No existir da 0.
         if (dest == null || dest.length() > 0) {
+            return;
+        }
+        // La que Forge guardo en .webp (ScryfallVersions.existing) tambien vale.
+        final File webp = ScryfallVersions.webpTwin(dest);
+        if (webp != null && webp.length() > 0) {
             return;
         }
         // ⚠️ El servicio URL-DECODIFICA la ruta de destino antes de escribir

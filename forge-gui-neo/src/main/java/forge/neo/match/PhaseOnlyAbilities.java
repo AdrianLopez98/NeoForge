@@ -36,6 +36,18 @@ import forge.game.zone.ZoneType;
  * {@code AvailableActions}: calcular un coste con X no debe preguntarle nada al
  * jugador. Compartida con Android por el jar: nada de API que no tenga la 26.
  *
+ * <p><b>Y un vehiculo que acaba de llegar al empezar tu combate</b> (Discord,
+ * 17-12-2026, con <i>Greasefang, Okiba Boss</i>: <i>"Game misses priority to
+ * let me crew the vehicle I pull at the beginning of combat"</i>). Greasefang
+ * lo devuelve del cementerio con prisa en el inicio del combate, que no es
+ * parada de fabrica: al resolverse el disparo la fase se saltaba y el vehiculo
+ * se quedaba sin tripular. Tripularlo en la fase principal no se puede (aun no
+ * estaba) y al declarar atacantes ya es tarde. Tambien estrecho: solo en
+ * <b>tu</b> inicio del combate, un vehiculo <b>que ha llegado este turno</b>,
+ * que <b>puede atacar ya</b> (prisa), sin tripular, enderezado y con un
+ * Tripular que puedes pagar. Un vehiculo de siempre no para: ese se tripula en
+ * la fase principal, como hasta ahora.
+ *
  * <p>{@code -Dneo.phaseonly=false} lo apaga, para comparar. Lo vigila
  * {@code run.cmd phasestopcheck}.
  */
@@ -84,6 +96,9 @@ public final class PhaseOnlyAbilities {
     }
 
     private static boolean scan(final Player player, final PhaseType phase) {
+        if (phase == PhaseType.COMBAT_BEGIN && freshVehicle(player)) {
+            return true;
+        }
         for (final ZoneType zone : ZONES) {
             for (final Card card : player.getCardsIn(zone)) {
                 for (final SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
@@ -94,6 +109,29 @@ public final class PhaseOnlyAbilities {
                         SEEN.add("T" + player.getGame().getPhaseHandler().getTurn() + ":" + phase + ":" + card.getName());
                         return true;
                     }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Un vehiculo recien llegado, con prisa, que se puede tripular ahora (Greasefang). */
+    private static boolean freshVehicle(final Player player) {
+        if (!player.equals(player.getGame().getPhaseHandler().getPlayerTurn())) {
+            return false;
+        }
+        for (final Card card : player.getCardsIn(ZoneType.Battlefield)) {
+            if (!card.getType().hasSubtype("Vehicle") || card.isCreature() || card.isTapped()
+                    || card.isPhasedOut() || !card.enteredThisTurn() || card.hasSickness()) {
+                continue;
+            }
+            for (final SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
+                if (sa.isCrew() && affordable(sa, player)) {
+                    System.out.println("[neo] se para en " + PhaseType.COMBAT_BEGIN + ": " + card.getName()
+                            + " acaba de llegar y se puede tripular");
+                    SEEN.add("T" + player.getGame().getPhaseHandler().getTurn() + ":"
+                            + PhaseType.COMBAT_BEGIN + ":" + card.getName());
+                    return true;
                 }
             }
         }

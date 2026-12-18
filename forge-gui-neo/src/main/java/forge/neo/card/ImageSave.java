@@ -34,6 +34,8 @@ import javax.imageio.ImageIO;
  * abre (JavaFX, {@code ImageIO}, cualquier visor) mira el contenido, no la
  * extension. Es lo mismo que ya hacia la descarga por expansion.
  *
+ * <p>La excepcion es el WebP: ese se pasa a JPEG ({@link WebpImages}).
+ *
  * <p>Sin motor ni JavaFX: lo prueba {@code run.cmd imagecheck}.
  */
 public final class ImageSave {
@@ -49,7 +51,13 @@ public final class ImageSave {
      *
      * @return si ha quedado guardada
      */
-    public static boolean save(final byte[] bytes, final File destination) throws IOException {
+    public static boolean save(final byte[] downloaded, final File destination) throws IOException {
+        // UN WEBP SE GUARDA EN JPEG (18-12-2026). Desde el 1-1-2027 Scryfall
+        // sirve el recorte de arte y la calidad "alta" solo en WebP, y esta
+        // cache la leen tambien la Aventura y el Forge instalado, que no saben
+        // abrirlo. Es la unica vez que se recomprime: lo demas, tal cual.
+        // Ver WebpImages y ScryfallVersions.
+        final byte[] bytes = ScryfallVersions.isWebp(downloaded) ? WebpImages.toJpeg(downloaded) : downloaded;
         if (bytes == null || bytes.length == 0
                 || ImageIO.read(new ByteArrayInputStream(bytes)) == null) {
             return false;
