@@ -5791,7 +5791,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             final String tapToPay = tapToPayPrompt(tapToPayStep);
             final String prepared = forge.neo.EngineText.prompt(
                     isRoutinePriorityPrompt(message) ? routinePrompt() : frontLoadInstruction(asked))
-                    + proliferateHint(message) + sleightHint(message);
+                    + proliferateHint(message) + sleightHint(message) + paySourceHint();
             lastPreparedPrompt = isRoutinePriorityPrompt(message) ? null : prepared;
             final String shown = tapToPay != null ? tapToPay : prepared + pickedSuffix();
             if (!shown.equals(message)) {
@@ -5809,6 +5809,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      */
     private String sleightHint(final String message) {
         final String note = forge.neo.quest.QuestSleight.note(message, getGameView());
+        return note == null ? "" : System.lineSeparator() + note;
+    }
+
+    /** De que carta es el pago que pide un efecto, y si esta girada. Ver {@link PaySource}. */
+    private String paySourceHint() {
+        final String note = PaySource.line(getGameController());
         return note == null ? "" : System.lineSeparator() + note;
     }
 
@@ -6979,6 +6985,11 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             if (ui != null) {
                 ui.runLater(() -> {
                     table.getActionBar().setButtons(shownOk, cancelLabel, okEnabled, cancelEnabled);
+                    // Devolviendo cartas del mulligan, sin el "Auto" que manda
+                    // al fondo las primeras (Discord, 19-12-2026).
+                    if (MulliganTuck.isStep(okLabel, cancelLabel)) {
+                        table.getActionBar().hideSecondary();
+                    }
                     table.getActionBar().setPlayerChoices(playerChoices);
                     table.getActionBar().setResolveAll(resolveAll > 0
                                     ? NeoText.get("stack.resolveAll", resolveAll) : null,
@@ -7038,18 +7049,25 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                             okSentAt = System.currentTimeMillis();
                         }
                         didDetail("pressed OK (" + shownOk + ")");
-                        respondLater(() -> getGameController().selectButtonOk());
+                        respondLater(() -> {
+                            // "Auto" en el pago de un efecto: sin girar las que
+                            // luego no se enderezan, si sin ellas llega. Ver PaySource.
+                            final IGameController gc = getGameController();
+                            if (!payingMana || !PaySource.payGently(pendingInput(gc))) {
+                                gc.selectButtonOk();
+                            }
+                        });
                     });
                     table.getActionBar().setOnCancel(() -> {
                         // "Fin de turno" en tu turno: preguntar antes.
                         if (isEndTurnLabel(cancelLabel) && confirmEndingTurn(() -> {
                             didDetail("pressed Cancel (" + cancelLabel + "), confirmed");
-                            respondLater(() -> getGameController().selectButtonCancel());
+                            respondLater(this::pressCancel);
                         })) {
                             return;
                         }
                         didDetail("pressed Cancel (" + cancelLabel + ")");
-                        respondLater(() -> getGameController().selectButtonCancel());
+                        respondLater(this::pressCancel);
                     });
 
                     // Y en el centro de la mesa, GRANDE y con la carta, lo que
@@ -8533,6 +8551,14 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                 trace("respuesta descartada: %s", e.getClass().getSimpleName());
             }
         });
+    }
+
+    /** El segundo boton de la barra, salvo que ya sea el "Auto" del mulligan (MulliganTuck). */
+    private void pressCancel() {
+        final IGameController gc = getGameController();
+        if (!MulliganTuck.isPending(gc)) {
+            gc.selectButtonCancel();
+        }
     }
 
     /** La pregunta que el motor tiene puesta ahora mismo, o null. */

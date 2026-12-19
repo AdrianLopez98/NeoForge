@@ -52,6 +52,10 @@ public class MainMenu extends BorderPane {
          * combates y el editor de mazos de NeoForge. Se abre en su propio
          * proceso; ver {@code forge.neo.adventure.AdventureLauncher}.
          */
+        /** La Horda: tu mazo contra una biblioteca que se juega sola. */
+        default void horde() {
+        }
+
         /** Rogue Commander. */
         default void rogue() {
         }
@@ -233,6 +237,11 @@ public class MainMenu extends BorderPane {
         // (no es como la Aventura). Lo prueban los probar.sh de GitHub.
         tile("rogue", modeCard(ModeArt.Mode.ROGUE, NeoText.get("menu.rogue"),
                 NeoText.get("menu.rogue.desc"), NeoText.get("menu.rogue.note"), true, actions::rogue));
+
+        // LA HORDA (Discord, 19-12-2026 y cinco personas antes): un modo aparte,
+        // no una variante de la partida normal, porque no se eligen rivales.
+        tile("horde", modeCard(ModeArt.Mode.HORDE, NeoText.get("menu.horde"),
+                NeoText.get("menu.horde.desc"), NeoText.get("menu.horde.note"), true, actions::horde));
 
         // "Otros formatos": Modern, Pioneer, Pauper... Responden la MISMA
         // pregunta que las casillas de arriba ("elige un mazo y juega"), asi

@@ -75,7 +75,8 @@ public final class ModeArt {
         LIBRARY(U, new Color[] {W, U}),
         LOOK(GOLD, new Color[] {U, G}),
         ACHIEVEMENTS(GOLD, new Color[] {W, B}),
-        ROGUE(U, new Color[] {U, B, R});
+        ROGUE(U, new Color[] {U, B, R}),
+        HORDE(B, new Color[] {B, G});
 
         private final Color ink;
         private final Color[] colors;
@@ -134,6 +135,7 @@ public final class ModeArt {
             case LOOK -> palette(t);
             case ACHIEVEMENTS -> trophy(t);
             case ROGUE -> portal(t);
+            case HORDE -> crowd(t);
             default -> {
             }
         }
@@ -384,6 +386,34 @@ public final class ModeArt {
         poly(t, 0, -0.30, 0.06, 0, -0.06, 0);
         fillPath(t, t.outline);
         dot(t, t.bg, t.s * 0.03, 0, 0);
+    }
+
+    /**
+     * La Horda: la multitud que se te viene encima. Tres filas de cabezas y
+     * hombros, las de delante mas grandes, y solo la primera con ojos.
+     */
+    private static void crowd(final Pen t) {
+        final double[][] rows = {{-0.24, 0.085}, {-0.04, 0.11}, {0.22, 0.15}};
+        final double[][] spots = {{-0.30, -0.10, 0.10, 0.30}, {-0.22, 0, 0.22}, {-0.19, 0.19}};
+        for (int i = 0; i < rows.length; i++) {
+            final double y = rows[i][0];
+            final double r = rows[i][1];
+            for (final double x : spots[i]) {
+                t.g.beginPath();
+                t.g.moveTo((x - r * 1.5) * t.s, (y + r * 2.3) * t.s);
+                t.g.quadraticCurveTo((x - r * 1.4) * t.s, (y + r * 1.05) * t.s, x * t.s, (y + r * 1.05) * t.s);
+                t.g.quadraticCurveTo((x + r * 1.4) * t.s, (y + r * 1.05) * t.s,
+                        (x + r * 1.5) * t.s, (y + r * 2.3) * t.s);
+                t.g.closePath();
+                shape(t);
+                dot(t, t.bg, t.s * r, x, y);
+                ring(t, t.outline(0.5 + 0.25 * i), t.s * r, x, y, t.line);
+                if (i == 2) {
+                    dot(t, t.outline, t.s * 0.024, x - 0.055, y);
+                    dot(t, t.outline, t.s * 0.024, x + 0.055, y);
+                }
+            }
+        }
     }
 
     /**

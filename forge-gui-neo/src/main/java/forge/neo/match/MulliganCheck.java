@@ -39,6 +39,7 @@ public final class MulliganCheck {
     public static void run() {
         passed = 0;
         failed = 0;
+        tuckButtons();
         final Deck mine = deck("Prueba mulligan", 24);
         final Deck rival = deck("Prueba rival", 24);
         try {
@@ -58,6 +59,34 @@ public final class MulliganCheck {
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) del mulligan han fallado");
         }
+    }
+
+    /** El paso de devolver cartas se reconoce por sus botones ({@link MulliganTuck}), y SOLO el. */
+    private static void tuckButtons() {
+        final List<String> autos = forge.neo.EnginePhrase.known("lblAuto");
+        final List<String> oks = forge.neo.EnginePhrase.known("lblOK");
+        boolean all = autos.size() > 1 && oks.size() > 1;
+        for (final String ok : oks) {
+            for (final String auto : autos) {
+                all &= MulliganTuck.isStep(ok, auto);
+            }
+        }
+        check(all, "devolver cartas: OK / Auto se reconoce en todos los idiomas "
+                + oks + " / " + autos);
+        final String ok = text("lblOK");
+        check(!MulliganTuck.isStep(text("lblAuto"), text("lblCancel"))
+                        && !MulliganTuck.isStep("", text("lblCancel")),
+                "el Auto / Cancelar del pago de mana no es ese paso");
+        check(!MulliganTuck.isStep(text("lblKeep"), text("lblMulligan"))
+                        && !MulliganTuck.isStep(ok, text("lblEndTurn"))
+                        && !MulliganTuck.isStep(ok, text("lblUndo"))
+                        && !MulliganTuck.isStep(ok, text("lblCancel"))
+                        && !MulliganTuck.isStep(null, null),
+                "quedarsela, fin de turno, deshacer y cancelar tampoco");
+    }
+
+    private static String text(final String key) {
+        return forge.util.Localizer.getInstance().getMessage(key);
     }
 
     private static List<String> play(final String rule, final Deck mine, final Deck rival) {

@@ -103,20 +103,27 @@ public class ActionBar extends VBox {
         inline = on;
         pseudoClassStateChanged(INLINE, on);
         if (on) {
-            textColumn.getChildren().setAll(prompt, warning, players, resolveAll, yesToAll);
+            textColumn.getChildren().setAll(prompt, warning, players);
             textColumn.setAlignment(Pos.CENTER_LEFT);
             HBox.setHgrow(textColumn, Priority.ALWAYS);
             textColumn.setMinWidth(0);
             // Los botones no se encogen: un "Fin de tu..." cortado no se lee.
             buttons.setMinWidth(Region.USE_PREF_SIZE);
             HBox.setHgrow(buttons, Priority.NEVER);
+            // "Resolverlo todo" y "Si a todo", en la fila de los botones: debajo
+            // del texto eran una fila mas, y con dos cosas en el stack la barra
+            // crecia y empujaba la mesa (19-12-2026). Ver foldedbarcheck.
+            resolveAll.setMinWidth(Region.USE_PREF_SIZE);
+            yesToAll.setMinWidth(Region.USE_PREF_SIZE);
             inlineRow.setAlignment(Pos.CENTER_LEFT);
-            inlineRow.getChildren().setAll(textColumn, buttons);
+            inlineRow.getChildren().setAll(textColumn, resolveAll, yesToAll, buttons);
             getChildren().setAll(inlineRow);
         } else {
             inlineRow.getChildren().clear();
             textColumn.getChildren().clear();
             buttons.setMinWidth(Region.USE_COMPUTED_SIZE);
+            resolveAll.setMinWidth(Region.USE_COMPUTED_SIZE);
+            yesToAll.setMinWidth(Region.USE_COMPUTED_SIZE);
             getChildren().setAll(prompt, warning, players, resolveAll, yesToAll, buttons);
         }
         requestLayout();
@@ -147,7 +154,11 @@ public class ActionBar extends VBox {
 
         cancel.getStyleClass().add("btn-secondary");
         cancel.setMaxWidth(Double.MAX_VALUE);
-        cancel.setOnAction(e -> fire(onCancel));
+        cancel.setOnAction(e -> {
+            if (!secondaryHidden) {
+                fire(onCancel);
+            }
+        });
 
         HBox.setHgrow(ok, Priority.ALWAYS);
         HBox.setHgrow(cancel, Priority.ALWAYS);
@@ -211,11 +222,10 @@ public class ActionBar extends VBox {
     private String lastPrompt = "";
 
     /**
-     * Hasta donde la mesa RECUERDA el alto de esta barra plegada en la fila de
-     * tu barra ({@code TableScreen.SteadyHeight}): tres lineas de prompt o los
-     * botones, lo que sea mas alto. Mas que eso es un prompt raro (una carta de
-     * texto largo, botones de jugador), y se ve mientras esta pero no se queda
-     * (30-11-2026).
+     * El alto que la mesa GUARDA SIEMPRE para esta barra plegada en la fila de
+     * tu barra: tres lineas de prompt o los botones, lo que sea mas alto. Mas
+     * que eso es un prompt raro (una carta de texto largo, botones de jugador),
+     * y se ve mientras esta pero no se queda (30-11-2026).
      */
     public double steadyCap() {
         final javafx.scene.text.Text probe = new javafx.scene.text.Text("Ag");
@@ -315,7 +325,30 @@ public class ActionBar extends VBox {
                 ? NeoText.get("common.cancel") : cancelLabel);
         ok.setDisable(!okEnabled);
         cancel.setDisable(!cancelEnabled);
+        // Cada pregunta lo vuelve a poner: el que lo esconda, que lo diga cada vez.
+        secondaryHidden = false;
+        cancel.setVisible(true);
         syncAwaiting();
+    }
+
+    private boolean secondaryHidden;
+
+    /**
+     * Esconde el segundo boton <b>de esta pregunta</b> y deja de atenderlo (el
+     * "Auto" del mulligan, {@code forge.neo.match.MulliganTuck}); el siguiente
+     * {@link #setButtons} lo devuelve. Guarda su hueco, para que OK no se mueva
+     * de donde estaba, y sigue contando como encendido para el "te toca a ti":
+     * OK viene apagado hasta que se eligen todas, y sin eso la barra se
+     * apagaria justo mientras el motor espera.
+     */
+    public void hideSecondary() {
+        secondaryHidden = true;
+        cancel.setVisible(false);
+    }
+
+    /** Si el segundo boton esta escondido. Para pruebas. */
+    public boolean isSecondaryHidden() {
+        return secondaryHidden;
     }
 
     /**
@@ -323,7 +356,7 @@ public class ActionBar extends VBox {
      * si esta encendido. Devuelve lo que decia, o null si estaba apagado.
      */
     public String fireCancelForTest() {
-        if (cancel.isDisabled()) {
+        if (cancel.isDisabled() || secondaryHidden) {
             return null;
         }
         final String said = cancel.getText();
@@ -455,7 +488,7 @@ public class ActionBar extends VBox {
 
     /** Solo pruebas: el boton de la izquierda (Cancelar), si esta activo. */
     public boolean pressSecondary() {
-        if (!cancel.isDisabled()) {
+        if (!cancel.isDisabled() && !secondaryHidden) {
             fire(onCancel);
             return true;
         }

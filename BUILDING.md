@@ -65,7 +65,7 @@ mkdir C:\neoforge
 cd C:\neoforge
 git clone --filter=blob:none https://github.com/Card-Forge/forge.git
 cd forge
-git checkout a12e69c30e392848423f07acb3da642725ad87c2
+git checkout d5ae75d13e3d9611fbb1400476b5732e0b16f349
 ```
 
 > That commit is the `FORGE_REF` in [`.github/workflows/macos.yml`](.github/workflows/macos.yml),
@@ -131,7 +131,7 @@ The same steps in a terminal. Pick a folder to work in, for example `~/neoforge`
 mkdir -p ~/neoforge && cd ~/neoforge
 git clone --filter=blob:none https://github.com/Card-Forge/forge.git
 cd forge
-git checkout a12e69c30e392848423f07acb3da642725ad87c2
+git checkout d5ae75d13e3d9611fbb1400476b5732e0b16f349
 
 # 2. NeoForge's module, inside Forge
 cd ~/neoforge

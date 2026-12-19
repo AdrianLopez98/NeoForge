@@ -1,0 +1,30 @@
+face: Ghalta, Primal Hunger
+token: 30 r_1_1_dinosaur_haste
+token: 24 g_3_3_dinosaur_trample
+token: 6 r_3_1_dinosaur
+card: 2 Raptor Companion
+card: 2 Frenzied Raptor
+card: 2 Colossal Dreadmaw
+card: 2 Raging Swordtooth
+card: 1 Regisaur Alpha
+card: 1 Goring Ceratops
+card: 2 Charging Monstrosaur
+card: 1 Burning Sun's Avatar
+card: 1 Thrashing Brontodon
+card: 2 Bellowing Aegisaur
+card: 2 Ancient Brontodon
+card: 2 Ravenous Daggertooth
+card: 2 Snapping Sailback
+card: 1 Trapjaw Tyrant
+card: 1 Wakening Sun's Avatar
+card: 1 Etali, Primal Storm
+card: 1 Ghalta, Primal Hunger
+card: 2 Nest Robber
+card: 2 Thundering Spineback
+card: 1 Carnage Tyrant
+card: 2 Tilonalli's Crown
+card: 1 Quartzwood Crasher
+card: 2 Cacophodon
+card: 2 Savage Stomp
+card: 1 Star of Extinction
+card: 1 Shifting Ceratops

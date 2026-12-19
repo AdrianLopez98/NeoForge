@@ -1,0 +1,29 @@
+face: Avenger of Zendikar
+token: 25 g_2_2_wolf
+token: 20 g_2_2_bear
+token: 15 g_3_3_beast
+card: 1 Avenger of Zendikar
+card: 1 Craterhoof Behemoth
+card: 2 Howl of the Night Pack
+card: 2 Wolfir Silverheart
+card: 1 Master of the Wild Hunt
+card: 2 Bearscape
+card: 2 Ravenous Baloth
+card: 2 Thragtusk
+card: 1 Garruk's Packleader
+card: 2 Gaea's Anthem
+card: 1 Overrun
+card: 2 Terra Stomper
+card: 2 Kalonian Tusker
+card: 2 Leatherback Baloth
+card: 1 Vorapede
+card: 2 Acidic Slime
+card: 2 Rampaging Baloths
+card: 2 Rumbling Baloth
+card: 2 Brindle Boar
+card: 2 Grizzly Bears
+card: 2 Runeclaw Bear
+card: 1 Kessig Cagebreakers
+card: 1 Wolf-Skull Shaman
+card: 1 Woodfall Primus
+card: 1 Primal Rage

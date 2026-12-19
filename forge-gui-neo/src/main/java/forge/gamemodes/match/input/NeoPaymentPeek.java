@@ -70,4 +70,63 @@ public final class NeoPaymentPeek {
                 copy, pay.saPaidFor, pay.player, pay.effect));
         return out[0];
     }
+
+    /**
+     * Con que se pagaria sin contar esas cartas, o {@code null} si no llega. Lo
+     * calcula el mismo planificador que "Auto". Ver {@code forge.neo.match.PaySource}.
+     */
+    public static java.util.List<SpellAbility> planWithout(final Input input,
+            final java.util.Collection<forge.game.card.Card> excluded) {
+        if (!(input instanceof InputPayMana pay) || pay.manaCost == null || pay.manaCost.isPaid()) {
+            return null;
+        }
+        final ManaCostBeingPaid copy = new ManaCostBeingPaid(pay.manaCost);
+        final java.util.List<?>[] out = {null};
+        pay.runAsAi(() -> out[0] = forge.ai.ComputerUtilMana.getManaAbilitiesToPayCost(
+                copy, pay.saPaidFor, pay.player, pay.effect, excluded, null,
+                java.util.List.of(), java.util.List.of(), 0));
+        if (out[0] == null || out[0].isEmpty()) {
+            return null;
+        }
+        final java.util.List<SpellAbility> plan = new java.util.ArrayList<>();
+        for (final Object o : out[0]) {
+            plan.add((SpellAbility) o);
+        }
+        return plan;
+    }
+
+    /** Cuanto se espera a que el motor acabe con una fuente antes de la siguiente. */
+    private static final long SOURCE_MS = 3000;
+
+    /**
+     * Paga con esas habilidades, una a una, como si el jugador clicara cada
+     * fuente. Si el pago se acaba o se cancela a medias, se para; si alguna no
+     * se deja, el pago sigue delante y lo termina el jugador.
+     */
+    public static boolean payWith(final Input input, final java.util.List<SpellAbility> plan) {
+        if (!(input instanceof InputPayMana pay) || plan == null || plan.isEmpty()
+                || pay.isActivatingManaAbility()) {
+            return false;
+        }
+        // En un hilo de partida, como el "Auto" de Forge: activar una fuente
+        // corre ahi mismo, y el de interfaz queda libre para soltar el cerrojo
+        // del pago (InputPayMana.updateMessage).
+        pay.game.getAction().invoke(() -> {
+            for (final SpellAbility ab : plan) {
+                final long until = System.currentTimeMillis() + SOURCE_MS;
+                while (pay.isActivatingManaAbility() && !pay.isFinished() && System.currentTimeMillis() < until) {
+                    try {
+                        Thread.sleep(10);
+                    } catch (final InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+                if (pay.isFinished() || pay.isPaid() || pay.isActivatingManaAbility() || !pay.selectAbility(ab)) {
+                    return;
+                }
+            }
+        });
+        return true;
+    }
 }

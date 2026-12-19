@@ -275,6 +275,14 @@ public final class NeoGame {
             return null;
         }
 
+        /**
+         * Si el motor avisa de las cartas que la IA no sabe jugar. La Horda no:
+         * las suyas se lanzan solas, y avisaba hasta de sus fichas.
+         */
+        default boolean warnsAboutAICards() {
+            return true;
+        }
+
         /** El asiento del humano, con su mazo. */
         RegisteredPlayer human(Deck deck, int seats);
 
@@ -494,6 +502,9 @@ public final class NeoGame {
                 ? seating.gameType() : format.getGameType());
         rules.setGamesPerMatch(gamesPerMatch);
 
+        if (seating != null && !seating.warnsAboutAICards()) {
+            rules.setWarnAboutAICards(false);
+        }
         // ---- ESTO ES LO QUE HACE QUE COMMANDER SEA COMMANDER ----
         //
         // El GameType del constructor NO basta: media docena de reglas del

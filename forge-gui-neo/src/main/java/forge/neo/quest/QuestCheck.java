@@ -1478,7 +1478,7 @@ public final class QuestCheck {
         System.out.println("  --- Con que carta se presenta cada rival ---");
         boolean ok = true;
 
-        final forge.gamemodes.quest.QuestEventDuelManagerInterface duels =
+        final forge.gamemodes.quest.MainWorldEventDuelManager duels =
                 new forge.gamemodes.quest.MainWorldEventDuelManager(
                         new java.io.File(forge.localinstance.properties
                                 .ForgeConstants.DEFAULT_DUELS_DIR));

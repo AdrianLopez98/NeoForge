@@ -1078,15 +1078,32 @@ public final class NeoQuestShop {
     public static List<CardEdition> collectorEditions() {
         final List<CardEdition> out = new ArrayList<>();
         for (final CardEdition e : editions()) {
-            // Los de Commander no: su sobre ya es nuestro, y un colector montado
-            // encima con comunes que el set casi no tiene saldria cojo. Ni los
-            // demas que se montan aqui (hasBuiltPack), por lo mismo.
-            if (hasBuiltPack(e) || artSheetsOf(e).isEmpty()) {
-                continue;
+            if (canBeCollector(e)) {
+                out.add(e);
             }
-            out.add(e);
         }
         return out;
+    }
+
+    private static boolean canBeCollector(final CardEdition e) {
+        // Los de Commander no: su sobre ya es nuestro, y un colector montado
+        // encima con comunes que el set casi no tiene saldria cojo. Ni los
+        // demas que se montan aqui (hasBuiltPack), por lo mismo.
+        return !hasBuiltPack(e) && !artSheetsOf(e).isEmpty();
+    }
+
+    /**
+     * Si en esta Quest se puede montar algun sobre de colector. Una Quest de
+     * expansiones antiguas no tiene ninguno, y entonces un premio no puede
+     * anunciarlo (GitHub, 19-12-2026).
+     */
+    public static boolean hasCollectorEditions() {
+        for (final CardEdition e : editions()) {
+            if (canBeCollector(e)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Que hojas de arte tiene esta expansion, en orden. */

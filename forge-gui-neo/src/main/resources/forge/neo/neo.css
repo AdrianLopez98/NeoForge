@@ -1733,6 +1733,9 @@
 .menu-button.btn-secondary > .label { -fx-text-fill: -neo-text-dim; }
 .menu-button.btn-secondary:hover > .label { -fx-text-fill: -neo-text; }
 .menu-button.btn-secondary > .arrow-button > .arrow { -fx-background-color: -neo-text-dim; }
+/* Un desplegable con la piel de .segment (el formato, en la Horda): sin esto el texto sale oscuro sobre oscuro. */
+#horde-format > .label { -fx-text-fill: -neo-text; }
+#horde-format > .arrow-button > .arrow { -fx-background-color: -neo-text-dim; }
 
 /* Un boton secundario que ademas ENCIENDE UN MODO (el "Elegir comandante" del
    deck builder). Sin esto se veia exactamente igual pulsado que sin pulsar: el

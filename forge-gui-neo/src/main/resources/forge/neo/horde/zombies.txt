@@ -1,0 +1,31 @@
+# La horda original de Peter Knudson (2011): 60 fichas y 40 cartas.
+face: Grave Titan
+token: 55 b_2_2_zombie
+token: 5 b_5_5_zombie_giant
+card: 1 Call to the Grave
+card: 2 Bad Moon
+card: 1 Plague Wind
+card: 1 Damnation
+card: 1 Yixlid Jailer
+card: 1 Forsaken Wastes
+card: 2 Nested Ghoul
+card: 2 Infectious Horror
+card: 2 Delirium Skeins
+card: 1 Blind Creeper
+card: 2 Soulless One
+card: 2 Vengeful Dead
+card: 1 Fleshbag Marauder
+card: 1 Carrion Wurm
+card: 3 Maggot Carrier
+card: 4 Cackling Fiend
+card: 1 Death Baron
+card: 1 Grave Titan
+card: 2 Severed Legion
+card: 1 Skulking Knight
+card: 1 Undead Warchief
+card: 1 Twilight's Call
+card: 1 Army of the Damned
+card: 1 Endless Ranks of the Dead
+card: 2 Rotting Fensnake
+card: 1 Unbreathing Horde
+card: 1 Walking Corpse

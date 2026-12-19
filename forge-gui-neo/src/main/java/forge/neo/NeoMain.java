@@ -483,6 +483,10 @@ public final class NeoMain {
                 banner("Rogue Commander: una run de punta a punta");
                 forge.neo.rogue.RogueCheck.run();
                 break;
+            case "hordecheck":
+                banner("La Horda: sus listas, cada regla y una partida por horda");
+                forge.neo.horde.HordeCheck.run();
+                break;
             case "ascentdraftcheck":
                 banner("Ascenso: el mazo de salida drafteado de sobres");
                 forge.neo.ascent.AscentDraftCheck.run();
@@ -562,6 +566,30 @@ public final class NeoMain {
                     throw new IllegalStateException(e);
                 }
                 break;
+            case "pagercheck":
+                // Las rejillas que se paginan a lo que cabe se quedan quietas
+                // (Discord, 18-12-2026: "Bloque" vacio y la pagina bailando).
+                banner("Rejillas por paginas: ninguna se queda repaginando para siempre");
+                try {
+                    forge.neo.ui.PagerCheck.run();
+                } catch (final RuntimeException e) {
+                    throw e;
+                } catch (final Exception e) {
+                    throw new IllegalStateException(e);
+                }
+                break;
+            case "foldedbarcheck":
+                // Con la columna plegada, tu barra mide siempre lo mismo
+                // (19-12-2026: "Resolve all" la agrandaba y no volvia).
+                banner("Columna plegada: tu barra no cambia de alto");
+                try {
+                    forge.neo.ui.FoldedBarCheck.run();
+                } catch (final RuntimeException e) {
+                    throw e;
+                } catch (final Exception e) {
+                    throw new IllegalStateException(e);
+                }
+                break;
             case "leakcheck":
                 // Varias partidas seguidas en la misma escena, y que las
                 // acabadas se suelten. La pantalla en blanco de la Aventura
@@ -624,6 +652,12 @@ public final class NeoMain {
                 banner("Jugar desde el exilio: la mesa de Meria");
                 forge.neo.match.ExileCastCheck.run();
                 break;
+            case "detailscheck":
+                // El detalle de un jugador no repite el nombre cuando el rival
+                // se llama como su comandante (Discord, 19-12-2026).
+                banner("El detalle de un jugador");
+                forge.neo.match.DetailsCheck.run();
+                break;
             case "commandercolorcheck":
                 // El color elegido antes de empezar (Clara Oswald, The
                 // Prismatic Piper) se perdia al cambiar de zona y All Is Dust
@@ -636,6 +670,12 @@ public final class NeoMain {
                 // solo. Discord, 02-10-2026. Ver OptionalPayCheck.
                 banner("Un pago opcional no se paga solo");
                 forge.neo.match.OptionalPayCheck.run();
+                break;
+            case "paysourcecheck":
+                // Varias Mana Vault: el pago dice de cual es y si esta girada, y
+                // "Auto" no gira las otras. GitHub, 19-12-2026. Ver PaySource.
+                banner("De que carta es el pago, y Auto sin las que no se enderezan");
+                forge.neo.match.PaySourceCheck.run();
                 break;
             case "handabilitycheck":
                 // Ciclar sin querer: una carta de la mano que no se puede lanzar

@@ -1,0 +1,338 @@
+package forge.neo.ui;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import forge.deck.Deck;
+import forge.game.card.CardView;
+import forge.item.PaperCard;
+import forge.neo.NeoSettings;
+import forge.neo.NeoText;
+import forge.neo.card.CardNode;
+import forge.neo.horde.Horde;
+import forge.neo.horde.HordeBattle;
+import forge.neo.match.NeoFormat;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.text.TextAlignment;
+
+/**
+ * Montar una partida contra la Horda: cual, con que mazo, como de dificil y como
+ * de larga. Las reglas van escritas aqui porque es un formato que casi nadie ha
+ * jugado y en la mesa no hay donde leerlas.
+ *
+ * <p>Todo lo elegido se recuerda, con claves propias ({@code horde.*}): no toca
+ * ningun ajuste de los demas modos.
+ */
+public class HordeScreen extends StackPane {
+
+    /** Que puede hacer el jugador desde aqui. */
+    public interface Actions {
+        void start(Horde horde, HordeBattle.Level level, HordeBattle.Size size, HordeBattle.Life life,
+                   NeoFormat format, Deck deck);
+
+        void back();
+    }
+
+    private static final String KEY_HORDE = "horde.id";
+    private static final String KEY_LEVEL = "horde.level";
+    private static final String KEY_SIZE = "horde.size";
+    private static final String KEY_LIFE = "horde.life";
+    private static final String KEY_FORMAT = "horde.format";
+    private static final String KEY_DECK = "horde.deck.";
+
+    private final Overlay overlay = new Overlay();
+    private final Button deckButton = new Button();
+    private final Button startButton = new Button(NeoText.get("horde.start"));
+    private final MenuButton formatButton = new MenuButton();
+    private final Label rules = new Label();
+    private final FlowPane hordes = new FlowPane(UiScale.px(6), UiScale.px(6));
+    private double hordeWidth;
+
+    private Horde horde;
+    private HordeBattle.Level level;
+    private HordeBattle.Size size;
+    private HordeBattle.Life life;
+    private NeoFormat format;
+    private Deck chosen;
+
+    public HordeScreen(final double tileWidth, final Actions actions) {
+        getStyleClass().addAll("table-root", "home");
+
+        horde = Horde.byId(NeoSettings.get(KEY_HORDE, ""));
+        level = saved(KEY_LEVEL, HordeBattle.Level.values(), HordeBattle.Level.NORMAL);
+        size = saved(KEY_SIZE, HordeBattle.Size.values(), HordeBattle.Size.SHORT);
+        life = saved(KEY_LIFE, HordeBattle.Life.values(), HordeBattle.Life.FORTY);
+        format = saved(KEY_FORMAT, HordeBattle.formats().toArray(new NeoFormat[0]), NeoFormat.COMMANDER);
+        chosen = rememberedDeck();
+
+        final Label title = new Label(NeoText.get("horde.title"));
+        title.getStyleClass().add("home-title");
+        final Label subtitle = new Label(NeoText.get("horde.subtitle"));
+        subtitle.getStyleClass().add("home-subtitle");
+        final VBox header = new VBox(6, title, subtitle);
+        header.setAlignment(Pos.CENTER);
+        header.setPadding(new Insets(24, 30, 10, 30));
+
+        rules.getStyleClass().add("home-summary");
+        rules.setWrapText(true);
+        rules.setTextAlignment(TextAlignment.CENTER);
+        rules.setMaxWidth(UiScale.px(900));
+        rules.setMinHeight(Region.USE_PREF_SIZE);
+
+        final FlowPane options = new FlowPane(UiScale.px(36), UiScale.px(14), deckChoice(),
+                segments("horde.level", HordeBattle.Level.values(), level,
+                        l -> NeoText.get("horde.level." + l.name()), l -> {
+                            level = l;
+                            NeoSettings.set(KEY_LEVEL, l.name());
+                            refresh();
+                        }),
+                segments("horde.size", HordeBattle.Size.values(), size,
+                        s -> NeoText.get("horde.size." + s.name(), s.cards), s -> {
+                            size = s;
+                            NeoSettings.set(KEY_SIZE, s.name());
+                            refresh();
+                        }),
+                segments("horde.life", HordeBattle.Life.values(), life,
+                        v -> NeoText.get("horde.life." + v.name(), v.points), v -> {
+                            life = v;
+                            NeoSettings.set(KEY_LIFE, v.name());
+                            refresh();
+                        }));
+        options.setAlignment(Pos.CENTER);
+
+        // Las nueve en UNA fila siempre que se pueda: en dos, el mazo y la
+        // dificultad se quedaban por debajo de la ventana (principio 3).
+        hordes.setAlignment(Pos.CENTER);
+        widthProperty().addListener((o, was, now) -> layHordes(tileWidth, now.doubleValue()));
+
+        final VBox centre = new VBox(UiScale.px(22), hordes, options, rules);
+        centre.setAlignment(Pos.TOP_CENTER);
+        centre.setPadding(new Insets(10, 30, 16, 30));
+        final ScrollPane scroll = new ScrollPane(centre);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.getStyleClass().add("dialog-scroll");
+
+        startButton.setId("horde-start");
+        startButton.getStyleClass().add("btn-primary");
+        startButton.setMinWidth(Region.USE_PREF_SIZE);
+        startButton.setOnAction(e -> {
+            if (chosen != null) {
+                NeoSettings.save();
+                actions.start(horde, level, size, life, format, chosen);
+            }
+        });
+        final Button back = new Button(NeoText.get("common.back"));
+        back.getStyleClass().add("btn-secondary");
+        back.setMinWidth(Region.USE_PREF_SIZE);
+        back.setOnAction(e -> {
+            NeoSettings.save();
+            actions.back();
+        });
+        // Volver, abajo a la derecha y junto a la accion principal (principio 12).
+        final HBox buttons = new HBox(12, back, startButton);
+        buttons.setAlignment(Pos.CENTER_RIGHT);
+        buttons.setPadding(new Insets(10, 30, 26, 30));
+
+        final BorderPane layout = new BorderPane();
+        layout.setTop(header);
+        layout.setCenter(scroll);
+        layout.setBottom(buttons);
+        getChildren().addAll(layout, overlay);
+
+        CardZoom.install(this);
+        refresh();
+    }
+
+    // ------------------------------------------------------------------
+    //  Que horda
+    // ------------------------------------------------------------------
+
+    private void layHordes(final double tileWidth, final double room) {
+        final double each = (room - 90) / Horde.all().size() - UiScale.px(6) - 26;
+        final double width = Math.floor(Math.max(UiScale.px(74), Math.min(tileWidth, each)));
+        if (Math.abs(width - hordeWidth) < 2) {
+            return;
+        }
+        hordeWidth = width;
+        hordes.getChildren().clear();
+        final List<VBox> tiles = new ArrayList<>();
+        for (final Horde h : Horde.all()) {
+            final VBox tile = tile(h, width);
+            tile.pseudoClassStateChanged(SELECTED, h == horde);
+            tile.setOnMouseClicked(e -> {
+                if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+                    return;
+                }
+                horde = h;
+                NeoSettings.set(KEY_HORDE, h.getId());
+                for (final VBox other : tiles) {
+                    other.pseudoClassStateChanged(SELECTED, other == tile);
+                }
+            });
+            tiles.add(tile);
+            hordes.getChildren().add(tile);
+        }
+    }
+
+    private static VBox tile(final Horde h, final double width) {
+        final CardNode cover = new CardNode(width);
+        cover.setHoverEnabled(false);
+        final PaperCard face = HordeBattle.face(h);
+        if (face != null) {
+            cover.setCard(CardView.getCardForUi(face));
+        }
+        final Label name = new Label(name(h));
+        name.getStyleClass().add("deck-tile-name");
+        name.setWrapText(true);
+        name.setMaxWidth(width);
+        name.setAlignment(Pos.CENTER);
+        name.setTextAlignment(TextAlignment.CENTER);
+        final VBox tile = new VBox(8, cover, name);
+        tile.getStyleClass().add("deck-tile");
+        tile.setId("horde-" + h.getId());
+        tile.setAlignment(Pos.TOP_CENTER);
+        tile.setPadding(new Insets(10));
+        return tile;
+    }
+
+    /** El nombre de la horda, en el idioma del juego. */
+    public static String name(final Horde h) {
+        return NeoText.get("horde.name." + h.getId());
+    }
+
+    // ------------------------------------------------------------------
+    //  Con que mazo
+    // ------------------------------------------------------------------
+
+    private Region deckChoice() {
+        formatButton.setId("horde-format");
+        formatButton.getStyleClass().add("segment");
+        formatButton.setMinWidth(Region.USE_PREF_SIZE);
+        for (final NeoFormat f : HordeBattle.formats()) {
+            final MenuItem item = new MenuItem(f.getLabel());
+            item.setOnAction(e -> {
+                format = f;
+                NeoSettings.set(KEY_FORMAT, f.name());
+                // Un mazo de un formato no vale en otro: el que se uso la ultima vez en este.
+                chosen = rememberedDeck();
+                refresh();
+            });
+            formatButton.getItems().add(item);
+        }
+        deckButton.setId("horde-deck");
+        deckButton.getStyleClass().add("segment");
+        deckButton.setMinWidth(Region.USE_PREF_SIZE);
+        deckButton.setMaxWidth(UiScale.px(380));
+        deckButton.setOnAction(e -> pickDeck());
+
+        final HBox row = new HBox(4, formatButton, deckButton);
+        row.setAlignment(Pos.CENTER);
+        return captioned("horde.deck", row);
+    }
+
+    private Deck rememberedDeck() {
+        final String name = NeoSettings.get(KEY_DECK + format.name(), "");
+        if (!name.isEmpty()) {
+            for (final Deck d : format.decks()) {
+                if (name.equals(d.getName())) {
+                    return d;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void pickDeck() {
+        final List<Deck> mine = new ArrayList<>();
+        final List<Deck> stock = new ArrayList<>();
+        for (final Deck d : format.decks()) {
+            (format.isMine(d) ? mine : stock).add(d);
+        }
+        final DeckPickerDialog picker = new DeckPickerDialog(NeoText.get("horde.pickDeck"), mine, stock, 150,
+                picked -> {
+                    overlay.hide();
+                    // null es "Al azar": se tira ahora, para que el boton diga cual ha salido.
+                    final Deck d = picked != null ? picked : DeckPickerDialog.anyOf(mine, stock);
+                    if (d != null) {
+                        chosen = d;
+                        NeoSettings.set(KEY_DECK + format.name(), d.getName());
+                        refresh();
+                    }
+                },
+                overlay::hide);
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(picker);
+    }
+
+    // ------------------------------------------------------------------
+
+    private void refresh() {
+        formatButton.setText(format.getLabel());
+        deckButton.setText(chosen == null ? NeoText.get("horde.pickDeck") : chosen.getName());
+        deckButton.pseudoClassStateChanged(SELECTED, chosen != null);
+        startButton.setDisable(chosen == null);
+        rules.setText(NeoText.get("horde.rules", level.setupTurns, life.points));
+    }
+
+    private static Region captioned(final String key, final Region what) {
+        final Label label = new Label(NeoText.get(key));
+        label.getStyleClass().add("caption");
+        final VBox box = new VBox(4, label, what);
+        box.setAlignment(Pos.CENTER);
+        return box;
+    }
+
+    /** Una fila de botones exclusivos, como los del resto del menu. */
+    private static <T extends Enum<T>> Region segments(final String key, final T[] options, final T current,
+                                                       final Function<T, String> text, final Consumer<T> onPick) {
+        final HBox row = new HBox(4);
+        row.setAlignment(Pos.CENTER);
+        final Map<T, Button> buttons = new EnumMap<>(current.getDeclaringClass());
+        for (final T option : options) {
+            final Button b = new Button(text.apply(option));
+            b.setId(key.replace('.', '-') + "-" + option.name());
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.pseudoClassStateChanged(SELECTED, option == current);
+            b.setOnAction(e -> {
+                for (final Map.Entry<T, Button> other : buttons.entrySet()) {
+                    other.getValue().pseudoClassStateChanged(SELECTED, other.getKey() == option);
+                }
+                onPick.accept(option);
+            });
+            buttons.put(option, b);
+            row.getChildren().add(b);
+        }
+        return captioned(key, row);
+    }
+
+    private static <T extends Enum<T>> T saved(final String key, final T[] options, final T fallback) {
+        final String name = NeoSettings.get(key, fallback.name());
+        for (final T option : options) {
+            if (option.name().equals(name)) {
+                return option;
+            }
+        }
+        return fallback;
+    }
+
+    private static final javafx.css.PseudoClass SELECTED =
+            javafx.css.PseudoClass.getPseudoClass("selected");
+}

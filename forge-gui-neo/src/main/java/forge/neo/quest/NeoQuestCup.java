@@ -107,36 +107,48 @@ public final class NeoQuestCup {
             this.commander = commander;
             this.tier = tier;
             this.players = players;
+            // Lo que toca por nivel...
+            final int normal;
+            final int special;
+            final PrizeCard wanted;
             switch (tier) {
                 case EXPERT:
                     fee = 3600;
                     prizeCredits = 12_000;
-                    boosters = 0;
-                    collectors = commander ? 1 : 2;
-                    pick = commander ? PrizeCard.GAME_CHANGER : PrizeCard.MYTHIC;
+                    normal = 0;
+                    special = commander ? 1 : 2;
+                    wanted = commander ? PrizeCard.GAME_CHANGER : PrizeCard.MYTHIC;
                     break;
                 case HARD:
                     fee = 2400;
                     prizeCredits = 8000;
-                    boosters = 0;
-                    collectors = 1;
-                    pick = PrizeCard.MYTHIC;
+                    normal = 0;
+                    special = 1;
+                    wanted = PrizeCard.MYTHIC;
                     break;
                 case MEDIUM:
                     fee = 1500;
                     prizeCredits = 5000;
-                    boosters = 0;
-                    collectors = 1;
-                    pick = PrizeCard.RARE;
+                    normal = 0;
+                    special = 1;
+                    wanted = PrizeCard.RARE;
                     break;
                 default:
                     fee = 900;
                     prizeCredits = 2500;
-                    boosters = 2;
-                    collectors = 0;
-                    pick = PrizeCard.NONE;
+                    normal = 2;
+                    special = 0;
+                    wanted = PrizeCard.NONE;
                     break;
             }
+            // ...y lo que esta Quest puede dar: en una de expansiones antiguas no
+            // hay sobres de colector ni miticas, y se ensenyaba un premio que al
+            // ganar no llegaba (GitHub, 19-12-2026). Aqui, para que el cartel y
+            // el premio salgan del mismo sitio.
+            final boolean swap = special > 0 && !NeoQuestShop.hasCollectorEditions();
+            boosters = normal + (swap ? special * BOOSTERS_PER_COLLECTOR : 0);
+            collectors = swap ? 0 : special;
+            pick = wanted == PrizeCard.MYTHIC && !hasMythics() ? PrizeCard.RARE : wanted;
         }
 
         /** El nivel de los rivales: uno por encima del tuyo, como mucho experto. */
@@ -661,6 +673,37 @@ public final class NeoQuestCup {
     // ---------------------------------------------------------------
     // El premio
 
+    /** Sobres normales en lugar de uno de colector: lo que cuesta en la tienda (x3). */
+    static final int BOOSTERS_PER_COLLECTOR = 3;
+
+    /** Si hay tres miticas distintas que ofrecer en las expansiones de esta Quest. */
+    private static boolean hasMythics() {
+        final Set<String> seen = new LinkedHashSet<>();
+        for (final CardEdition ed : NeoQuestShop.editions()) {
+            for (final PaperCard pc : FModel.getMagicDb().getCommonCards().getAllCards(ed)) {
+                if (pc.getRarity() == CardRarity.MythicRare && !NeoQuest.bannedHere(pc)
+                        && seen.add(pc.getName()) && seen.size() >= 3) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Un sobre normal de una expansion de la Quest, la que se deje abrir. */
+    private static NeoQuestShop.Opened grantBooster(final List<CardEdition> eds) {
+        // Se va rodando la lista: seis sobres no son seis de la misma expansion.
+        for (int i = 0; i < eds.size(); i++) {
+            final CardEdition ed = eds.get(0);
+            Collections.rotate(eds, -1);
+            final NeoQuestShop.Opened got = safeGrant(NeoQuestShop.boosterOf(ed));
+            if (got != null) {
+                return got;
+            }
+        }
+        return null;
+    }
+
     private static Prize grantPrize(final Cup c) {
         final Terms t = c.terms;
         final QuestController q = FModel.getQuest();
@@ -668,24 +711,30 @@ public final class NeoQuestCup {
         final List<NeoQuestShop.Opened> packs = new ArrayList<>();
         final List<CardEdition> eds = new ArrayList<>(NeoQuestShop.editions());
         Collections.shuffle(eds, MyRandom.getRandom());
-        for (int i = 0; i < t.boosters && !eds.isEmpty(); i++) {
-            for (final CardEdition ed : eds.subList(0, Math.min(5, eds.size()))) {
-                final NeoQuestShop.Opened got = safeGrant(NeoQuestShop.boosterOf(ed));
-                if (got != null) {
-                    packs.add(got);
-                    break;
-                }
+        for (int i = 0; i < t.boosters; i++) {
+            final NeoQuestShop.Opened got = grantBooster(eds);
+            if (got != null) {
+                packs.add(got);
             }
         }
         final List<CardEdition> col = new ArrayList<>(NeoQuestShop.collectorEditions());
         Collections.shuffle(col, MyRandom.getRandom());
-        for (int i = 0; i < t.collectors && !col.isEmpty(); i++) {
-            for (final CardEdition ed : col.subList(0, Math.min(5, col.size()))) {
-                final NeoQuestShop.Opened got = safeGrant(NeoQuestShop.collectorBooster(ed));
-                if (got != null) {
-                    packs.add(got);
-                    break;
+        for (int i = 0; i < t.collectors; i++) {
+            NeoQuestShop.Opened got = null;
+            for (int k = 0; k < col.size() && got == null; k++) {
+                final CardEdition ed = col.get(0);
+                Collections.rotate(col, -1);
+                got = safeGrant(NeoQuestShop.collectorBooster(ed));
+            }
+            // Ninguno se deja montar: los normales que valen lo mismo, no nada.
+            for (int k = 0; got == null && k < BOOSTERS_PER_COLLECTOR; k++) {
+                final NeoQuestShop.Opened normal = grantBooster(eds);
+                if (normal != null) {
+                    packs.add(normal);
                 }
+            }
+            if (got != null) {
+                packs.add(got);
             }
         }
         c.choices.clear();
@@ -859,7 +908,7 @@ public final class NeoQuestCup {
      */
     private static List<QuestEventDuel> allDuels() {
         final LinkedHashSet<QuestEventDuel> out = new LinkedHashSet<>();
-        final forge.gamemodes.quest.QuestEventDuelManagerInterface m = FModel.getQuest().getDuelsManager();
+        final var m = FModel.getQuest().getDuelsManager();
         for (final QuestEventDuel d : m.getAllDuels()) {
             out.add(d);
         }

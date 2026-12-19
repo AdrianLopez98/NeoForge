@@ -106,7 +106,10 @@ public final class NeoColosseum {
     /** Si el sobre del premio es de colector (dificil y experto) o uno normal. */
     public static boolean collectorPrize() {
         final QuestEventDifficulty t = NeoQuest.tier();
-        return t == QuestEventDifficulty.HARD || t == QuestEventDifficulty.EXPERT;
+        // En una Quest de expansiones antiguas no hay ninguno que montar: ahi es
+        // uno normal, y el cartel lo dice (GitHub, 19-12-2026, el campeonato).
+        return (t == QuestEventDifficulty.HARD || t == QuestEventDifficulty.EXPERT)
+                && NeoQuestShop.hasCollectorEditions();
     }
 
     /**
@@ -165,8 +168,8 @@ public final class NeoColosseum {
     }
 
     /**
-     * De que expansion es el sobre de colector del premio, o null si ninguna
-     * de las de tu Quest lo tiene (entonces el premio son solo los creditos).
+     * De que expansion es el sobre del premio ({@link #collectorPrize}: de
+     * colector o normal), o null si tu Quest no tiene sobres.
      * Se sortea con los rivales y se queda con ellos: se ve ANTES de pagar.
      */
     public static synchronized CardEdition prizeEdition() {
@@ -180,8 +183,14 @@ public final class NeoColosseum {
         return Collections.unmodifiableList(new ArrayList<>(pool.subList(0, Math.min(RIVALS, pool.size()))));
     }
 
-    private static CardEdition drawEdition() {
+    /** Las expansiones que pueden dar el sobre: con colector, o todas si no hay ninguna. */
+    private static List<CardEdition> prizeEditions() {
         final List<CardEdition> eds = NeoQuestShop.collectorEditions();
+        return eds.isEmpty() ? new ArrayList<>(NeoQuestShop.editions()) : eds;
+    }
+
+    private static CardEdition drawEdition() {
+        final List<CardEdition> eds = prizeEditions();
         return eds.isEmpty() ? null : eds.get(MyRandom.getRandom().nextInt(eds.size()));
     }
 
@@ -246,12 +255,17 @@ public final class NeoColosseum {
             }
             final String code = lines.size() > 2 ? lines.get(2).trim() : "";
             CardEdition ed = code.isEmpty() ? null : FModel.getMagicDb().getEditions().get(code);
-            if (ed != null && !NeoQuestShop.collectorEditions().contains(ed)) {
+            // Sin expansion apuntada (guardado de antes de esto), se sortea.
+            final boolean redraw = ed == null || !prizeEditions().contains(ed);
+            if (redraw) {
                 ed = drawEdition();
             }
             lineup = Collections.unmodifiableList(found);
             prizeEdition = ed;
             lineupKey = key;
+            if (redraw) {
+                save();
+            }
             return true;
         } catch (final java.io.IOException | RuntimeException e) {
             return false;
@@ -435,7 +449,7 @@ public final class NeoColosseum {
         if (prizeEdition != null) {
             tries.add(prizeEdition);
         }
-        final List<CardEdition> others = new ArrayList<>(NeoQuestShop.collectorEditions());
+        final List<CardEdition> others = new ArrayList<>(prizeEditions());
         Collections.shuffle(others, MyRandom.getRandom());
         tries.addAll(others.subList(0, Math.min(5, others.size())));
         for (final CardEdition ed : tries) {

@@ -812,18 +812,17 @@ public class TableScreen extends Pane {
         // del jugador; su alto manda sobre el de esa barra si es mayor.
         double abW = 0;
         double abH = 0;
-        double abSteady = 0;
         double chipW = 0;
         if (folded) {
             abW = Math.min(UiScale.px(620), Math.max(UiScale.px(400), contentW * 0.40));
-            // Lo que recuerda la fila es hasta tres lineas de prompt; lo que
-            // pase de ahi (una carta de texto largo, botones de jugador) la
-            // agranda MIENTRAS esta y luego vuelve (30-11-2026: "the
-            // Player portion of the UI grows larger and larger ... until the
-            // game is over"). Ver SteadyHeight.
-            final double abNow = actionBar.prefHeight(abW);
-            abSteady = steadyActionBarH.of(Math.min(abNow, actionBar.steadyCap()), abW);
-            abH = Math.max(abSteady, abNow);
+            // La fila guarda sitio para tres lineas de prompt DESDE EL
+            // PRINCIPIO; lo que pase de ahi (una carta de texto largo, botones
+            // de jugador) la agranda MIENTRAS esta y luego vuelve (30-11-2026:
+            // "grows larger and larger ... until the game is over"). Antes se
+            // recordaba lo mas alto visto: empezaba en una linea y, con lo
+            // primero que entraba en el stack, crecia y ya no volvia
+            // (19-12-2026). foldedbarcheck.
+            abH = Math.max(actionBar.steadyCap(), actionBar.prefHeight(abW));
             chipW = stackChip.prefWidth(-1);
             selfBar.setRightReserve(abW + chipW + PAD * 3);
         }
@@ -947,8 +946,10 @@ public class TableScreen extends Pane {
                 ? Math.min(contentW * 0.36, Math.max(UiScale.px(300), selfBar.prefWidth(-1) + 4))
                 : 0;
         final double cardH = barBesideHand ? selfBar.prefHeight(cardW) : 0;
+        // El sitio del prompt (abH) no se recuerda aqui: es fijo, y la primera
+        // medida, sin el estilo puesto todavia, sale mas alta.
         final double selfBarH = barBesideHand ? 0
-                : Math.max(abH, steadySelfBarH.of(Math.max(selfBar.prefHeight(contentW), abSteady),
+                : Math.max(abH, steadySelfBarH.of(selfBar.prefHeight(contentW),
                         contentW * 10 + (folded ? 1 : 0)));
         // El techo crece con el tamanyo de la mano (GitHub #2), hasta el 40 %.
         double handH = Math.min(hand.prefHeight(contentW),
@@ -1471,8 +1472,8 @@ public class TableScreen extends Pane {
      * <p>⚠️ Pero no SIN TECHO (30-11-2026, con captura: <i>"grows
      * larger and larger ... half my board becomes invisible ... until the game
      * is over"</i>): un solo prompt largo dejaba la barra enorme para el resto
-     * de la partida. El prompt recuerda hasta tres lineas
-     * ({@link ActionBar#steadyCap}); lo de encima crece solo mientras esta.
+     * de la partida. El prompt ya no pasa por aqui: tiene sitio fijo para tres
+     * lineas ({@link ActionBar#steadyCap}); lo de encima crece mientras esta.
      */
     private static final class SteadyHeight {
         private double max;
@@ -1488,7 +1489,6 @@ public class TableScreen extends Pane {
         }
     }
 
-    private final SteadyHeight steadyActionBarH = new SteadyHeight();
     private final SteadyHeight steadyOppBarH = new SteadyHeight();
     private final SteadyHeight steadySelfBarH = new SteadyHeight();
     private final SteadyHeight steadyRailH = new SteadyHeight();

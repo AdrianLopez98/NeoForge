@@ -1,13 +1,13 @@
-**NeoForge para macOS 1.0.74 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.75 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Las imágenes de las cartas se siguen bajando después del 1 de enero de 2027**, cuando Scryfall pasa a WebP. Lo ya descargado no se toca.
-- **Comparar dos mazos**: en el menú Más… de un mazo, «Comparar con…» enseña lo que sale y lo que entra, por secciones.
-- **Ver a la IA termina en la pantalla del final**: quién gana, el registro, las estadísticas y la mesa final, o la misma partida otra vez.
-- **La lealtad de los planeswalkers, más grande** en la mesa.
-- **Los vehículos que vuelven al inicio del combate** (Greasefang) se pueden tripular.
-- **Las fases abajo** ya no tapan la carta que crece al pasar el ratón.
-- Forge al día: arreglos de la IA y de Rogue Commander.
+- **Modo nuevo: Horda** (para uno, en pruebas). Tu mazo, de cualquier formato, contra una biblioteca que se juega sola: nueve hordas, tres dificultades, tres tamaños y 20 o 40 vidas.
+- **Cerrar el juego ya no debería acabar en «NeoForge quit unexpectedly»** (GitHub #17).
+- **Draft: «Bloque» ya no se queda vacío** con las páginas bailando.
+- **Mulligan: ya no sale «Auto»** al devolver cartas.
+- **Tu barra ya no cambia de tamaño** con la columna de la derecha plegada.
+- **El campeonato de la Quest da lo que anuncia**, y Mana Vault y parecidas dicen de qué carta es el pago.
+- Forge al día: la IA reparte sus ataques entre varios rivales.
 
 Descarga el `.dmg` de tu Mac:
 

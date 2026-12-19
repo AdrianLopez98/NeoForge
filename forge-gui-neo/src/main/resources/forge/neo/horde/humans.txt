@@ -1,0 +1,29 @@
+face: Champion of the Parish
+token: 40 w_1_1_human
+token: 10 w_1_1_human_soldier
+token: 10 w_2_2_knight
+card: 2 Champion of the Parish
+card: 2 Thalia's Lieutenant
+card: 1 Mayor of Avabruck
+card: 2 Hamlet Captain
+card: 2 Hanweir Militia Captain
+card: 2 Elder Cathar
+card: 2 Attended Knight
+card: 2 Captain of the Watch
+card: 1 Hero of Bladehold
+card: 1 Angel of Glory's Rise
+card: 2 Cathars' Crusade
+card: 1 Intangible Virtue
+card: 1 Honor of the Pure
+card: 1 Glorious Anthem
+card: 2 Gather the Townsfolk
+card: 2 Increasing Devotion
+card: 1 Martial Coup
+card: 1 Captain's Call
+card: 2 Precinct Captain
+card: 2 Thraben Inspector
+card: 2 Devout Chaplain
+card: 1 Odric, Master Tactician
+card: 2 Veteran Swordsmith
+card: 1 Adriana, Captain of the Guard
+card: 2 Journey to Nowhere

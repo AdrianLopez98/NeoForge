@@ -88,6 +88,17 @@ public class TableBinder {
         return watchEnd;
     }
 
+    /** El numero grande de los rivales, si no es su vida. Ver {@link #setRivalLife}. */
+    private volatile java.util.function.ToIntFunction<PlayerView> rivalLife;
+
+    /**
+     * Que ensenyar como vida de los rivales. Sin llamarlo, su vida, como siempre:
+     * solo lo usa la Horda, cuya vida es la biblioteca ({@code NeoAppHorde}).
+     */
+    public void setRivalLife(final java.util.function.ToIntFunction<PlayerView> life) {
+        this.rivalLife = life;
+    }
+
     private volatile boolean abandoned;
     private volatile java.util.function.Consumer<Abandon> onAbandoned;
 
@@ -803,15 +814,7 @@ public class TableBinder {
      * motor, conviene leer hasta el final lo que ya trae.
      */
     private static String detailsOf(final PlayerView p) {
-        if (p == null) {
-            return "";
-        }
-        try {
-            final String base = p.getDetails();
-            return base == null ? "" : base.trim();
-        } catch (final RuntimeException e) {
-            return "";
-        }
+        return PlayerDetails.of(p);
     }
 
     private static int drawnThisTurn(final PlayerView p) {
@@ -949,10 +952,11 @@ public class TableBinder {
         // motor (getPlayerCommanderInfo, que recorre getOpponents()), asi que
         // si alguna vez discrepan, el numero de la pastilla es el de fiar.
         bar.setCommanderDamage(commanderDamage(gv, p));
-        bar.setDetails(detailsOf(p));
+        final java.util.function.ToIntFunction<PlayerView> shownLife = opponent ? rivalLife : null;
+        bar.setDetails(shownLife == null ? detailsOf(p) : PlayerDetails.of(p, shownLife.applyAsInt(p)));
         bar.setPlayerName(PlayerName.of(p));
         bar.setCommanderNames(commanderNames(p));
-        bar.setLife(p.getLife());
+        bar.setLife(shownLife == null ? p.getLife() : shownLife.applyAsInt(p));
         // En Two-Headed Giant el turno es del equipo: se encienden los dos.
         bar.setActiveTurn(p.sharesTeamWith(gv.getPlayerTurn()));
         // Por equipos, el de tu lado se sienta arriba como un rival mas: la

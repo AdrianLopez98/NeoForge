@@ -94,7 +94,10 @@ public class Pager extends HBox {
         final int pages = pageCount();
         final boolean needed = pages > 1;
         setVisible(needed);
-        setManaged(needed);
+        // Con fitTo el sitio se guarda SIEMPRE: si al esconderse devolviera su
+        // alto, el visor cambiaria de tamanyo por repaginar, y repaginar por
+        // cambiar de tamanyo es un bucle.
+        setManaged(needed || fitted);
         if (!needed) {
             return;
         }
@@ -147,6 +150,21 @@ public class Pager extends HBox {
     private int fitRowCap = Integer.MAX_VALUE;
     private double fitViewW;
     private double fitViewH;
+    /** Si la pagina la decide {@link #fitTo}. */
+    private boolean fitted;
+
+    /**
+     * Lo que puede bailar el alto del visor sin que la ventana haya cambiado.
+     *
+     * <p>Con Windows al 125% cada alto se redondea a pixeles de verdad, y segun
+     * lo que se este colocando el visor media 668,8 o 670,4. Con 1 px de
+     * holgura eso contaba como "han cambiado la ventana", soltaba el tope de
+     * filas, y la rejilla se repaginaba en cada fotograma: "Bloque" vacio y el
+     * numero de paginas bailando (Discord, 18-12-2026). Arrastrando el borde
+     * despacio no se pierde nada: se compara con el ultimo alto ACEPTADO, asi
+     * que los cambios pequenyos se van sumando.
+     */
+    private static final double FIT_SLACK = 6;
 
     /**
      * Hace que la pagina sea <b>lo que cabe</b> en el visor, y no un numero fijo.
@@ -173,10 +191,11 @@ public class Pager extends HBox {
                       final double tileW, final double tileH, final int min) {
         fitTileH = tileH;
         fitTileW = tileW;
-        final Runnable fit = () -> {
+        fitted = true;
+        final java.util.function.BooleanSupplier step = () -> {
             final javafx.geometry.Bounds b = scroll.getViewportBounds();
             if (b.getWidth() <= 0 || b.getHeight() <= 0) {
-                return;
+                return false;
             }
             // EL TAMANYO TIPICO DE UNA CASILLA (la mediana), no el de la mayor.
             // Con la mayor, la carta que crece bajo el raton contaba: bastaba
@@ -205,7 +224,7 @@ public class Pager extends HBox {
             // El ancho, con la holgura de la barra y nada mas: con 40 px fijos, en
             // una rejilla SIN barra (la enciclopedia) ensanchar la ventana 30 px
             // no daba la columna que ya cabia.
-            if (Math.abs(b.getHeight() - fitViewH) > 1
+            if (Math.abs(b.getHeight() - fitViewH) > FIT_SLACK
                     || Math.abs(b.getWidth() - fitViewW) > Math.max(1, scrollbarReserve + 4)) {
                 fitViewW = b.getWidth();
                 fitViewH = b.getHeight();
@@ -217,28 +236,57 @@ public class Pager extends HBox {
             // desaparece haria bailar el numero de columnas.
             final int cols = Math.max(1, (int) ((fitViewW - scrollbarReserve - pad.getLeft() - pad.getRight()
                     + grid.getHgap()) / (fitTileW + grid.getHgap())));
-            final int rows = Math.max(1, (int) ((b.getHeight() - pad.getTop() - pad.getBottom()
+            // Las filas, con el alto ACEPTADO por lo mismo: con el de cada momento,
+            // 1,6 px de redondeo eran una fila mas o una menos.
+            final int rows = Math.max(1, (int) ((fitViewH - pad.getTop() - pad.getBottom()
                     + grid.getVgap()) / (fitTileH + grid.getVgap())));
             int shownRows = Math.min(rows, fitRowCap);
             // La pagina pintada no cabe (una fila de casillas mas altas): una
-            // fila menos, y ya no se vuelve a subir con este visor.
-            if (grid.getChildren().size() >= pageSize && grid.getHeight() > b.getHeight() + 1
-                    && pageSize / cols > 1) {
-                fitRowCap = Math.min(shownRows, pageSize / cols) - 1;
+            // fila menos, y ya no se vuelve a subir con este visor. Pero solo si
+            // la cuenta no la iba a acortar YA: con la de 24 de fabrica puesta,
+            // que no quepa no dice nada de la de 16 que toca.
+            final int painted = (pageSize + cols - 1) / cols;
+            if (shownRows >= painted && grid.getChildren().size() >= pageSize && neededHeight(grid, b.getWidth()) > b.getHeight() + 1
+                    && painted > 1) {
+                fitRowCap = painted - 1;
                 shownRows = fitRowCap;
             }
             final int size = Math.max(min, cols * Math.max(1, shownRows));
             if (size == pageSize) {
-                return;
+                return false;
             }
             final int first = from();
             pageSize = size;
             page = first / size;
             setTotal(total);
             onChange.run();
+            return true;
+        };
+        // Hasta que cuadre, y en el mismo paso: esperar al siguiente fotograma
+        // era ver la rejilla cambiar de tamanyo. El tope es por si acaso: cada
+        // vuelta de mas quita una fila, asi que se para sola mucho antes.
+        final Runnable fit = () -> {
+            for (int i = 0; i < 20 && step.getAsBoolean(); i++) {
+                // step ya ha repintado: se mide lo nuevo.
+            }
         };
         scroll.viewportBoundsProperty().addListener((o, was, is) -> fit.run());
         // Despues de pintar ya se sabe cuanto mide de verdad una casilla.
         grid.heightProperty().addListener((o, was, is) -> fit.run());
+    }
+
+    /**
+     * Lo que pide de alto la pagina que hay puesta AHORA.
+     *
+     * <p>No vale {@code grid.getHeight()}: recien repintada sigue siendo el de la
+     * pagina anterior, y una pagina que ya cabia perdia otra fila mas. Las
+     * casillas nuevas aun no tienen estilo, de ahi el {@code applyCss}.
+     */
+    private static double neededHeight(final javafx.scene.layout.FlowPane grid, final double width) {
+        if (grid.getScene() == null) {
+            return grid.getHeight();
+        }
+        grid.applyCss();
+        return grid.prefHeight(width);
     }
 }

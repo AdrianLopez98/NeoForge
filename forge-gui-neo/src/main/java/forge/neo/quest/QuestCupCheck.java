@@ -277,6 +277,56 @@ public final class QuestCupCheck {
         } else {
             ok = false;
         }
+        ok &= oldSets();
+        return ok;
+    }
+
+    /**
+     * 6. Una Quest solo con expansiones antiguas: sin sobres de colector ni
+     * miticas, el campeonato anunciaba "2 collector boosters, pick 1 mythic" y
+     * solo daba los creditos (GitHub, 19-12-2026). El cartel sale de los mismos
+     * {@code Terms} que el premio.
+     */
+    private static boolean oldSets() {
+        boolean ok = true;
+        for (final NeoQuest.Modalidad m : new NeoQuest.Modalidad[] {
+                NeoQuest.Modalidad.ESTANDAR, NeoQuest.Modalidad.COMMANDER}) {
+            NeoQuest.delete(NAME);
+            final boolean commander = m == NeoQuest.Modalidad.COMMANDER;
+            NeoQuest.start(NAME, m, NeoQuest.Dificultad.NORMAL, commander
+                    ? NeoQuest.starterDecks(m).get(0)
+                    : NeoQuest.colourStarter("neo-check-torneo-mazo", forge.neo.ascent.AscentSeedDeck.NO_COLOURS, null),
+                    null, forge.neo.ascent.AscentPool.sets(List.of("ICE", "ALL", "MIR", "TMP")));
+            ok &= check(!NeoQuestShop.hasCollectorEditions() && NeoQuestShop.collectorEditions().isEmpty(),
+                    "una Quest de Ice Age a Tempest no tiene sobres de colector");
+            final QuestController q = FModel.getQuest();
+            q.getAssets().addCredits(50_000);
+            while (NeoQuest.tier() != QuestEventDifficulty.EXPERT && q.getAchievements().getWin() < 500) {
+                q.getAchievements().addWin();
+            }
+            final NeoQuestCup.Terms t = NeoQuestCup.terms();
+            ok &= check(t.tier == QuestEventDifficulty.EXPERT && t.collectors == 0
+                    && t.boosters == (commander ? 3 : 6),
+                    "en experto se anuncian " + t.boosters + " sobres normales y ninguno de colector");
+            ok &= check(t.pick == (commander ? NeoQuestCup.PrizeCard.GAME_CHANGER : NeoQuestCup.PrizeCard.RARE),
+                    "y una carta a elegir que existe: " + t.pick);
+            if (!check(NeoQuestCup.pay(), "se entra")) {
+                return false;
+            }
+            NeoQuestCup.Result r = null;
+            for (int i = 0; i < t.rounds(); i++) {
+                r = NeoQuestCup.record(true);
+            }
+            final int packs = r == null || r.prize == null ? -1 : r.prize.packs.size();
+            ok &= check(packs == t.boosters, "al ganar llegan los " + t.boosters + " sobres (" + packs + ")");
+            ok &= check(NeoQuestCup.pendingChoices().size() == 3, "y tres cartas a elegir: " + NeoQuestCup.pendingChoices());
+            if (commander) {
+                NeoColosseum.lineup();
+                ok &= check(!NeoColosseum.collectorPrize() && NeoColosseum.prizeEdition() != null,
+                        "el Coliseo ahi anuncia un sobre normal, de "
+                                + (NeoColosseum.prizeEdition() == null ? "-" : NeoColosseum.prizeEdition().getCode()));
+            }
+        }
         return ok;
     }
 }

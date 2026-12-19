@@ -1,0 +1,29 @@
+face: Krenko, Mob Boss
+token: 50 r_1_1_goblin
+token: 10 r_2_1_goblin_haste
+card: 1 Goblin King
+card: 2 Goblin Chieftain
+card: 2 Goblin Warchief
+card: 1 Goblin Trashmaster
+card: 2 Goblin Instigator
+card: 1 Siege-Gang Commander
+card: 1 Beetleback Chief
+card: 2 Goblin Rabblemaster
+card: 1 Legion Warboss
+card: 1 Krenko, Mob Boss
+card: 1 Krenko, Tin Street Kingpin
+card: 2 Goblin Piledriver
+card: 2 Foundry Street Denizen
+card: 2 Goblin Goliath
+card: 2 Battle Squadron
+card: 1 Shared Animosity
+card: 2 Dragon Fodder
+card: 2 Krenko's Command
+card: 2 Hordeling Outburst
+card: 1 Empty the Warrens
+card: 1 Goblin War Drums
+card: 1 Mob Justice
+card: 1 Massive Raid
+card: 2 Goblin Assault
+card: 2 Lightning Strike
+card: 2 Hobgoblin Bandit Lord

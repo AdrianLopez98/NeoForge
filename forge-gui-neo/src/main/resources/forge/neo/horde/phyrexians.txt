@@ -1,0 +1,31 @@
+face: Phyrexian Obliterator
+token: 25 b_2_2_phyrexian_zombie
+token: 20 c_1_1_a_phyrexian_mite_toxic_noblock
+token: 10 c_3_3_a_phyrexian_golem
+card: 2 Phyrexian Rager
+card: 2 Phyrexian Gargantua
+card: 1 Phyrexian Obliterator
+card: 2 Phyrexian Swarmlord
+card: 1 Phyrexian Crusader
+card: 2 Plague Stinger
+card: 2 Whispering Specter
+card: 2 Flesh-Eater Imp
+card: 1 Massacre Wurm
+card: 1 Sheoldred, Whispering One
+card: 2 Phyrexian Ghoul
+card: 2 Blightwidow
+card: 2 Putrefax
+card: 1 Carnifex Demon
+card: 2 Phyrexian Juggernaut
+card: 2 Phyrexian Hulk
+card: 2 Phyrexian Colossus
+card: 1 Glissa's Scorn
+card: 1 Chrome Prowler
+card: 2 Go for the Throat
+card: 2 Virulent Wound
+card: 2 Phyrexian Rebirth
+card: 1 Elesh Norn, Grand Cenobite
+card: 2 Contagious Nim
+card: 2 Ichor Rats
+card: 2 Scourge Servant
+card: 1 Phyrexian Vatmother

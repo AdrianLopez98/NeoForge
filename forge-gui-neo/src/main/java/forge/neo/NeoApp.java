@@ -68,6 +68,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     private final NeoAppQuest questApp = new NeoAppQuest(this);
     private final NeoAppAscent ascent = new NeoAppAscent(this);
     private final NeoAppRogue rogue = new NeoAppRogue(this);
+    private final NeoAppHorde horde = new NeoAppHorde(this);
 
     /**
      * Si la partida en curso es un nodo de una run de Ascenso.
@@ -110,6 +111,8 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     @Override
     public void stop() {
         forge.neo.platform.FreezeWatch.stop();
+        // Lo ultimo: en Mac, cerrar las ventanas con JavaFX aun vivo. Ver MacQuit.
+        forge.neo.platform.MacQuit.closeWindowsFirst();
     }
 
     @Override
@@ -1357,6 +1360,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // El descanso, a media vida: con la vida llena el boton de curarse
             // sale deshabilitado y no se ve lo que hay que ver.
             ascent.showMock("rest");
+        } else if (args.contains("--horde-live")) {
+            horde.playMock();
+        } else if (args.contains("--horde")) {
+            // La Horda, igual que su casilla del menu.
+            horde.showHorde();
         } else if (args.contains("--rogue")) {
             // Rogue Commander, igual que su casilla del menu. Con
             // -Dneo.rogue.autoStart=true y sin run, empieza una (solo capturas,
@@ -3941,7 +3949,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     }
 
     /** Le pide a la partida en curso que se cierre. */
-    private void leaveMatch(final forge.neo.match.NeoMatchUI.Exit action) {
+    void leaveMatch(final forge.neo.match.NeoMatchUI.Exit action) {
         final TableBinder b = binder;
         final forge.neo.match.NeoMatchUI ui = b == null ? null : b.getMatchUi();
         if (ui != null) {
@@ -4368,6 +4376,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             @Override
             public void rogue() {
                 NeoApp.this.rogue.showRogue();
+            }
+
+            @Override
+            public void horde() {
+                NeoApp.this.horde.showHorde();
             }
 
             @Override

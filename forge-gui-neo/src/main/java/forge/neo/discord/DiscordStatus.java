@@ -106,6 +106,9 @@ public final class DiscordStatus {
         if (simpleName.startsWith("Quest") || simpleName.startsWith("PackOpening")) {
             return "discord.quest";
         }
+        if (simpleName.startsWith("Horde")) {
+            return "discord.horde";
+        }
         if (simpleName.startsWith("Draft")) {
             return "discord.draft";
         }

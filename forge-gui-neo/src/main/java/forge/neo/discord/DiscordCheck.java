@@ -59,7 +59,7 @@ public final class DiscordCheck {
         "settings.discord", "settings.discord.on",
         "discord.menu", "discord.deck", "discord.draft", "discord.sealed",
         "discord.quest", "discord.ascent", "discord.tournament", "discord.online",
-        "discord.tutorial", "discord.puzzle", "discord.playing",
+        "discord.tutorial", "discord.puzzle", "discord.playing", "discord.horde",
         "discord.game.vs", "discord.game.vs1", "discord.game.watch",
         "discord.game.net", "discord.turn",
     };
@@ -219,6 +219,7 @@ public final class DiscordCheck {
         expect("TournamentRunScreen", "discord.tournament");
         expect("TutorialScreen", "discord.tutorial");
         expect("PuzzleScreen", "discord.puzzle");
+        expect("HordeScreen", "discord.horde");
         expect("LobbyScreen", "discord.online");
         expect("OnlineMenu", "discord.online");
         // Y las dos que NO tienen que decir nada.

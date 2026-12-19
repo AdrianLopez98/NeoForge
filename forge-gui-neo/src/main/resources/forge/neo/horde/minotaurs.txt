@@ -1,0 +1,26 @@
+face: Rageblood Shaman
+token: 45 r_2_3_minotaur_haste
+token: 13 r_2_3_minotaur
+card: 3 Deathbellow Raider
+card: 3 Kragma Butcher
+card: 2 Kragma Warcaller
+card: 2 Rageblood Shaman
+card: 2 Felhide Minotaur
+card: 2 Felhide Brawler
+card: 2 Felhide Petrifier
+card: 2 Felhide Spiritbinder
+card: 2 Minotaur Skullcleaver
+card: 2 Minotaur Abomination
+card: 2 Minotaur Sureshot
+card: 1 Didgeridoo
+card: 2 Hurloon Minotaur
+card: 2 Minotaur Aggressor
+card: 1 Minotaur de Force
+card: 2 Anaba Shaman
+card: 2 Anaba Spirit Crafter
+card: 2 Ragemonger
+card: 1 Sethron, Hurloon General
+card: 1 Neheb, Dreadhorde Champion
+card: 1 Mogis, God of Slaughter
+card: 1 Rage of Purphoros
+card: 2 Lightning Strike

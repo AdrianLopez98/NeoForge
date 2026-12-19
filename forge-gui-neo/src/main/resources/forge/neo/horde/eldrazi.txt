@@ -1,0 +1,28 @@
+face: Ulamog, the Ceaseless Hunger
+token: 40 c_0_1_eldrazi_spawn_sac
+token: 25 c_1_1_eldrazi_scion_sac
+card: 2 Nest Invader
+card: 2 Emrakul's Hatcher
+card: 2 Kozilek's Predator
+card: 1 Pawn of Ulamog
+card: 2 Dread Drone
+card: 2 Eldrazi Skyspawner
+card: 2 Incubator Drone
+card: 2 Call the Scions
+card: 1 Awakening Zone
+card: 1 From Beyond
+card: 2 Broodwarden
+card: 2 Ulamog's Crusher
+card: 1 Artisan of Kozilek
+card: 1 Pathrazer of Ulamog
+card: 1 Hand of Emrakul
+card: 1 It That Betrays
+card: 1 Breaker of Armies
+card: 1 Bane of Bala Ged
+card: 1 Eldrazi Devastator
+card: 1 Vile Aggregate
+card: 1 Deceiver of Form
+card: 1 Ulamog, the Ceaseless Hunger
+card: 1 Desolation Twin
+card: 2 Oblivion Sower
+card: 1 All Is Dust
