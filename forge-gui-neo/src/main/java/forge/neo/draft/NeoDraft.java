@@ -85,6 +85,11 @@ public final class NeoDraft implements PackSource {
     }
 
     @Override
+    public boolean noBasics() {
+        return draft instanceof NoBasicsDraft;
+    }
+
+    @Override
     public String passNote() {
         return DraftSeats.passNote(seats, round());
     }
@@ -265,7 +270,7 @@ public final class NeoDraft implements PackSource {
      *         producto
      */
     public static NeoDraft startCube(final String cubeName) {
-        return startCube(cubeName, false);
+        return startCube(cubeName, CubeOptions.DEFAULT);
     }
 
     /**
@@ -274,6 +279,11 @@ public final class NeoDraft implements PackSource {
      * sale con la marca, como uno de Commander Legends.
      */
     public static NeoDraft startCube(final String cubeName, final boolean commander) {
+        return startCube(cubeName, new CubeOptions(commander, 0, false));
+    }
+
+    /** Igual, con los jugadores de la mesa y sin basicas gratis si se piden ({@link CubeOptions}). */
+    public static NeoDraft startCube(final String cubeName, final CubeOptions options) {
         forge.gamemodes.limited.CustomLimited match = null;
         for (final forge.gamemodes.limited.CustomLimited c : cubes()) {
             if (c.getName().equals(cubeName)) {
@@ -285,6 +295,9 @@ public final class NeoDraft implements PackSource {
             return null;
         }
         final forge.gamemodes.limited.CustomLimited chosen = match;
+        // Siempre, no solo cuando se pide: un cubo pequenyo abierto para ocho
+        // se queda sin cartas a mitad de los sobres y el motor revienta.
+        chosen.setNumPlayers(options.playersFor(chosen));
         final forge.neo.platform.NeoGuiBase.Chooser previous = forge.neo.platform.NeoGuiBase.getChooser();
         forge.neo.platform.NeoGuiBase.setChooser(new forge.neo.platform.NeoGuiBase.Chooser() {
             @Override
@@ -295,7 +308,8 @@ public final class NeoDraft implements PackSource {
             }
         });
         try {
-            final BoosterDraft d = commander ? CommanderCubeDraft.create()
+            final BoosterDraft d = options.commander ? CommanderCubeDraft.create()
+                    : options.noBasics ? NoBasicsDraft.create()
                     : BoosterDraft.createDraft(LimitedPoolType.Custom);
             if (d == null) {
                 return null;
@@ -342,6 +356,13 @@ public final class NeoDraft implements PackSource {
     /** Ronda de sobres: 1, 2 o 3 en un draft normal. */
     public int round() {
         return draft.getRound();
+    }
+
+    /** Los sobres de verdad: el Twobert son cinco de nueve cartas, no tres. */
+    @Override
+    public int packs() {
+        return draft instanceof forge.gamemodes.limited.BoosterDraft bd && bd.getNumRounds() > 0
+                ? bd.getNumRounds() : 3;
     }
 
     /** Que numero de pick es este dentro del sobre, empezando en 1. */
@@ -605,6 +626,9 @@ public final class NeoDraft implements PackSource {
         // (CommanderDraft.freeCommanders).
         if (draft instanceof forge.gamemodes.limited.BoosterDraft bd && bd.isCommanderDraft()) {
             mine.getTags().add(CommanderDraft.TAG);
+        }
+        if (noBasics()) {
+            mine.getTags().add(NoBasicsDeck.TAG);
         }
         final DeckGroup group = new DeckGroup(name);
         group.setHumanDeck(mine);

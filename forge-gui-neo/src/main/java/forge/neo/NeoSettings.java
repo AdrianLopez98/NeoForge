@@ -703,7 +703,7 @@ public final class NeoSettings {
     /**
      * MODO DESARROLLADOR (Discord, 15-11-2026: "a Dev mode that lets you add
      * mana, untap, etc for single player"). Apagado de fabrica. Con el, el menu
-     * de pausa de una partida SUELTA contra la IA trae "Dev" con las trampas que
+     * de pausa de una partida SUELTA contra la IA (y de la Horda) trae "Dev" con las trampas que
      * ya tiene Forge ({@code IGameController.cheat()}). Nunca en Ascenso, Quest,
      * Aventura, draft, torneo, puzzles ni red: ahi ni sale (NeoApp.casualBinder).
      * En neo.properties: el {@code DEV_MODE_ENABLED} de Forge no se toca.

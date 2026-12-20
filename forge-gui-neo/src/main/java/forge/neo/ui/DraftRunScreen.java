@@ -120,7 +120,9 @@ public class DraftRunScreen extends BorderPane {
                 : new forge.neo.draft.DraftDeckContext(run).conformanceProblem(run.getDeck());
         // Y un mazo sin una sola tierra: el motor lo da por legal, pero sale
         // asi si se draftea sin tocar la tira de picks (todo entra al mazo).
-        final boolean noLands = deckProblem == null && landsIn(run.getDeck()) == 0;
+        // Sin basicas gratis no hay "anyade unas basicas" que decir.
+        final boolean noLands = deckProblem == null && landsIn(run.getDeck()) == 0
+                && !forge.neo.draft.NoBasicsDeck.is(run.getDeck());
         final boolean mustBuild = deckProblem != null || noLands;
 
         final Label title = new Label(NeoText.get(eliminated ? "draft.lost"
@@ -513,16 +515,18 @@ public class DraftRunScreen extends BorderPane {
         if (deck == null) {
             return 0;
         }
-        return nonBasics(deck.get(DeckSection.Sideboard)) + nonBasics(deck.getMain());
+        // Sin basicas gratis, las que hay salieron de los sobres: se cuentan.
+        final boolean all = forge.neo.draft.NoBasicsDeck.is(deck);
+        return drafted(deck.get(DeckSection.Sideboard), all) + drafted(deck.getMain(), all);
     }
 
-    private static int nonBasics(final forge.deck.CardPool section) {
+    private static int drafted(final forge.deck.CardPool section, final boolean all) {
         if (section == null) {
             return 0;
         }
         int n = 0;
         for (final Map.Entry<PaperCard, Integer> e : section) {
-            if (!e.getKey().getRules().getType().isBasicLand()) {
+            if (all || !e.getKey().getRules().getType().isBasicLand()) {
                 n += e.getValue();
             }
         }

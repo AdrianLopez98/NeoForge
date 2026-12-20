@@ -276,7 +276,8 @@ public final class CardZoom {
     private static Node refreshButton(final CardView card) {
         final String key = card == null || card.getCurrentState() == null ? null
                 : card.getCurrentState().getImageKey(null);
-        if (key == null || key.isEmpty() || !forge.model.FModel.getPreferences().getPrefBoolean(
+        if (key == null || key.isEmpty() || forge.neo.horde.HordeFace.isKey(key)
+                || !forge.model.FModel.getPreferences().getPrefBoolean(
                 forge.localinstance.properties.ForgePreferences.FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER)) {
             return null;
         }
@@ -915,7 +916,8 @@ public final class CardZoom {
         try {
             final CardStateView st = card == null ? null : card.getCurrentState();
             final String key = st == null ? null : st.getImageKey(null);
-            return key != null && !key.isEmpty() && forge.neo.card.CardImages.peek(key) == null
+            return key != null && !key.isEmpty() && !forge.neo.horde.HordeFace.isKey(key)
+                    && forge.neo.card.CardImages.peek(key) == null
                     && !forge.neo.card.CardImages.hasImageOnDisk(key);
         } catch (final RuntimeException e) {
             return false;

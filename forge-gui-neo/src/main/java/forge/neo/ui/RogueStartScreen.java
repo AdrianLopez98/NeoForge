@@ -45,6 +45,8 @@ public final class RogueStartScreen extends RogueScreen {
 
         void history();
 
+        void codex();
+
         void back();
     }
 
@@ -97,15 +99,23 @@ public final class RogueStartScreen extends RogueScreen {
 
         custom.getStyleClass().add("rogue-check");
         custom.setOnAction(e -> onCustomToggled());
+        final FlowPane modGrid = new FlowPane(UiScale.px(22), UiScale.px(10));
         for (final CustomRunModification m : CustomRunModification.values()) {
             final CheckBox box = new CheckBox(RogueText.modification(m));
             box.getStyleClass().add("rogue-check");
-            Tooltip.install(box, new Tooltip(RogueText.clean(m.getRawDescription())));
             box.setOnAction(e -> onModificationToggled(m));
             mods.put(m, box);
+            // Que hace cada una, escrito debajo (Discord, 20-12-2026): estaba en
+            // un globo que solo salia al dejar el raton encima.
+            final Label what = new Label(RogueText.clean(m.getRawDescription()));
+            what.getStyleClass().add("rogue-hint");
+            what.setWrapText(true);
+            what.setMinHeight(Region.USE_PREF_SIZE);
+            what.setPadding(new Insets(0, 0, 0, UiScale.px(26)));
+            final VBox one = new VBox(2, box, what);
+            one.setPrefWidth(UiScale.px(400));
+            modGrid.getChildren().add(one);
         }
-        final FlowPane modGrid = new FlowPane(14, 6);
-        modGrid.getChildren().addAll(mods.values());
         final Label limits = new Label(Localizer.getInstance().getMessage("lblRogueCustomRunLimitations"));
         limits.getStyleClass().add("rogue-hint");
         limits.setWrapText(true);
@@ -143,6 +153,8 @@ public final class RogueStartScreen extends RogueScreen {
         final ScrollPane middleScroll = new ScrollPane(middle);
         middleScroll.setFitToWidth(true);
         middleScroll.getStyleClass().add("rogue-scroll");
+        // Fija: si pidiera lo que mide su contenido, marcar Custom Run encogia el carrusel.
+        middleScroll.setPrefViewportHeight(UiScale.px(260));
 
         final VBox center = new VBox(10, carousel, middleScroll);
         VBox.setVgrow(middleScroll, Priority.ALWAYS);
@@ -159,10 +171,16 @@ public final class RogueStartScreen extends RogueScreen {
         if (!anyCompleted) {
             Tooltip.install(history, new Tooltip(Localizer.getInstance().getMessage("lblRogueUnlockHistoryHint")));
         }
+        // El Codex, con la misma puerta que los otros dos (como en Forge).
+        final Button codex = button(Localizer.getInstance().getMessage("lblRogueCodex"), actions::codex);
+        codex.setDisable(!anyCompleted);
+        if (!anyCompleted) {
+            Tooltip.install(codex, new Tooltip(Localizer.getInstance().getMessage("lblRogueUnlockCodexHint")));
+        }
         final Button back = button(NeoText.get("rogue.back"), actions::back);
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        final HBox footer = new HBox(10, aether, history);
+        final HBox footer = new HBox(10, aether, codex, history);
         // El "Unlock All" de Forge, solo con el modo desarrollador (Discord, 07-12-2026).
         // Se guarda (Forge #13358) y se quita con el mismo boton.
         // -Dneo.rogue.devButton=true lo ensenya sin tocar los ajustes; =press ademas lo pulsa.
@@ -212,6 +230,12 @@ public final class RogueStartScreen extends RogueScreen {
     /** Solo pruebas (-Dneo.rogue.mock=info): abre la "i". */
     public void pressInfo() {
         showInfo();
+    }
+
+    /** Solo pruebas (-Dneo.rogue.mock=custom): marca "Custom Run" y su primera opcion fija. */
+    public void pressCustom() {
+        custom.fire();
+        mods.get(CustomRunModification.RICH).fire();
     }
 
     /** La ventana de la "i", en la capa de CONSULTA: no tapa ninguna pregunta del modo. */

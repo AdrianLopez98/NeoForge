@@ -103,18 +103,24 @@ public final class HordeBattle implements NeoGame.Seating {
         this.format = format;
         this.name = name;
         this.tokens = HordeCards.tokenNames(horde);
-        this.controller = HordeCards.controller(name, level.setupTurns, tokens, faceKey(horde));
+        this.controller = HordeCards.controller(name, level.setupTurns, tokens, HordeFace.rulesKey(horde));
         this.deck = buildDeck(size.cards, random);
     }
 
-    private static String faceKey(final Horde horde) {
-        final PaperCard face = face(horde);
-        return face == null ? "" : face.getImageKey(false);
-    }
-
-    /** La carta que representa a la horda, para pintarla. */
+    /** La carta que representa a la horda, para pintarla en la pantalla de elegir. */
     public static PaperCard face(final Horde horde) {
         return FModel.getMagicDb().getCommonCards().getCard(horde.getFace());
+    }
+
+    /** La carta de reglas de cada horda y una de las del primer turno: para la maqueta y el comprobador. */
+    public static List<PaperCard> rulesCards() {
+        final List<PaperCard> out = new ArrayList<>();
+        for (final Horde h : Horde.all()) {
+            out.add(HordeCards.controller(forge.neo.NeoText.get("horde.name." + h.getId()), Level.NORMAL.setupTurns,
+                    HordeCards.tokenNames(h), HordeFace.rulesKey(h)));
+        }
+        out.add(HordeCards.firstTurn(HordeFace.firstTurnKey(Horde.all().get(0))));
+        return out;
     }
 
     /**
@@ -197,7 +203,7 @@ public final class HordeBattle implements NeoGame.Seating {
     public RegisteredPlayer human(final Deck yours, final int seats) {
         final RegisteredPlayer p = format.register(yours, seats);
         p.setStartingLife(life.points);
-        p.addExtraCardsInCommandZone(Collections.<IPaperCard>singletonList(HordeCards.firstTurn(faceKey(horde))));
+        p.addExtraCardsInCommandZone(Collections.<IPaperCard>singletonList(HordeCards.firstTurn(HordeFace.firstTurnKey(horde))));
         return p;
     }
 

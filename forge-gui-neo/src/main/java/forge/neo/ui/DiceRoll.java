@@ -73,6 +73,16 @@ public final class DiceRoll extends VBox {
      */
     public void roll(final int sides, final List<Integer> results, final String text,
                      final Runnable done) {
+        roll(sides, results, text, done, false);
+    }
+
+    /** Lo mismo, pero el dado se queda puesto: para un dialogo que espera a que lo cierren. */
+    public void rollAndStay(final int sides, final int result, final String text) {
+        roll(sides, List.of(result), text, null, true);
+    }
+
+    private void roll(final int sides, final List<Integer> results, final String text,
+                      final Runnable done, final boolean stay) {
         finish();
         onDone = done;
         caption.setText(text == null ? "" : text);
@@ -140,20 +150,38 @@ public final class DiceRoll extends VBox {
                     new KeyValue(die.rotateProperty(), 0, Interpolator.EASE_OUT),
                     new KeyValue(die.translateYProperty(), 0, Interpolator.EASE_IN)));
         }
-        tumble.setOnFinished(e -> {
+        final Runnable landed = () -> {
             for (int i = 0; i < dice.size(); i++) {
                 final int r = results.get(i);
                 dice.get(i).pseudoClassStateChanged(MAX, sides > 1 && r == sides);
                 dice.get(i).pseudoClassStateChanged(MIN, sides > 1 && r == 1);
             }
-        });
+        };
+        tumble.setOnFinished(e -> landed.run());
 
+        if (stay && !forge.neo.card.CardNode.areAnimationsEnabled()) {
+            // Sin animaciones, ya caido. jumpTo al final no vale: no pasa por los
+            // pasos que escriben el numero, y el dado se quedaba en blanco.
+            for (int i = 0; i < dice.size(); i++) {
+                faces.get(i).setText(String.valueOf(results.get(i)));
+                dice.get(i).setRotate(0);
+            }
+            landed.run();
+            setOpacity(1);
+            caption.setOpacity(1);
+            return;
+        }
         final FadeTransition in = new FadeTransition(Duration.millis(150), this);
         in.setFromValue(0);
         in.setToValue(1);
         final FadeTransition says = new FadeTransition(Duration.millis(150), caption);
         says.setFromValue(0);
         says.setToValue(1);
+        if (stay) {
+            running = new SequentialTransition(in, tumble, says);
+            running.play();
+            return;
+        }
         final PauseTransition hold = new PauseTransition(Duration.millis(700));
         final FadeTransition out = new FadeTransition(Duration.millis(220), this);
         out.setFromValue(1);

@@ -209,17 +209,17 @@ final class NeoAppDraft {
 
                     @Override
                     public void startCube(final String cubeName) {
-                        startCube(cubeName, false);
+                        startCube(cubeName, forge.neo.draft.CubeOptions.DEFAULT);
                     }
 
                     @Override
-                    public void startCube(final String cubeName, final boolean commander) {
+                    public void startCube(final String cubeName, final forge.neo.draft.CubeOptions options) {
                         if (screen[0].seasonDrafts() <= 0) {
-                            startNewDraftCube(cubeName, commander);
+                            startNewDraftCube(cubeName, options);
                             return;
                         }
-                        startSeason(forge.neo.draft.NeoDraft.startCube(cubeName, commander),
-                                forge.neo.draft.DraftSeason.specOfCube(cubeName, commander),
+                        startSeason(forge.neo.draft.NeoDraft.startCube(cubeName, options),
+                                forge.neo.draft.DraftSeason.specOfCube(cubeName, options),
                                 screen[0].seasonDrafts());
                     }
 
@@ -322,8 +322,8 @@ final class NeoAppDraft {
     }
 
     /** Abre sobres de UN CUBO (la auditoría del motor, apartado C2). */
-    void startNewDraftCube(final String cubeName, final boolean commander) {
-        final forge.neo.draft.NeoDraft draft = forge.neo.draft.NeoDraft.startCube(cubeName, commander);
+    void startNewDraftCube(final String cubeName, final forge.neo.draft.CubeOptions options) {
+        final forge.neo.draft.NeoDraft draft = forge.neo.draft.NeoDraft.startCube(cubeName, options);
         if (draft == null) {
             app.showMainMenu();
             return;

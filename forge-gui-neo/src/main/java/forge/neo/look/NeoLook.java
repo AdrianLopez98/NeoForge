@@ -119,7 +119,7 @@ public final class NeoLook {
      * no tiene sentido que quede sepultado detras de ciento treinta.
      */
     public static List<LookItem> avatars() {
-        final List<LookItem> out = new ArrayList<>(imported(avatarsDir()));
+        final List<LookItem> out = new ArrayList<>(imported(avatarsDir(), AVATAR_GIF));
         out.addAll(Sprites.avatars());
         return out;
     }
@@ -165,7 +165,7 @@ public final class NeoLook {
 
     /** Las fundas: las de Forge y las tuyas. */
     public static List<LookItem> sleeves() {
-        final List<LookItem> out = new ArrayList<>(imported(sleevesDir()));
+        final List<LookItem> out = new ArrayList<>(imported(sleevesDir(), SLEEVE_GIF));
         out.addAll(Sprites.sleeves());
         return out;
     }
@@ -198,6 +198,10 @@ public final class NeoLook {
 
     /** Lo que el jugador haya dejado en una de nuestras carpetas. */
     private static List<LookItem> imported(final File dir) {
+        return imported(dir, 0);
+    }
+
+    private static List<LookItem> imported(final File dir, final int gifLimit) {
         final List<LookItem> out = new ArrayList<>();
         final File[] files = dir.listFiles();
         if (files == null) {
@@ -206,7 +210,7 @@ public final class NeoLook {
         Arrays.sort(files);
         for (final File f : files) {
             if (f.isFile() && isImage(f.getName())) {
-                out.add(LookItem.ofFile("file:" + f.getName(), prettyName(f.getName()), f));
+                out.add(LookItem.ofSmallFile("file:" + f.getName(), prettyName(f.getName()), f, gifLimit));
             }
         }
         return out;
@@ -229,9 +233,57 @@ public final class NeoLook {
     // Buscar uno por su identificador
     // ---------------------------------------------------------------
 
+    /** Lo mas grande que se lee un GIF: el retrato y la funda se pintan mas pequenyos que esto. */
+    private static final int AVATAR_GIF = 256;
+    private static final int SLEEVE_GIF = 400;
+
+    /**
+     * TU AVATAR Y TU FUNDA, SIN VOLVER A LEERLOS EN CADA REPINTADO.
+     *
+     * <p>La mesa los pide cada vez que se refresca, y {@link #pick} recorre la
+     * carpeta y devuelve un {@link LookItem} NUEVO, o sea sin su imagen: se
+     * decodificaba el fichero entero en el hilo de interfaz en cada repintado.
+     * Con un PNG pequenyo no se notaba; con un GIF eran todos sus fotogramas, y
+     * cada copia dejaba ademas su propia animacion en marcha (Discord,
+     * 20-12-2026: <i>"gif animated avatar causes ui lags"</i>). A los rivales ya
+     * les pasaba lo mismo y se les arreglo con una cache por partida
+     * ({@code TableBinder.customFaces}); lo tuyo se quedo sin ella.
+     *
+     * <p>Uno de cada, no una cache: solo hay un avatar y una funda en uso. Se
+     * guarda por lo PEDIDO, no por lo encontrado: sin nada elegido sale el
+     * primero importado, que tambien hay que leer una sola vez. Si cambia el
+     * fichero o la carpeta (importar, borrar) se vuelve a buscar.
+     */
+    private static final class Kept {
+        private String asked;
+        private LookItem item;
+        private long stamp;
+
+        synchronized LookItem get(final String id, final java.util.function.Supplier<LookItem> find) {
+            if (item != null && java.util.Objects.equals(asked, id) && stampOf(item) == stamp) {
+                return item;
+            }
+            final LookItem found = find.get();
+            // Solo los de fichero: los de la hoja de Forge ya los guarda Sprites.
+            asked = id;
+            item = found.getFile() != null ? found : null;
+            stamp = item == null ? 0 : stampOf(item);
+            return found;
+        }
+
+        private static long stampOf(final LookItem i) {
+            final File f = i.getFile();
+            return (f.lastModified() * 31 + f.length()) * 31 + f.getParentFile().lastModified();
+        }
+    }
+
+    private static final Kept KEPT_AVATAR = new Kept();
+    private static final Kept KEPT_SLEEVE = new Kept();
+
     /** El avatar elegido, o el primero que haya. Nunca null. */
     public static LookItem currentAvatar() {
-        return pick(avatars(), NeoSettings.get(AVATAR, null));
+        final String id = NeoSettings.get(AVATAR, null);
+        return KEPT_AVATAR.get(id, () -> pick(avatars(), id));
     }
 
     /** La funda elegida en Personalizar: la tuya de siempre. Nunca null. */
@@ -242,7 +294,11 @@ public final class NeoLook {
             }
             return randomSleeve;
         }
-        return pick(sleeves(), NeoSettings.get(SLEEVE, null));
+        return keptSleeve(NeoSettings.get(SLEEVE, null));
+    }
+
+    private static LookItem keptSleeve(final String id) {
+        return KEPT_SLEEVE.get(id, () -> pick(sleeves(), id));
     }
 
     // ---------------------------------------------------------------
@@ -430,7 +486,7 @@ public final class NeoLook {
     /** La funda de este mazo; si no lleva, la tuya. Nunca null. */
     public static LookItem sleeveOf(final Deck deck) {
         final String id = deckSleeveId(deck);
-        return id == null ? currentSleeve() : pick(sleeves(), id);
+        return id == null ? currentSleeve() : keptSleeve(id);
     }
 
     /** Con que mazo se esta jugando ahora mismo. Null fuera de partida. */

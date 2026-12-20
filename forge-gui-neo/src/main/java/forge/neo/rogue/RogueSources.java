@@ -43,7 +43,7 @@ public final class RogueSources {
     static {
         // Desde Forge #13023 (25-11-2026) los helpers de cada nodo viven en
         // forge-gui/gamemodes/rogue/flow, ya sin Swing (RogueDecisions).
-        put(F + "NodeBazaarHelper.java", "006c2911b54b5f7a3c2c769df9c9be3c2128217e146b374bad3507e3d78552f8", "RogueBazaar");
+        put(F + "NodeBazaarHelper.java", "5a80a3c113f8b9d1dd251b0b3a1ea4e5c3b170ef9b9ceb43229b7ee8de8ccb44", "RogueBazaar");
         put(F + "NodeChestHelper.java", "e740ba19ffc3248ca73a8706b336fd89f927c8d354be7484a0cd854fb90297de", "RogueChest");
         put(F + "NodeEventHelper.java", "789f1e29c40782e09219dcbb050727fd363d66c6df4579567aaac91eafacbbb2", "RogueEvents");
         put(F + "NodeSanctumHelper.java", "d4b16825498e43d5d3af16c405595627355e9def47311604aa6ac4ca8f3cf9eb", "RogueSanctum");
@@ -77,6 +77,8 @@ public final class RogueSources {
         put(D + "CSubmenuRogueAether.java", "4b4c8232386149ee4ca6a27deec58b75f758f32435ac612e03cefa1d38cbaa45", "RogueMeta");
         put(D + "VSubmenuRogueAether.java", "e315e66dc9add0a0024e419a110b5550ab66b78b85ee980803adeaccc41090d1", "RogueMeta");
         put(D + "VSubmenuRogueHistory.java", "657eafb1c3109783796070315ccbee7b5313853b73b9e82b38090192c3a030c7", "RogueMeta");
+        put(D + "VSubmenuRogueCodex.java", "0a3e8092e2af0f8f4d9b44eb6a829f43b1f1fc16f580f1e4fba38db22bd113bb", "RogueCodex");
+        put(D + "CSubmenuRogueCodex.java", "f221598bc33a30582aefd50fdc40720e142f84d57a755455bdb5cc82cf4e7eea", "RogueCodex");
         put(D + "CommanderSelectionDialog.java", "d38ef779556616b8c3ecba4e95e2bc02c2940a33a11a81a15ce1c1fc52926ef6", "RogueSession");
         put("forge-gui-desktop/src/main/java/forge/screens/deckeditor/controllers/CEditorRogue.java",
             "9e1158d86d6b423ee45184fbad1b6dd0c53713c1b90dda1ba931434721bbf5f3", "RogueDeckRules");

@@ -57,6 +57,230 @@ public final class RogueCheck {
         }
     }
 
+    /**
+     * El dado que se ensenya es el que ha tirado Forge (Discord, 20-12-2026):
+     * lo que pasa tiene que ser lo que le toca a ese numero. Si un dia Forge tira
+     * otra cosa antes que el dado, se ve aqui.
+     */
+    private static void checkDice() {
+        System.out.println("  El d20 de los eventos");
+        final List<forge.gamemodes.rogue.effect.EventEffect> rolling = new ArrayList<>();
+        for (final forge.gamemodes.rogue.effect.EventEffect e : forge.gamemodes.rogue.effect.EventEffect.values()) {
+            if (e.getRawDescription().contains("d20")) {
+                rolling.add(e);
+            }
+        }
+        check(rolling.size() == 1 && rolling.get(0) == forge.gamemodes.rogue.effect.EventEffect.LOST_NOT_FORGOTTEN_VENTURE_DEEPER
+                && RogueDice.rolls(rolling.get(0)),
+            "un solo evento tira un d20, el que conocemos",
+            "ha cambiado que eventos tiran un d20: " + rolling);
+        final String text = rolling.isEmpty() ? "" : rolling.get(0).getDescription();
+        boolean rows = true;
+        for (int i = 1; i <= 20; i++) {
+            rows &= !RogueDice.row(text, i).isEmpty();
+        }
+        check(rows && RogueDice.row(text, 1).startsWith("Trap") && RogueDice.row(text, 9).startsWith("Enemies")
+                && RogueDice.row(text, 10).startsWith("Find Loot") && RogueDice.row(text, 20).startsWith("Find Treasure"),
+            "cada numero tiene su renglon", "hay numeros sin su renglon en: " + text);
+        // Un efecto que solo apunta lo que tira, para no montar mazos de rival.
+        final java.util.Random mine = forge.util.MyRandom.getRandom();
+        int same = 0;
+        final java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int i = 0; i < 300; i++) {
+            final int[] inside = {0};
+            final RogueDice.Roll r = RogueDice.apply(new forge.gamemodes.rogue.effect.RogueEffect() {
+                @Override public String getId() { return "test"; }
+                @Override public String getDisplayName() { return "test"; }
+                @Override public EffectType getEffectType() { return EffectType.ONESHOT; }
+                @Override public String getRawDescription() { return "Roll a d20.\n1-20: x"; }
+                @Override public void applyEffect(final RogueRun run, final forge.gamemodes.rogue.effect.EffectResultContext ctx) {
+                    inside[0] = rollD20();
+                }
+            }, null, new forge.gamemodes.rogue.effect.EffectResultContext(), x -> { });
+            if (r != null && r.result == inside[0]) {
+                same++;
+            }
+            seen.add(inside[0]);
+        }
+        check(same == 300 && seen.size() == 20 && forge.util.MyRandom.getRandom() == mine,
+            "300 tiradas: lo que se ensenya es lo que sale, salen los veinte numeros y el azar queda como estaba",
+            "iguales " + same + " de 300, numeros distintos " + seen.size());
+    }
+
+    /** El evento de verdad: a cada numero, lo suyo. Necesita una run. */
+    private static void checkDiceInRun(final RogueRun run) {
+        final forge.gamemodes.rogue.effect.EventEffect e = forge.gamemodes.rogue.effect.EventEffect.LOST_NOT_FORGOTTEN_VENTURE_DEEPER;
+        final int gold = run.getCurrentGold();
+        int bad = 0;
+        final java.util.Set<String> kinds = new java.util.TreeSet<>();
+        for (int i = 0; i < 400 && kinds.size() < 4; i++) {
+            final forge.gamemodes.rogue.effect.EffectResultContext ctx = new forge.gamemodes.rogue.effect.EffectResultContext();
+            final int before = run.getCurrentGold();
+            final RogueDice.Roll r = RogueDice.apply(e, run, ctx, x -> { });
+            final String happened = ctx.gainedWoundEffect != null ? "Trap" : ctx.planebound != null ? "Enemies"
+                : run.getCurrentGold() > before ? "Find Treasure" : "Find Loot";
+            kinds.add(happened);
+            // Con todas las heridas puestas, la trampa ya no da otra.
+            if (r == null || !r.text.startsWith(happened) && !(r.result == 1 && "Find Loot".equals(happened))) {
+                bad++;
+            }
+        }
+        final List<String> rows = new ArrayList<>();
+        for (int n = 1; n <= 20; n++) {
+            final String row = RogueDice.row(e.getDescription(), n);
+            if (row.isBlank() || row.contains("%") || row.contains("{") || row.contains("*")) {
+                rows.add(n + ": " + row);
+            }
+        }
+        check(rows.isEmpty(), "los veinte numeros tienen su renglon, sin marcas: " + RogueDice.row(e.getDescription(), 14),
+            "renglones sin rematar: " + rows);
+        check(bad == 0 && kinds.size() == 4, "el evento hace lo que dice el dado que se ensenya: " + kinds,
+            bad + " veces no casa el dado con lo que pasa (" + kinds + ")");
+        run.addGold(gold - run.getCurrentGold());
+    }
+
+    /**
+     * Los comandantes se leen una vez (Discord, 20-12-2026) y la run se lleva una
+     * COPIA: si jugara con el guardado, lo que se llevase de premio faltaria en la
+     * run siguiente, y sin decir nada.
+     */
+    private static void checkRoster() {
+        System.out.println("  La lista de comandantes");
+        final List<RogueDeck> first = RogueStartRules.roster();
+        check(RogueStartRules.rosterReady() && RogueStartRules.roster() == first,
+            first.size() + " comandantes, leidos una sola vez", "se leen del disco cada vez");
+        final RogueStartRules rules = new RogueStartRules();
+        final RogueDeck kept = rules.selected();
+        final RogueDeck played = rules.options().deck();
+        if (kept == null || played == null) {
+            check(false, "", "no hay comandante elegido al entrar");
+            return;
+        }
+        final forge.deck.CardPool pool = rewards(kept);
+        check(played != kept && played.getName().equals(kept.getName())
+                && played.getCommanderCardName().equals(kept.getCommanderCardName())
+                && played.getStartDeck().getMain().equals(kept.getStartDeck().getMain())
+                && played.getStartDeck().getCommanders().equals(kept.getStartDeck().getCommanders())
+                && rewards(played).equals(pool) && !pool.isEmpty(),
+            "la run se lleva una copia igual: " + pool.countAll() + " cartas de premio",
+            "la copia de " + kept.getName() + " no es igual");
+        played.removeFromCardPools(pool.toFlatList());
+        check(played.getRewardPoolCards().isEmpty() && rewards(kept).equals(pool)
+                && rewards(new RogueStartRules().options().deck()).equals(pool),
+            "gastar los premios de una run no toca la siguiente",
+            "la run siguiente empieza sin las cartas que se llevo la anterior");
+    }
+
+    /**
+     * El Codex (20-12-2026): sin progreso no puede ensenyar nada, y con todo
+     * desbloqueado tiene que salir entero. Borra el progreso al empezar y al
+     * acabar, asi que con los datos de verdad se salta.
+     */
+    private static void checkCodex() {
+        System.out.println("  El Codex");
+        if (Boolean.getBoolean("neo.rogue.realData")) {
+            System.out.println("  [--] borra el progreso: con los datos de verdad se salta");
+            return;
+        }
+        final RogueMetaProgress progress = RogueMetaProgress.getInstance();
+        progress.reset();
+        final RogueCodex empty = RogueCodex.load();
+        final List<String> leaks = new ArrayList<>();
+        int commanders = 0;
+        for (final RogueCodex.Choice c : empty.commanders()) {
+            if (c.open) {
+                commanders++;
+                final List<RogueCodex.Section> s = empty.page(c).sections;
+                if (known(s.get(1)) + known(s.get(2)) > 0 || s.get(0).entries.isEmpty()) {
+                    leaks.add(c.label);
+                }
+            } else if (empty.page(c) != null || c.avatar != RogueCodex.QUESTION_AVATAR) {
+                leaks.add(c.commander.getName());
+            }
+        }
+        for (final RogueCodex.Choice c : empty.planebounds()) {
+            if (c.open || empty.page(c) != null || c.label.equals(c.planebound.planeboundName())) {
+                leaks.add(c.label);
+            }
+        }
+        for (final RogueCodex.Section s : empty.traits().sections) {
+            if (known(s) > 0) {
+                leaks.add(s.title);
+            }
+        }
+        check(leaks.isEmpty() && commanders > 0 && !empty.planebounds().isEmpty() && empty.stats().size() == 3,
+            "sin progreso no ensenya ninguna carta, ni quien es un Planebound o un comandante bloqueado",
+            "sin progreso ensenya: " + leaks);
+
+        forge.gamemodes.rogue.CodexHelper.unlockCodex();
+        final RogueCodex full = RogueCodex.load();
+        int cards = 0;
+        final List<String> missing = new ArrayList<>();
+        final List<RogueCodex.Choice> all = new ArrayList<>(full.commanders());
+        all.addAll(full.planebounds());
+        final List<RogueCodex.Page> pages = new ArrayList<>();
+        pages.add(full.traits());
+        for (final RogueCodex.Choice c : all) {
+            if (c.open) {
+                pages.add(full.page(c));
+            }
+        }
+        for (final RogueCodex.Page p : pages) {
+            for (final RogueCodex.Section s : p.sections) {
+                cards += s.entries.size();
+                if (known(s) < s.entries.size()) {
+                    missing.add(p.title + " / " + s.title);
+                }
+            }
+        }
+        check(missing.isEmpty() && RogueCodex.first(full.planebounds()) != null
+                && forge.gamemodes.rogue.CodexHelper.isCodexComplete(progress),
+            "con todo desbloqueado sale entero: " + pages.size() + " paginas, " + cards + " cartas",
+            "con todo desbloqueado faltan: " + missing);
+
+        progress.markAllTutorialsSeen();
+        final RogueCodex read = RogueCodex.load();
+        check(!read.tutorials().isEmpty() && read.tutorials().stream().noneMatch(e -> e.text().isBlank())
+                && read.story().isEmpty(),
+            "el diario: " + read.tutorials().size() + " tutoriales vistos y ninguna historia aun",
+            "el diario no cuadra: " + read.tutorials().size() + " tutoriales, " + read.story().size() + " historias");
+
+        // "Reset Progress": se queda guardado, y la lista de comandantes (que se lee
+        // una vez) no los ensenya abiertos. Los tutoriales tienen su propio boton.
+        final long open = new RogueStartRules().commanders().stream().filter(RogueDeck::isUnlocked).count();
+        progress.setDevUnlockAllCommanders(true);
+        final long all2 = new RogueStartRules().commanders().stream().filter(RogueDeck::isUnlocked).count();
+        progress.reset();
+        RogueMetaProgress.reload();
+        final long after = new RogueStartRules().commanders().stream().filter(RogueDeck::isUnlocked).count();
+        final RogueCodex gone = RogueCodex.load();
+        check(all2 > after && after <= open && gone.stats().size() == 3
+                && gone.planebounds().stream().noneMatch(c -> c.open) && !gone.tutorials().isEmpty(),
+            "borrar el progreso se queda borrado: " + all2 + " comandantes abiertos -> " + after,
+            "borrar el progreso no borra: " + open + ", " + all2 + " -> " + after);
+        RogueMetaProgress.getInstance().resetTutorials();
+        RogueMetaProgress.reload();
+        check(RogueCodex.load().tutorials().isEmpty(), "borrar los tutoriales se queda borrado",
+            "los tutoriales vuelven");
+    }
+
+    private static int known(final RogueCodex.Section s) {
+        int n = 0;
+        for (final RogueCodex.Entry e : s.entries) {
+            if (!e.hidden()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Los premios como bolsa (que cartas y cuantas): su lista sale en un orden que no es estable. */
+    private static forge.deck.CardPool rewards(final RogueDeck deck) {
+        final forge.deck.CardPool pool = new forge.deck.CardPool();
+        pool.addAllFlat(deck.getRewardPoolCards());
+        return pool;
+    }
+
     public static void run() {
         final String appData = String.valueOf(System.getenv("APPDATA"));
         if (!appData.contains("pruebas-datos") && !Boolean.getBoolean("neo.rogue.realData")) {
@@ -101,8 +325,13 @@ public final class RogueCheck {
             return;
         }
 
+        checkRoster();
+        checkCodex();
+
         final RogueScriptedPrompts script = new RogueScriptedPrompts();
         final RogueSession session = new RogueSession(script, new RogueNeoTable(() -> null, () -> { }, NeoMatchUI.Mode.AUTO_PLAY));
+
+        checkDice();
 
         System.out.println("  Empezar una run");
         final RogueRun run = session.beginNewRun(
@@ -394,6 +623,7 @@ public final class RogueCheck {
                 "el duelo que no acaba devuelve la run a su ultimo guardado",
                 "tras un duelo de evento que no acaba la run no vuelve al guardado (misma="
                     + (reloaded == ambushRun) + ")");
+            checkDiceInRun(reloaded);
             RogueSession.abandon();
         } else {
             check(false, "", "no se ha podido empezar la run del evento");

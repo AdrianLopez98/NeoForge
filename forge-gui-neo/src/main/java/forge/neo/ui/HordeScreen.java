@@ -60,7 +60,8 @@ public class HordeScreen extends StackPane {
     private final Button deckButton = new Button();
     private final Button startButton = new Button(NeoText.get("horde.start"));
     private final MenuButton formatButton = new MenuButton();
-    private final Label rules = new Label();
+    /** Lo que cambia con lo elegido, y debajo lo que no: dificultad, tamanyo y la carta de la zona de mando. */
+    private final Label rules = explanation();
     private final FlowPane hordes = new FlowPane(UiScale.px(6), UiScale.px(6));
     private double hordeWidth;
 
@@ -89,15 +90,23 @@ public class HordeScreen extends StackPane {
         header.setAlignment(Pos.CENTER);
         header.setPadding(new Insets(24, 30, 10, 30));
 
-        rules.getStyleClass().add("home-summary");
-        rules.setWrapText(true);
-        rules.setTextAlignment(TextAlignment.CENTER);
-        rules.setMaxWidth(UiScale.px(900));
-        rules.setMinHeight(Region.USE_PREF_SIZE);
+        // Discord, 20-12-2026: "I had 5 turns?" y "is the horde playing with a
+        // commander?". Las dos dudas se contestan aqui, antes de jugar.
+        final Label aboutLevel = explanation();
+        aboutLevel.setText(NeoText.get("horde.rules.level", HordeBattle.Level.EASY.setupTurns,
+                HordeBattle.Level.NORMAL.setupTurns, HordeBattle.Level.HARD.setupTurns));
+        final Label aboutSize = explanation();
+        aboutSize.setText(NeoText.get("horde.rules.size"));
+        final Label aboutCard = explanation();
+        aboutCard.setText(NeoText.get("horde.rules.card"));
+        final VBox about = new VBox(UiScale.px(10), rules, aboutLevel, aboutSize, aboutCard);
+        about.setId("horde-rules");
+        // Alineado al borde, no centrado: son varios parrafos que se leen seguidos.
+        about.setMaxWidth(UiScale.px(900));
 
         final FlowPane options = new FlowPane(UiScale.px(36), UiScale.px(14), deckChoice(),
                 segments("horde.level", HordeBattle.Level.values(), level,
-                        l -> NeoText.get("horde.level." + l.name()), l -> {
+                        l -> NeoText.get("horde.level." + l.name(), l.setupTurns), l -> {
                             level = l;
                             NeoSettings.set(KEY_LEVEL, l.name());
                             refresh();
@@ -121,7 +130,7 @@ public class HordeScreen extends StackPane {
         hordes.setAlignment(Pos.CENTER);
         widthProperty().addListener((o, was, now) -> layHordes(tileWidth, now.doubleValue()));
 
-        final VBox centre = new VBox(UiScale.px(22), hordes, options, rules);
+        final VBox centre = new VBox(UiScale.px(22), hordes, options, about);
         centre.setAlignment(Pos.TOP_CENTER);
         centre.setPadding(new Insets(10, 30, 16, 30));
         final ScrollPane scroll = new ScrollPane(centre);
@@ -289,6 +298,15 @@ public class HordeScreen extends StackPane {
         deckButton.pseudoClassStateChanged(SELECTED, chosen != null);
         startButton.setDisable(chosen == null);
         rules.setText(NeoText.get("horde.rules", level.setupTurns, life.points));
+    }
+
+    private static Label explanation() {
+        final Label text = new Label();
+        text.getStyleClass().add("home-summary");
+        text.setWrapText(true);
+        text.setMaxWidth(Double.MAX_VALUE);
+        text.setMinHeight(Region.USE_PREF_SIZE);
+        return text;
     }
 
     private static Region captioned(final String key, final Region what) {

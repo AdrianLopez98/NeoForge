@@ -417,29 +417,219 @@ public class DeckBuilderScreen extends StackPane {
         final Region left = catalogue();
         final Region right = deckPanel();
 
-        final HBox row = new HBox(16, left, right);
+        // Sin espaciado: el hueco de 16 entre las dos columnas ES el divisor.
+        final Region divider = divider();
+        final HBox row = new HBox(left, divider, right);
         row.setPadding(new Insets(0, 24, 0, 24));
         row.getStyleClass().add("builder-columns");
         left.setMinWidth(0);
         HBox.setHgrow(left, Priority.ALWAYS);
+        columnsRow = row;
         deckPanelBox = right;
+        // Despues del layout: cambiar tamanyos en medio de uno se pierde.
+        right.widthProperty().addListener((o, was, is) -> javafx.application.Platform.runLater(this::fitDeckGrid));
         sizeDeckPanel();
+        placeDeckSide();
         return row;
     }
 
+    // ---- el ancho y el lado del mazo (Discord, 20-12-2026) ----
+
     private Region deckPanelBox;
+    private HBox columnsRow;
+    /** Mientras se arrastra no se rehace ninguna carta: solo al soltar. */
+    private boolean draggingDivider;
+
+    /** Cuanto ancho de la pantalla se lleva el mazo si lo ha movido el jugador; 0, el de fabrica. */
+    private final javafx.beans.property.DoubleProperty deckShare =
+            new javafx.beans.property.SimpleDoubleProperty();
+    private static final String DECK_WIDTH_KEY = "deck.width";
+    private static final String DECK_LEFT_KEY = "deck.onLeft";
+    private boolean deckOnLeft = Boolean.getBoolean("neo.builder.deckLeft")
+            || NeoSettings.getBool(DECK_LEFT_KEY, false);
+
+    /** Lista y cuadricula comparten ancho; las columnas, que piden el doble, llevan el suyo. */
+    private String deckWidthKey() {
+        return deckView == DeckView.COLUMNS ? DECK_WIDTH_KEY + ".columns" : DECK_WIDTH_KEY;
+    }
+
+    private double savedDeckShare() {
+        final String forced = System.getProperty("neo.builder.deckShare");
+        try {
+            final double v = Double.parseDouble(forced != null ? forced : NeoSettings.get(deckWidthKey(), "0"));
+            return v > 0 && v < 1 ? v : 0;
+        } catch (final NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** La franja entre las dos columnas: se arrastra, y con doble clic vuelve al ancho de fabrica. */
+    private Region divider() {
+        final Region grip = new Region();
+        grip.getStyleClass().add("builder-divider-grip");
+        grip.setMaxSize(4, UiScale.px(64));
+        final StackPane bar = new StackPane(grip);
+        bar.setId("builder-divider");
+        bar.getStyleClass().add("builder-divider");
+        bar.setMinWidth(16);
+        bar.setPrefWidth(16);
+        bar.setMaxWidth(16);
+        bar.setCursor(javafx.scene.Cursor.H_RESIZE);
+        javafx.scene.control.Tooltip.install(bar,
+                new javafx.scene.control.Tooltip(NeoText.get("deck.divider.tip")));
+        bar.setOnMouseDragged(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                draggingDivider = true;
+                dragDivider(e.getSceneX(), e.getSceneY());
+            }
+            e.consume();
+        });
+        bar.setOnMouseReleased(e -> {
+            if (draggingDivider) {
+                draggingDivider = false;
+                saveDeckShare();
+            }
+            e.consume();
+        });
+        bar.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && e.isStillSincePress()) {
+                deckShare.set(0);
+                sizeDeckPanel(0);
+                saveDeckShare();
+            }
+            e.consume();
+        });
+        dragDividerForTest(bar);
+        return bar;
+    }
 
     /**
-     * El ancho del panel del mazo. En lista y cuadricula, fijo: es una lista
-     * de texto y no gana nada con mas sitio, mientras que el catalogo siempre
-     * agradece una columna mas. En columnas, al reves: las pilas necesitan
-     * ancho y el catalogo se queda con lo justo para buscar.
+     * El ancho que pide el raton. Con la x dentro de la FILA, no de la ventana:
+     * en arabe la fila va espejada y asi la cuenta es la misma.
+     */
+    private void dragDivider(final double sceneX, final double sceneY) {
+        final double x = columnsRow.sceneToLocal(sceneX, sceneY).getX();
+        final Insets in = columnsRow.getInsets();
+        final double wanted = deckOnLeft ? x - in.getLeft() - 8
+                : columnsRow.getWidth() - in.getRight() - x - 8;
+        if (getWidth() > 0) {
+            sizeDeckPanel(clampDeckWidth(wanted) / getWidth());
+        }
+    }
+
+    /** Ni el mazo tan estrecho que se corte, ni el catalogo tan estrecho que no se pueda buscar. */
+    private double clampDeckWidth(final double wanted) {
+        final double min = UiScale.px(deckView == DeckView.COLUMNS ? 420 : 310);
+        final double max = getWidth() - 48 - 16 - UiScale.px(500);
+        return Math.max(min, Math.min(max, wanted));
+    }
+
+    private void saveDeckShare() {
+        NeoSettings.set(deckWidthKey(), String.format(java.util.Locale.ROOT, "%.4f", deckShare.get()));
+        NeoSettings.save();
+        fitDeckGrid();
+        if (deckView == DeckView.COLUMNS) {
+            // El ancho nuevo aun no esta repartido: despues del layout.
+            javafx.application.Platform.runLater(this::fillResults);
+        }
+    }
+
+    /** Pone el mazo en su lado. Los tres trozos son los mismos: solo cambia el orden. */
+    private void placeDeckSide() {
+        final List<javafx.scene.Node> parts = new ArrayList<>(columnsRow.getChildren());
+        final javafx.scene.Node bar = parts.get(1);
+        final javafx.scene.Node other = parts.get(0) == deckPanelBox ? parts.get(2) : parts.get(0);
+        columnsRow.getChildren().setAll(deckOnLeft ? deckPanelBox : other, bar,
+                deckOnLeft ? other : deckPanelBox);
+    }
+
+    private Button deckSideButton() {
+        final Button swap = new Button("\u21C4");
+        swap.setId("builder-deck-side");
+        swap.getStyleClass().add("builder-deck-side");
+        swap.setMinWidth(Region.USE_PREF_SIZE);
+        // Mas baja que el contador de cartas: si no, la fila crecia 1 px y con
+        // ella bajaba todo el mazo (la flecha sale de una fuente mas alta).
+        swap.setMinHeight(0);
+        swap.setPrefHeight(UiScale.px(15));
+        swap.setMaxHeight(UiScale.px(15));
+        swap.setFocusTraversable(false);
+        swap.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("deck.side.tip")));
+        swap.setOnAction(e -> {
+            deckOnLeft = !deckOnLeft;
+            NeoSettings.setBool(DECK_LEFT_KEY, deckOnLeft);
+            NeoSettings.save();
+            placeDeckSide();
+        });
+        return swap;
+    }
+
+    /**
+     * Solo pruebas: -Dneo.builder.dragDivider=0.5 arrastra el divisor hasta esa
+     * parte del ancho de la ventana, con los mismos eventos que el raton.
+     */
+    private void dragDividerForTest(final Region bar) {
+        final String to = System.getProperty("neo.builder.dragDivider");
+        if (to == null) {
+            return;
+        }
+        final javafx.animation.PauseTransition later =
+                new javafx.animation.PauseTransition(javafx.util.Duration.millis(4000));
+        later.setOnFinished(e -> {
+            final javafx.geometry.Point2D from = bar.localToScene(8, bar.getHeight() / 2);
+            final double x = bar.getScene().getWidth() * Double.parseDouble(to);
+            final Object[][] steps = {
+                {javafx.scene.input.MouseEvent.MOUSE_PRESSED, from.getX()},
+                {javafx.scene.input.MouseEvent.MOUSE_DRAGGED, (from.getX() + x) / 2},
+                {javafx.scene.input.MouseEvent.MOUSE_DRAGGED, x},
+                {javafx.scene.input.MouseEvent.MOUSE_RELEASED, x}};
+            for (final Object[] s : steps) {
+                @SuppressWarnings("unchecked")
+                final javafx.event.EventType<javafx.scene.input.MouseEvent> type =
+                        (javafx.event.EventType<javafx.scene.input.MouseEvent>) s[0];
+                javafx.event.Event.fireEvent(bar, new javafx.scene.input.MouseEvent(type, (Double) s[1],
+                        from.getY(), (Double) s[1], from.getY(), MouseButton.PRIMARY, 1, false, false, false, false,
+                        true, false, false, false, false, false, null));
+            }
+            final javafx.animation.PauseTransition after =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(1000));
+            after.setOnFinished(e2 -> System.out.printf(java.util.Locale.ROOT,
+                    "[divisor] pedido x=%.0f, divisor en x=%.0f, mazo %.0f px, guardado %s%n", x,
+                    bar.localToScene(8, 0).getX(), deckPanelBox.getWidth(), NeoSettings.get(deckWidthKey(), "-")));
+            after.play();
+        });
+        later.play();
+    }
+
+    /**
+     * El ancho del panel del mazo. De fabrica, en lista y cuadricula, fijo: es
+     * una lista de texto y no gana nada con mas sitio, mientras que el catalogo
+     * siempre agradece una columna mas. En columnas, al reves: las pilas
+     * necesitan ancho y el catalogo se queda con lo justo para buscar. Y si el
+     * jugador ha movido el divisor, lo que el diga.
      */
     private void sizeDeckPanel() {
+        sizeDeckPanel(savedDeckShare());
+    }
+
+    private void sizeDeckPanel(final double share) {
         if (deckPanelBox == null) {
             return;
         }
+        deckShare.set(share);
+        if (share > 0 && draggingDivider && deckPanelBox.minWidthProperty().isBound()) {
+            return;  // arrastrando ya esta atado a la cuota: con moverla basta
+        }
         deckPanelBox.prefWidthProperty().unbind();
+        deckPanelBox.minWidthProperty().unbind();
+        if (share > 0) {
+            final javafx.beans.binding.DoubleBinding width = javafx.beans.binding.Bindings.createDoubleBinding(
+                    () -> clampDeckWidth(deckShare.get() * getWidth()), deckShare, widthProperty());
+            deckPanelBox.prefWidthProperty().bind(width);
+            deckPanelBox.minWidthProperty().bind(width);
+            deckPanelBox.setMaxWidth(Double.MAX_VALUE);
+            return;
+        }
         if (deckView == DeckView.COLUMNS) {
             deckPanelBox.prefWidthProperty().bind(widthProperty().multiply(.56));
             deckPanelBox.setMinWidth(UiScale.px(420));
@@ -663,7 +853,7 @@ public class DeckBuilderScreen extends StackPane {
         // En Columnas el tamanyo de carta sale del ancho (columnsCatalogueWidth):
         // si cambia la ventana, o tras el primer layout, se repinta.
         results.widthProperty().addListener((o, was, is) -> {
-            if (deckView == DeckView.COLUMNS
+            if (deckView == DeckView.COLUMNS && !draggingDivider
                     && Math.abs(columnsCatalogueWidth() - columnsCatalogueShown) > 1) {
                 javafx.application.Platform.runLater(this::fillResults);
             }
@@ -1509,7 +1699,7 @@ public class DeckBuilderScreen extends StackPane {
             deckFilterRow.setManaged(show);
             refreshDeckFilterToggle();
         });
-        final HBox title = new HBox(8, label(NeoText.get("deck.theDeck")), gap, deckCount);
+        final HBox title = new HBox(8, label(NeoText.get("deck.theDeck")), deckSideButton(), gap, deckCount);
         title.setAlignment(Pos.CENTER_LEFT);
         // El orden y el filtro en su propia fila: en la misma que el titulo no
         // cabian y se cortaban los dos ("THE D...", "99 ca..."). Juntos, porque
@@ -2714,6 +2904,7 @@ public class DeckBuilderScreen extends StackPane {
         final boolean filtering = deckFilterActive();
         int shown = 0;
         gridTiles = 0;
+        gridNodes.clear();
         deckList.getChildren().clear();
         final boolean inColumns = deckView == DeckView.COLUMNS;
         if (inColumns) {
@@ -2965,10 +3156,49 @@ public class DeckBuilderScreen extends StackPane {
         });
     }
 
+    /** Las cartas puestas en la cuadricula del mazo, para cambiarles el tamanyo sin rehacerlas. */
+    private final List<forge.neo.card.CardNode> gridNodes = new ArrayList<>();
+
+    /**
+     * El ancho de carta en la cuadricula del mazo. Con el panel de fabrica, 78:
+     * caben unas cuatro por fila. Con el panel que ha puesto el jugador, las que
+     * llenan la fila: cuatro que van creciendo hasta el tamanyo de las del
+     * catalogo, y a partir de ahi una mas por fila.
+     */
+    private double deckTileWidth() {
+        final double normal = UiScale.px(78);
+        final double panel = deckPanelBox == null ? 0 : deckPanelBox.getWidth();
+        if (deckShare.get() <= 0 || panel <= 0) {
+            return normal;
+        }
+        // 28 del panel y 18 de la barra de desplazamiento y su margen; cada
+        // casilla lleva 2+2 de borde (.deck-tile) y 6 de separacion.
+        final double usable = panel - 28 - 18 + 6;
+        final double extra = 2 * 2 + 6;
+        int perRow = Math.max(4, (int) Math.ceil(usable / (cardWidth + extra)));
+        while (perRow > 1 && usable / perRow - extra < UiScale.px(68)) {
+            perRow--;
+        }
+        return Math.max(40, Math.min(cardWidth, Math.floor(usable / perRow - extra)));
+    }
+
+    /** El panel ha cambiado de ancho: las cartas de la cuadricula, a su tamanyo. */
+    private void fitDeckGrid() {
+        if (deckView != DeckView.GRID || gridNodes.isEmpty()) {
+            return;
+        }
+        final double w = deckTileWidth();
+        if (Math.abs(gridNodes.get(0).getPrefWidth() - w) < 1) {
+            return;
+        }
+        for (final forge.neo.card.CardNode n : gridNodes) {
+            n.setCardWidth(w);
+        }
+    }
+
     private Region deckTile(final PaperCard card, final int amount) {
-        // Pequenya: en el panel del mazo tienen que caber unas cuatro por fila.
-        final double w = UiScale.px(78);
-        final forge.neo.card.CardNode node = new forge.neo.card.CardNode(w);
+        final forge.neo.card.CardNode node = new forge.neo.card.CardNode(deckTileWidth());
+        gridNodes.add(node);
         node.setRotationEnabled(false);
         node.setBadgesVisible(false);
         node.setCard(forge.game.card.CardView.getCardForUi(card));

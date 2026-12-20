@@ -633,8 +633,8 @@ public final class DraftSeason {
     }
 
     /** El producto de un cubo. */
-    public static String specOfCube(final String cubeName, final boolean commander) {
-        return "cube:" + (commander ? "1" : "0") + ":" + encode(cubeName);
+    public static String specOfCube(final String cubeName, final CubeOptions options) {
+        return "cube:" + options.flags() + ":" + encode(cubeName);
     }
 
     /**
@@ -687,9 +687,9 @@ public final class DraftSeason {
             }
             if (spec.startsWith("cube:")) {
                 final String body = spec.substring(5);
-                final boolean commander = body.startsWith("1");
                 final int colon = body.indexOf(':');
-                return colon < 0 ? null : NeoDraft.startCube(decode(body.substring(colon + 1)), commander);
+                return colon < 0 ? null : NeoDraft.startCube(decode(body.substring(colon + 1)),
+                        CubeOptions.fromFlags(body.substring(0, colon)));
             }
         } catch (final RuntimeException e) {
             System.err.println("[temporada] no se han podido abrir los sobres de " + spec + ": " + e);

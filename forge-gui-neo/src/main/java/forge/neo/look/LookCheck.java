@@ -319,7 +319,26 @@ public final class LookCheck {
                 }
             }
             check("Importar: sale en la lista", listed);
+
+            // La mesa pide tu avatar en cada refresco: tiene que ser el MISMO
+            // objeto, o se relee el fichero entero cada vez (con un GIF, todos
+            // sus fotogramas: Discord, 20-12-2026).
+            final String before = forge.neo.NeoSettings.get(NeoLook.AVATAR, null);
+            try {
+                forge.neo.NeoSettings.set(NeoLook.AVATAR, brought.getId());
+                final LookItem one = NeoLook.currentAvatar();
+                check("Avatar importado: sale el elegido", one.getId().equals(brought.getId()));
+                check("Avatar importado: no se vuelve a leer en cada refresco", one == NeoLook.currentAvatar());
+                java.nio.file.Files.write(brought.getFile().toPath(), new byte[] {0},
+                        java.nio.file.StandardOpenOption.APPEND);
+                check("Avatar importado: si cambia el fichero, si se vuelve a leer", one != NeoLook.currentAvatar());
+            } finally {
+                forge.neo.NeoSettings.set(NeoLook.AVATAR, before);
+            }
             check("Importar: y lo importado se puede borrar", NeoLook.delete(brought));
+            final byte[] gif = {'G', 'I', 'F', '8', '9', 'a', (byte) 0xF2, 1, 0x2C, 1};
+            java.nio.file.Files.write(temp.toPath(), gif);
+            check("GIF: se lee su tamanyo de la cabecera (498 x 300)", LookItem.gifSide(temp) == 498);
         } catch (final Exception e) {
             System.out.println("        (fallo inesperado: " + e + ")");
             check("Importar: sin excepciones", false);

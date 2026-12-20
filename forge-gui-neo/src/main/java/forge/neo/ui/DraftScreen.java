@@ -75,6 +75,7 @@ public class DraftScreen extends BorderPane {
     public DraftScreen(final PackSource draft, final double cardWidth,
                        final Consumer<PackSource> onFinished, final Runnable onQuit) {
         this.draft = draft;
+        pool.setKeepBasics(draft.noBasics());
         this.onFinished = onFinished;
         this.baseCardWidth = cardWidth;
         this.packCardWidth = cardWidth * 1.15;

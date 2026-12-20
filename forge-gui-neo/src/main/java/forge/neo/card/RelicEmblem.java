@@ -73,7 +73,10 @@ public final class RelicEmblem {
         // El escudo que se rompe (10-11-2026): un escudo con su grieta. El
         // SHIELD a secas ya lo llevan cuatro, y en rara solo quedaban la
         // flecha y la bota.
-        WARD
+        WARD,
+        // Las de la Horda (20-12-2026), una por horda; zombis y pirexianos usan
+        // la calavera y el engranaje. Ver forge.neo.horde.HordeFace.
+        GOBLIN, BULL, SWORDS, CLAWS, TRACK, SLIVER, KRAKEN
     }
 
     /**
@@ -267,6 +270,13 @@ public final class RelicEmblem {
             case GEAR:      gear(g, size, ink, hole); break;
             case SKULL:     skull(g, size, ink, hole); break;
             case WARD:      ward(g, size, ink, hole); break;
+            case GOBLIN:    goblin(g, size, ink, hole); break;
+            case BULL:      bull(g, size, ink, hole); break;
+            case SWORDS:    swords(g, size, ink, hole); break;
+            case CLAWS:     claws(g, size, ink); break;
+            case TRACK:     track(g, size, ink); break;
+            case SLIVER:    sliver(g, size, ink, hole); break;
+            case KRAKEN:    kraken(g, size, ink, hole); break;
             case SIGIL:
             default:        sigil(g, size, ink, hole); break;
         }
@@ -826,6 +836,138 @@ public final class RelicEmblem {
         for (int i = -1; i <= 1; i++) {
             stroke(g, h, 0.03 * s, i * 0.08 * s, 0.27 * s, i * 0.08 * s, 0.40 * s);
         }
+    }
+
+    // ---- las de la Horda ----
+
+    /** Una forma cerrada de curvas: el punto de salida y luego seis numeros por curva. */
+    private static Path curved(final Group g, final Color c, final double s, final double... v) {
+        final Path p = new Path();
+        p.getElements().add(new MoveTo(v[0] * s, v[1] * s));
+        for (int i = 2; i + 5 < v.length; i += 6) {
+            p.getElements().add(new CubicCurveTo(v[i] * s, v[i + 1] * s, v[i + 2] * s, v[i + 3] * s,
+                    v[i + 4] * s, v[i + 5] * s));
+        }
+        p.setFill(c);
+        p.setStroke(null);
+        g.getChildren().add(p);
+        return p;
+    }
+
+    /** Trasgo: cara en punta, orejas enormes, ojos torcidos y la sonrisa con dientes. */
+    private static void goblin(final Group g, final double s, final Color c, final Color h) {
+        for (int m = -1; m <= 1; m += 2) {
+            fill(g, c, m * 0.14 * s, -0.14 * s, m * 0.50 * s, -0.30 * s, m * 0.38 * s, -0.04 * s, m * 0.17 * s, 0.12 * s);
+            stroke(g, h, 0.025 * s, m * 0.25 * s, -0.08 * s, m * 0.40 * s, -0.20 * s);
+        }
+        curved(g, c, s, 0, -0.36, 0.20, -0.36, 0.27, -0.18, 0.23, 0.02, 0.20, 0.18, 0.10, 0.34, 0, 0.42,
+                -0.10, 0.34, -0.20, 0.18, -0.23, 0.02, -0.27, -0.18, -0.20, -0.36, 0, -0.36);
+        for (int m = -1; m <= 1; m += 2) {
+            fill(g, h, m * 0.05 * s, -0.04 * s, m * 0.18 * s, -0.15 * s, m * 0.17 * s, -0.04 * s, m * 0.10 * s, 0.01 * s);
+        }
+        fill(g, h, 0, -0.02 * s, 0.05 * s, 0.10 * s, -0.05 * s, 0.10 * s);
+        curved(g, h, s, -0.15, 0.14, -0.06, 0.19, 0.06, 0.19, 0.15, 0.14, 0.10, 0.30, -0.10, 0.30, -0.15, 0.14);
+        for (int i = -1; i <= 1; i++) {
+            final double x = i * 0.065;
+            fill(g, c, (x - 0.025) * s, 0.16 * s, (x + 0.025) * s, 0.16 * s, x * s, 0.215 * s);
+        }
+    }
+
+    /** Minotauro: los cuernos, el testuz, el hocico y su aro. */
+    private static void bull(final Group g, final double s, final Color c, final Color h) {
+        for (int m = -1; m <= 1; m += 2) {
+            curved(g, c, s, m * 0.12, -0.26, m * 0.34, -0.28, m * 0.42, -0.34, m * 0.40, -0.48,
+                    m * 0.54, -0.30, m * 0.46, -0.10, m * 0.16, -0.10, m * 0.14, -0.15, m * 0.12, -0.20, m * 0.12, -0.26);
+            fill(g, c, m * 0.18 * s, -0.07 * s, m * 0.36 * s, -0.02 * s, m * 0.20 * s, 0.05 * s);
+        }
+        curved(g, c, s, 0, -0.30, 0.16, -0.30, 0.24, -0.20, 0.21, -0.04, 0.18, 0.10, 0.14, 0.16, 0.16, 0.26,
+                0.16, 0.40, 0.08, 0.43, 0, 0.43, -0.08, 0.43, -0.16, 0.40, -0.16, 0.26,
+                -0.14, 0.16, -0.18, 0.10, -0.21, -0.04, -0.24, -0.20, -0.16, -0.30, 0, -0.30);
+        for (int m = -1; m <= 1; m += 2) {
+            fill(g, h, m * 0.05 * s, 0.02 * s, m * 0.15 * s, -0.06 * s, m * 0.14 * s, 0.03 * s);
+            dot(g, h, m * 0.075 * s, 0.28 * s, 0.03 * s);
+        }
+        final Circle ring = new Circle(0, 0.40 * s, 0.07 * s);
+        ring.setFill(Color.TRANSPARENT);
+        ring.setStroke(h);
+        ring.setStrokeWidth(0.03 * s);
+        g.getChildren().add(ring);
+    }
+
+    /** Dos espadas cruzadas. */
+    private static void swords(final Group g, final double s, final Color c, final Color h) {
+        for (int m = -1; m <= 1; m += 2) {
+            final Group one = new Group();
+            fill(one, c, -0.05 * s, 0.16 * s, -0.05 * s, -0.44 * s, 0, -0.54 * s, 0.05 * s, -0.44 * s, 0.05 * s, 0.16 * s);
+            stroke(one, h, 0.018 * s, 0, -0.42 * s, 0, 0.12 * s);
+            stroke(one, c, 0.07 * s, -0.15 * s, 0.19 * s, 0.15 * s, 0.19 * s);
+            stroke(one, c, 0.06 * s, 0, 0.22 * s, 0, 0.38 * s);
+            dot(one, c, 0, 0.44 * s, 0.055 * s);
+            one.getTransforms().add(new javafx.scene.transform.Rotate(m * 40, 0, 0));
+            g.getChildren().add(one);
+        }
+    }
+
+    /** Tres zarpazos. */
+    private static void claws(final Group g, final double s, final Color c) {
+        for (int i = -1; i <= 1; i++) {
+            final double x = i * 0.25;
+            final double y = i == 0 ? 0 : 0.05;
+            curved(g, c, s, x + 0.17, -0.44 + y, x + 0.15, -0.12 + y, x + 0.02, 0.22 + y, x - 0.17, 0.42 + y,
+                    x - 0.10, 0.14 + y, x - 0.02, -0.16 + y, x + 0.17, -0.44 + y);
+        }
+    }
+
+    /** La pisada de un dinosaurio: tres dedos con su garra y el talon. */
+    private static void track(final Group g, final double s, final Color c) {
+        for (int i = -1; i <= 1; i++) {
+            final Group toe = new Group();
+            curved(toe, c, s, 0, 0.10, -0.12, 0, -0.10, -0.22, -0.05, -0.34, -0.03, -0.40, -0.01, -0.46, 0, -0.52,
+                    0.01, -0.46, 0.03, -0.40, 0.05, -0.34, 0.10, -0.22, 0.12, 0, 0, 0.10);
+            toe.getTransforms().addAll(new javafx.scene.transform.Translate(i * 0.10 * s, 0.10 * s),
+                    new javafx.scene.transform.Rotate(i * 38, 0, 0),
+                    new javafx.scene.transform.Scale(i == 0 ? 1.08 : 0.92, i == 0 ? 1.08 : 0.92));
+            g.getChildren().add(toe);
+        }
+        curved(g, c, s, 0, 0.14, 0.16, 0.14, 0.18, 0.28, 0.08, 0.42, 0.04, 0.47, -0.04, 0.47, -0.08, 0.42,
+                -0.18, 0.28, -0.16, 0.14, 0, 0.14);
+    }
+
+    /** Fragmentado: la cresta en punta, los dos garfios y la cola. */
+    private static void sliver(final Group g, final double s, final Color c, final Color h) {
+        curved(g, c, s, -0.06, -0.10, -0.12, 0.10, 0.16, 0.16, 0.04, 0.34, 0.00, 0.40, -0.08, 0.42, -0.14, 0.50,
+                0.06, 0.52, 0.20, 0.40, 0.18, 0.24, 0.16, 0.10, 0.06, 0.06, 0.08, -0.10);
+        for (int m = -1; m <= 1; m += 2) {
+            curved(g, c, s, m * 0.05, -0.10, m * 0.26, -0.20, m * 0.50, -0.06, m * 0.34, 0.26,
+                    m * 0.36, 0.06, m * 0.24, -0.04, m * 0.05, 0.00);
+        }
+        curved(g, c, s, 0, -0.52, 0.10, -0.36, 0.20, -0.24, 0.15, -0.10, 0.10, 0.00, 0.04, 0.04, 0, 0.08,
+                -0.04, 0.04, -0.10, 0.00, -0.15, -0.10, -0.20, -0.24, -0.10, -0.36, 0, -0.52);
+        stroke(g, h, 0.028 * s, 0, -0.36 * s, 0, -0.06 * s);
+        stroke(g, h, 0.022 * s, -0.07 * s, -0.22 * s, -0.04 * s, -0.04 * s);
+        stroke(g, h, 0.022 * s, 0.07 * s, -0.22 * s, 0.04 * s, -0.04 * s);
+    }
+
+    /** Eldrazi: una cupula con un solo ojo y los tentaculos. */
+    private static void kraken(final Group g, final double s, final Color c, final Color h) {
+        for (int i = -2; i <= 2; i++) {
+            final double x = i * 0.10;
+            final double end = i * 0.19;
+            final double side = i % 2 == 0 ? 0.10 : -0.10;
+            final Path p = new Path();
+            p.getElements().add(new MoveTo(x * s, 0));
+            p.getElements().add(new CubicCurveTo((x + side) * s, 0.16 * s, (end - side) * s, 0.26 * s,
+                    end * s, (i == 0 ? 0.48 : Math.abs(i) == 1 ? 0.44 : 0.34) * s));
+            p.setFill(null);
+            p.setStroke(c);
+            p.setStrokeWidth(0.065 * s);
+            g.getChildren().add(p);
+        }
+        curved(g, c, s, 0, -0.48, 0.22, -0.48, 0.34, -0.28, 0.30, 0.04, 0.16, 0.12, -0.16, 0.12, -0.30, 0.04,
+                -0.34, -0.28, -0.22, -0.48, 0, -0.48);
+        curved(g, h, s, -0.20, -0.16, -0.10, -0.32, 0.10, -0.32, 0.20, -0.16, 0.10, -0.02, -0.10, -0.02, -0.20, -0.16);
+        dot(g, c, 0, -0.165 * s, 0.075 * s);
+        stroke(g, h, 0.03 * s, 0, -0.21 * s, 0, -0.12 * s);
     }
 
     /**

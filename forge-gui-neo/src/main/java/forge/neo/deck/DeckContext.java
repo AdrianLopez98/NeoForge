@@ -73,6 +73,15 @@ public interface DeckContext {
     }
 
     /**
+     * Si las basicas salen gratis, como en cualquier limitado. Falso en un draft
+     * sin basicas ({@code NoBasicsDeck}): las que tienes son las que cogiste, y
+     * quitarlas del mazo las devuelve al pool como a las demas.
+     */
+    default boolean basicsAreFree() {
+        return true;
+    }
+
+    /**
      * "Montar solo" con COMANDANTE (Commander Draft): el mazo entero, zona de
      * mando y principal, o null si este contexto no lo hace (entonces vale
      * {@link #autoBuild}). {@code commanders} son los que ya hay puestos, que

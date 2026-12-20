@@ -221,6 +221,17 @@ public final class RogueSession {
         }
     }
 
+    /**
+     * Lo que hace Forge al abrir el Codex ({@code CSubmenuRogueCodex.update}): su
+     * tutorial la primera vez y mirar si esta completo, que es un logro. Su otro
+     * tutorial (ampliar con el boton central) es de su pantalla, no de la nuestra.
+     */
+    public void codexOpened() {
+        tutorial(RogueTutorial.CODEX);
+        forge.localinstance.achievements.RogueCommanderAchievements.getInstance()
+            .evaluateCodexAchievements(RogueMetaProgress.getInstance());
+    }
+
     /** Los tutoriales del mapa ({@code CSubmenuRogueMap.showTutorials}). */
     public void mapTutorials() {
         RogueRun run = currentRun;

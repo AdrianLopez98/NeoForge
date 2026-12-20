@@ -5,6 +5,9 @@ import forge.gamemodes.rogue.RogueDeck;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.effect.CustomRunModification;
 import forge.gamemodes.rogue.effect.DescensionLevel;
+import forge.localinstance.properties.ForgePreferences.FPref;
+import forge.model.FModel;
+import forge.neo.NeoSettings;
 import forge.util.Localizer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,6 +45,40 @@ public final class RogueStartRules {
 
     public RogueStartRules() {
         reloadCommanders();
+    }
+
+    // ------------------------------------------------------------------
+    // Los comandantes, leidos una vez
+
+    private static List<RogueDeck> roster;
+    private static String rosterArt = "";
+
+    /**
+     * Los comandantes del disco, leidos UNA vez (Discord, 20-12-2026: entrar a
+     * Rogue Commander, o volver de su historial, tardaba y se quedaba en negro).
+     * Son mas de cuarenta ficheros y cada pantalla de inicio los leia todos otra
+     * vez, en el hilo de interfaz. Se puede llamar antes, desde otro hilo, para
+     * que la pantalla los encuentre ya leidos.
+     *
+     * <p>Se vuelven a leer si cambian los ajustes que deciden con que arte sale
+     * cada carta. Y NADIE juega con estos: {@link #options()} da una copia,
+     * porque la run va quitando cartas de la bolsa de premios del suyo.
+     */
+    public static synchronized List<RogueDeck> roster() {
+        final String art = FModel.getPreferences().getPref(FPref.UI_PREFERRED_ART)
+            + "|" + FModel.getPreferences().getPref(FPref.UI_EXCLUDED_SETS)
+            + "|" + NeoSettings.getBool(NeoSettings.CARD_ART_LATEST, NeoSettings.CARD_ART_LATEST_DEFAULT)
+            + "|" + NeoSettings.getBool(NeoSettings.CARD_ART_CORE_ONLY, NeoSettings.CARD_ART_CORE_ONLY_DEFAULT);
+        if (roster == null || roster.isEmpty() || !art.equals(rosterArt)) {
+            roster = List.copyOf(RogueConfig.loadRogueDecks());
+            rosterArt = art;
+        }
+        return roster;
+    }
+
+    /** Si los comandantes ya estan leidos: la pantalla de inicio puede salir sin esperar. */
+    public static synchronized boolean rosterReady() {
+        return roster != null && !roster.isEmpty();
     }
 
     // ------------------------------------------------------------------
@@ -249,7 +286,10 @@ public final class RogueStartRules {
 
     /** Lo que se le pasa a {@link RogueSession#beginNewRun}. */
     public RogueSession.StartOptions options() {
-        return new RogueSession.StartOptions(selected, custom, checkedModifications(), level);
+        // Una COPIA: la run gasta la bolsa de premios de su mazo, y el de aqui se
+        // guarda para la run siguiente (ver roster()).
+        return new RogueSession.StartOptions(selected == null ? null : selected.copy(),
+            custom, checkedModifications(), level);
     }
 
     // ------------------------------------------------------------------
@@ -275,7 +315,7 @@ public final class RogueStartRules {
     /** {@code loadAvailableCommanders}: y vuelve a elegir el de antes si sigue, o el primero desbloqueado. */
     private void reloadCommanders() {
         final boolean experimental = custom && checkedMods.contains(CustomRunModification.EXPERIMENT);
-        final List<RogueDeck> decks = new ArrayList<>(RogueConfig.loadRogueDecks());
+        final List<RogueDeck> decks = new ArrayList<>(roster());
         decks.removeIf(d -> d.isExperimental() != experimental);
         decks.sort(Comparator.comparing((RogueDeck d) -> !d.isUnlocked()).thenComparing(RogueDeck::getName));
         commanders = List.copyOf(decks);

@@ -24,11 +24,19 @@ public final class LookItem {
     private final File file;
     private final java.util.function.Supplier<Image> source;
 
+    /**
+     * Lado maximo de un GIF, o 0 sin tope. Un GIF animado se decodifica ENTERO,
+     * todos los fotogramas a su tamanyo: 48 de 500 px son 48 MB y, ademas, cada
+     * fotograma nuevo vuelve a subir a la grafica. Para un retrato sobra.
+     */
+    private final int gifLimit;
+
     private Image cached;
     private boolean resolved;
 
     private LookItem(final String id, final String label, final File file,
-                     final java.util.function.Supplier<Image> source) {
+                     final java.util.function.Supplier<Image> source, final int gifLimit) {
+        this.gifLimit = gifLimit;
         this.id = id;
         this.label = label;
         this.file = file;
@@ -38,17 +46,22 @@ public final class LookItem {
     /** Uno que sale de una hoja de sprites de Forge. */
     static LookItem ofSprite(final String id, final String label,
                              final java.util.function.Supplier<Image> source) {
-        return new LookItem(id, label, null, source);
+        return new LookItem(id, label, null, source, 0);
     }
 
     /** Uno que es un fichero: importado por el jugador, o del skin. */
     static LookItem ofFile(final String id, final String label, final File file) {
-        return new LookItem(id, label, file, null);
+        return new LookItem(id, label, file, null, 0);
+    }
+
+    /** Un avatar o una funda importados: si es un GIF, se lee como mucho a ese lado. */
+    static LookItem ofSmallFile(final String id, final String label, final File file, final int gifLimit) {
+        return new LookItem(id, label, file, null, gifLimit);
     }
 
     /** "Ninguno": el tapete vacio, la mesa de siempre. */
     public static LookItem none() {
-        return new LookItem(NeoLook.NO_PLAYMAT, "", null, null);
+        return new LookItem(NeoLook.NO_PLAYMAT, "", null, null, 0);
     }
 
     public String getId() {
@@ -87,7 +100,8 @@ public final class LookItem {
         resolved = true;
         try {
             if (file != null) {
-                cached = new Image(file.toURI().toString(), false);
+                final int side = gifLimit > 0 && gifSide(file) > gifLimit ? gifLimit : 0;
+                cached = new Image(file.toURI().toString(), side, side, true, true, false);
                 if (cached.isError()) {
                     cached = null;
                 }
@@ -99,6 +113,19 @@ public final class LookItem {
             cached = null;
         }
         return cached;
+    }
+
+    /** El lado mayor de un GIF, leido de su cabecera, o 0 si no es un GIF. */
+    static int gifSide(final File f) {
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+            final byte[] h = in.readNBytes(10);
+            if (h.length < 10 || h[0] != 'G' || h[1] != 'I' || h[2] != 'F') {
+                return 0;
+            }
+            return Math.max((h[6] & 0xFF) | (h[7] & 0xFF) << 8, (h[8] & 0xFF) | (h[9] & 0xFF) << 8);
+        } catch (final java.io.IOException e) {
+            return 0;
+        }
     }
 
     @Override

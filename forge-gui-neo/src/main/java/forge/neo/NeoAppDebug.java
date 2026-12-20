@@ -917,6 +917,39 @@ final class NeoAppDebug {
         System.out.println("[maqueta] " + escritas + " siluetas de Rogue exportadas a " + dir);
     }
 
+    /** Las siluetas de las hordas a PNG, como {@link #exportRogueEmblems}. */
+    private void exportHordeEmblems(final java.io.File dir) {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            System.out.println("[maqueta] no se puede crear " + dir);
+            return;
+        }
+        final int px = 384;
+        int escritas = 0;
+        for (final forge.neo.horde.HordeFace f : forge.neo.horde.HordeFace.all()) {
+            final javafx.scene.Group g = forge.neo.card.RelicEmblem.of(
+                    forge.neo.card.RelicEmblem.Motif.valueOf(f.motif), px * 0.9,
+                    javafx.scene.paint.Color.web(f.ink), javafx.scene.paint.Color.web(f.hole));
+            final javafx.scene.SnapshotParameters params = new javafx.scene.SnapshotParameters();
+            params.setFill(javafx.scene.paint.Color.TRANSPARENT);
+            params.setViewport(new javafx.geometry.Rectangle2D(-px / 2.0, -px / 2.0, px, px));
+            final javafx.scene.image.WritableImage img = g.snapshot(params, null);
+            final java.awt.image.BufferedImage out =
+                    new java.awt.image.BufferedImage(px, px, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < Math.min(px, (int) img.getHeight()); y++) {
+                for (int x = 0; x < Math.min(px, (int) img.getWidth()); x++) {
+                    out.setRGB(x, y, img.getPixelReader().getArgb(x, y));
+                }
+            }
+            try {
+                javax.imageio.ImageIO.write(out, "png", new java.io.File(dir, f.id + ".png"));
+                escritas++;
+            } catch (final java.io.IOException ex) {
+                System.out.println("[maqueta] no se pudo escribir " + f.id + ": " + ex);
+            }
+        }
+        System.out.println("[maqueta] " + escritas + " siluetas de la Horda exportadas a " + dir);
+    }
+
     void mockRelics() {
         final int n = forge.neo.ascent.AscentRelics.install();
         final boolean small = Boolean.getBoolean("neo.relics.small");
@@ -959,7 +992,17 @@ final class NeoAppDebug {
                         + (e == null ? "nada" : e.key()));
             }
         }
-        for (final forge.neo.ascent.AscentRelic relic : Boolean.getBoolean("neo.relics.rogue")
+        // -Dneo.relics.horde=true: las cartas de reglas de las nueve hordas.
+        final boolean horde = Boolean.getBoolean("neo.relics.horde");
+        if (horde) {
+            for (final forge.item.PaperCard card : forge.neo.horde.HordeBattle.rulesCards()) {
+                final forge.neo.card.CardNode node = new forge.neo.card.CardNode(w);
+                node.setRotationEnabled(false);
+                node.setCard(forge.game.card.CardView.getCardForUi(card));
+                grid.getChildren().add(node);
+            }
+        }
+        for (final forge.neo.ascent.AscentRelic relic : horde || Boolean.getBoolean("neo.relics.rogue")
                 ? java.util.List.<forge.neo.ascent.AscentRelic>of() : vistas) {
             final forge.item.PaperCard card = forge.neo.ascent.AscentRelics.cardOf(relic);
             if (card == null) {
@@ -984,6 +1027,11 @@ final class NeoAppDebug {
         final String rogueExport = System.getProperty("neo.rogue.emblems.export");
         if (rogueExport != null && !rogueExport.isBlank()) {
             exportRogueEmblems(new java.io.File(rogueExport));
+        }
+        // Y las de la Horda (HordeFace), para assets/horde/: -Dneo.horde.emblems.export=carpeta.
+        final String hordeExport = System.getProperty("neo.horde.emblems.export");
+        if (hordeExport != null && !hordeExport.isBlank()) {
+            exportHordeEmblems(new java.io.File(hordeExport));
         }
         final javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(grid);
         scroll.setFitToWidth(true);

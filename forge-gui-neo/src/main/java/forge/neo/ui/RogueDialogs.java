@@ -101,7 +101,12 @@ public final class RogueDialogs implements RoguePrompts {
                 layer.hide();
                 answer.complete(value);
             });
-            layer.setPeekable(NeoText.get("rogue.peekMap"), NeoText.get("rogue.backToChoice"));
+            // "Ver el mapa" solo si lo de debajo ES el mapa: al empezar una run el
+            // comandante pregunta cuando aun no hay ninguno, y el boton ensenyaba la
+            // pantalla de inicio (Discord, 20-12-2026). La capa es de cada pantalla.
+            if (screen instanceof RogueMapScreen) {
+                layer.setPeekable(NeoText.get("rogue.peekMap"), NeoText.get("rogue.backToChoice"));
+            }
             layer.show(content);
         });
         try {
@@ -339,6 +344,20 @@ public final class RogueDialogs implements RoguePrompts {
         ask(done -> {
             final VBox box = dialogBox(title);
             box.getChildren().addAll(text(text), row(button(NeoText.get("rogue.ok"), "btn-primary",
+                () -> done.accept(Boolean.TRUE))));
+            return box;
+        });
+    }
+
+    @Override
+    public void dice(final String title, final int sides, final int result, final String text) {
+        ask(done -> {
+            final VBox box = dialogBox(title);
+            final DiceRoll die = new DiceRoll();
+            // Aire por arriba: el dado salta al rodar y no tiene que pisar el titulo.
+            die.setPadding(new Insets(UiScale.px(48), UiScale.px(30), 0, UiScale.px(30)));
+            die.rollAndStay(sides, result, clean(text));
+            box.getChildren().addAll(die, row(button(NeoText.get("rogue.ok"), "btn-primary",
                 () -> done.accept(Boolean.TRUE))));
             return box;
         });

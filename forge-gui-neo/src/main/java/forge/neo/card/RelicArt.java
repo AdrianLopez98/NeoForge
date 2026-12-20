@@ -143,8 +143,12 @@ public final class RelicArt extends VBox {
     private final Label textLabel = new Label();
     private final StackPane textBox = new StackPane(textLabel);
 
-    private String relicId;
-    private AscentRelic.Rarity rarity;
+    /** Que se esta pintando, para no rehacerlo en cada repintado. */
+    private String shown;
+    private Palette palette = COMMON;
+    private RelicEmblem.Motif motif = RelicEmblem.Motif.SIGIL;
+    /** La de las reglas de la Horda: cuatro frases en vez de una. */
+    private boolean horde;
     private double width;
     private double height;
 
@@ -185,15 +189,42 @@ public final class RelicArt extends VBox {
      * vuelve a construir el emblema.
      */
     public void setRelic(final AscentRelic relic) {
-        if (relic == null || relic.getId().equals(relicId)) {
+        if (relic == null || relic.getId().equals(shown)) {
             return;
         }
-        relicId = relic.getId();
-        rarity = relic.getRarity();
+        shown = relic.getId();
+        palette = paletteOf(relic.getRarity());
+        motif = RelicEmblem.motifOf(relic.getId());
+        horde = false;
         nameLabel.setText(relic.getCardName());
         textLabel.setText(relic.getText() == null ? "" : relic.getText());
         typeLabel.setText(NeoText.get("ascent.relic.type")
-                + "  ·  " + NeoText.get(rarityKey(rarity)));
+                + "  ·  " + NeoText.get(rarityKey(relic.getRarity())));
+        redraw();
+    }
+
+    /**
+     * Una carta de reglas de la Horda: la misma cara, con su silueta y su tono
+     * ({@link forge.neo.horde.HordeFace}).
+     */
+    public void setHorde(final forge.neo.horde.HordeFace face) {
+        final String key = forge.neo.horde.HordeFace.PREFIX + face.first + face.id;
+        if (key.equals(shown)) {
+            return;
+        }
+        shown = key;
+        palette = new Palette(face.back, face.frame, face.ink, face.hole);
+        RelicEmblem.Motif m;
+        try {
+            m = RelicEmblem.Motif.valueOf(face.motif);
+        } catch (final IllegalArgumentException e) {
+            m = RelicEmblem.Motif.SIGIL;
+        }
+        motif = m;
+        horde = !face.first;
+        nameLabel.setText(face.title());
+        textLabel.setText(face.text());
+        typeLabel.setText(face.type());
         redraw();
     }
 
@@ -220,10 +251,10 @@ public final class RelicArt extends VBox {
      * ampliada con el click derecho.
      */
     private void redraw() {
-        if (width <= 0 || relicId == null) {
+        if (width <= 0 || shown == null) {
             return;
         }
-        final Palette p = paletteOf(rarity);
+        final Palette p = palette;
         final double pad = Math.max(3, width * 0.05);
         final double radius = width * 0.05;
         final double fs = Math.max(6, width * 0.078);
@@ -239,6 +270,16 @@ public final class RelicArt extends VBox {
         // texto se lee ampliandola con el click derecho, que es el gesto de
         // leer una carta en todo el juego.
         final boolean readable = width >= 170;
+        // Lo de la Horda son cuatro frases, no una: letra mas pequenya y menos
+        // emblema, o se comerian la carta entera.
+        final boolean longText = readable && horde;
+        // Y encoge con lo largo que sea en cada idioma, para que no acabe en "...".
+        final double textScale = !longText ? 0.72 : 0.55 * Math.min(1, Math.sqrt(300.0 / cells(textLabel.getText())));
+        final double nameScale = horde ? Math.min(1, 21.0 / cells(nameLabel.getText())) : 1;
+        // Alto fijo: cada silueta mide lo suyo y la caja de texto bailaba con ella.
+        final double artHeight = longText ? width * 0.40 : javafx.scene.layout.Region.USE_COMPUTED_SIZE;
+        artPane.setMinHeight(artHeight);
+        artPane.setPrefHeight(artHeight);
         textBox.setVisible(readable);
         textBox.setManaged(readable);
 
@@ -254,10 +295,10 @@ public final class RelicArt extends VBox {
                 + "-fx-background-insets: 0, " + (width * 0.022) + ";"
                 + "-fx-background-radius: " + radius + ", " + (radius * 0.7) + ";");
 
-        nameLabel.setStyle("-fx-font-size:" + fs + "px; -fx-text-fill: " + hex(p.ink) + ";");
+        nameLabel.setStyle("-fx-font-size:" + (fs * nameScale) + "px; -fx-text-fill: " + hex(p.ink) + ";");
         typeLabel.setStyle("-fx-font-size:" + (fs * 0.62) + "px; -fx-text-fill: "
                 + hex(p.frame) + ";");
-        textLabel.setStyle("-fx-font-size:" + (fs * 0.72) + "px; -fx-text-fill: "
+        textLabel.setStyle("-fx-font-size:" + (fs * textScale) + "px; -fx-text-fill: "
                 + hex(p.ink) + ";");
 
         // La caja de texto: mas oscura que la carta, como en una carta de
@@ -294,9 +335,18 @@ public final class RelicArt extends VBox {
         // ocuparla. Si se quedara del mismo tamanyo, una reliquia pequenya se
         // veria como un dibujo diminuto en medio de un marco vacio — que es
         // justo lo que parecia un fallo antes de que hubiera dibujo.
-        final double emblem = width * (readable ? 0.52 : 0.66);
+        final double emblem = width * (longText ? 0.36 : readable ? 0.52 : 0.66);
         artPane.getChildren().setAll(
-                RelicEmblem.of(RelicEmblem.motifOf(relicId), emblem, p.ink, p.hole));
+                RelicEmblem.of(motif, emblem, p.ink, p.hole));
+    }
+
+    /** Lo que ocupa un texto, en letras latinas: las de japones, chino y coreano cuentan por casi dos. */
+    private static double cells(final String text) {
+        double n = 0;
+        for (int i = 0; text != null && i < text.length(); i++) {
+            n += text.charAt(i) >= 0x2E80 || text.charAt(i) >= 0x1100 && text.charAt(i) < 0x1200 ? 1.9 : 1;
+        }
+        return Math.max(1, n);
     }
 
     private static String hex(final Color c) {

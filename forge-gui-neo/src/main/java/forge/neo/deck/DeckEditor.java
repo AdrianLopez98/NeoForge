@@ -1380,10 +1380,15 @@ public final class DeckEditor {
                 && card.getRules().getType().isBasicLand() && !card.getRules().getType().isSnow();
     }
 
+    /** {@link #isFreeBasic} en ESTE mazo: sin basicas gratis no lo es ninguna. */
+    private boolean freeHere(final PaperCard card) {
+        return format.basicsAreFree() && isFreeBasic(card);
+    }
+
     /** Si esta carta se cuenta POR IMPRESION: en limitado, menos las basicas (que no salen del pozo). */
     private boolean pooledPrinting(final PaperCard card) {
         return format.poolInSideboard() && card != null && !format.showsAllCards()
-                && !isFreeBasic(card);
+                && !freeHere(card);
     }
 
     /** Cuantas quedan de ESTA impresion en el pozo (la banda). */
@@ -1749,7 +1754,7 @@ public final class DeckEditor {
                 continue;
             }
             for (final Map.Entry<PaperCard, Integer> e : section) {
-                if (isFreeBasic(e.getKey())) {
+                if (freeHere(e.getKey())) {
                     continue;
                 }
                 for (int i = 0; i < e.getValue(); i++) {
@@ -1972,7 +1977,7 @@ public final class DeckEditor {
                 continue;
             }
             for (final Map.Entry<PaperCard, Integer> e : section) {
-                if (isFreeBasic(e.getKey())) {
+                if (freeHere(e.getKey())) {
                     continue;
                 }
                 for (int i = 0; i < e.getValue(); i++) {
@@ -2128,7 +2133,7 @@ public final class DeckEditor {
         if (card == null || amount <= 0 || !format.poolInSideboard()) {
             return;
         }
-        if (isFreeBasic(card)) {
+        if (freeHere(card)) {
             return;
         }
         final CardPool side = deck.get(DeckSection.Sideboard);
@@ -2181,7 +2186,7 @@ public final class DeckEditor {
         if (card == null || amount <= 0 || !format.poolInSideboard()) {
             return;
         }
-        if (isFreeBasic(card)) {
+        if (freeHere(card)) {
             return;
         }
         deck.getOrCreate(DeckSection.Sideboard).add(card, amount);

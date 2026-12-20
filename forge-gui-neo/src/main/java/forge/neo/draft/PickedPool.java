@@ -39,6 +39,13 @@ public final class PickedPool {
     private final Set<Integer> sideboarded = new HashSet<>();
     /** Cuantos picks se han mirado ya (los de despues son nuevos). */
     private int placed;
+    /** Sin basicas gratis: las drafteadas van al mazo como cualquier carta. */
+    private boolean keepBasics;
+
+    /** Ver {@link PackSource#noBasics()}. Antes del primer pick. */
+    public void setKeepBasics(final boolean keep) {
+        keepBasics = keep;
+    }
 
     /**
      * Mira los picks nuevos: las basicas, al banquillo. Se llama cada vez que
@@ -46,7 +53,7 @@ public final class PickedPool {
      */
     public void notePicks(final List<PaperCard> picked) {
         for (; placed < picked.size(); placed++) {
-            if (isBasic(picked.get(placed))) {
+            if (!keepBasics && isBasic(picked.get(placed))) {
                 sideboarded.add(placed);
             }
         }
@@ -86,6 +93,7 @@ public final class PickedPool {
      * guardaria en el banquillo (lo cazo LimitedUiTest en el escritorio).
      */
     public void planInto(final PackSource draft, final List<PaperCard> picked) {
+        keepBasics = draft.noBasics();
         notePicks(picked);
         draft.planMain(main(picked));
     }

@@ -116,6 +116,18 @@ public final class HordeCheck {
                 }
             }
         }
+        // Las de reglas, dibujadas por nosotros y con su texto: nunca el arte de
+        // una carta de Magic, que traia escrito lo que hace ESA carta.
+        final List<String> faces = new ArrayList<>();
+        for (final PaperCard c : HordeBattle.rulesCards()) {
+            final String key = c.getImageKey(false);
+            final HordeFace f = HordeFace.of(key);
+            if (f == null || "SIGIL".equals(f.motif) || (f.title() + f.type() + f.text()).contains("horde.")
+                    || c.getRules().getOracleText().contains("horde.")) {
+                faces.add(c.getName() + " (" + key + ")");
+            }
+        }
+        check(faces.isEmpty(), "las cartas de reglas llevan su propia cara" + (faces.isEmpty() ? "" : ": " + faces));
         // Ni una de las nuestras en la base de cartas: si entraran, saldrian en
         // el constructor, en la Quest y en la enciclopedia.
         final List<String> leaked = new ArrayList<>();
@@ -169,7 +181,7 @@ public final class HordeCheck {
      * turno del superviviente.
      */
     private static void lifeAndHand(final Horde zombies) {
-        final int[] lib = new int[8];
+        final int[] lib = new int[9];
         final int[] step = new int[1];
         final String[] bounced = new String[2];
         final HordeSim s = new HordeSim(battle(zombies, HordeBattle.Level.NORMAL, HordeBattle.Size.LONG,
@@ -184,6 +196,17 @@ public final class HordeCheck {
                         sim.horde.addPoisonCounters(2, sim.survivor, poison);
                         poison.replaceCounterEffect(sim.game, null);
                         lib[2] = sim.library();
+                        // Y como llega en una partida: danyo de una criatura con infectar.
+                        final Card infector = Card.fromPaperCard(
+                                FModel.getMagicDb().getCommonCards().getCard("Plague Stinger"), sim.survivor);
+                        sim.game.getAction().moveToPlay(infector, null, null);
+                        final forge.game.card.CardDamageTable hit = new forge.game.card.CardDamageTable();
+                        hit.put(infector, sim.horde, 4);
+                        final int before = sim.library();
+                        sim.game.getAction().dealDamage(true, hit, new forge.game.card.CardDamageTable(),
+                                new forge.game.GameEntityCounterTable(), null);
+                        lib[8] = before - sim.library();
+                        sim.game.getAction().exile(infector, null, null);
                         final int life = sim.horde.getLife();
                         sim.horde.gainLife(10, null, null);
                         lib[3] = sim.horde.getLife() - life;
@@ -223,6 +246,7 @@ public final class HordeCheck {
                 }).play(90);
         check(lib[0] - lib[1] == 5, "5 de danyo muelen 5 cartas (" + lib[0] + " -> " + lib[1] + ")");
         check(lib[1] - lib[2] == 2, "2 de veneno muelen 2 (" + lib[1] + " -> " + lib[2] + ")");
+        check(lib[8] == 4, "4 de danyo con infectar muelen 4 (" + lib[8] + ")");
         check(lib[3] == 0, "no gana vida (" + lib[3] + ")");
         check(lib[4] == 1, "no pierde por quedarse sin vida");
         check(step[0] == 2 && lib[5] == 0 && lib[6] > 0,

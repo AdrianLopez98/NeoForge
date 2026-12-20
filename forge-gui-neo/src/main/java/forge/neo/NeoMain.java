@@ -333,6 +333,12 @@ public final class NeoMain {
                 banner("Draft completo, sin ventana");
                 forge.neo.draft.DraftCheck.run();
                 break;
+            case "cubecheck":
+                // Un cubo para 2, 3 o 4, y sin basicas gratis: que los rivales
+                // puedan lanzar sus cartas solo con las tierras que draftean.
+                banner("Cubos: jugadores y sin basicas gratis");
+                forge.neo.draft.CubeOptionsCheck.run();
+                break;
             case "seasoncheck":
                 // Una temporada de drafts (DraftSeason): dos drafts de verdad,
                 // los mismos rivales y las cuentas de la clasificacion.

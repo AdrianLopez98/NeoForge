@@ -2536,8 +2536,11 @@ public final class AscentCheck {
 
         // 2. El mazo de salida sale de ese pozo mucho mas que por casualidad.
         final java.util.Set<String> pozo = AscentSynergy.namesFor(List.of(conocido));
-        final double mio = cuota(AscentSeedDeck.generate(
-                AscentRun.Mode.COMMANDER, conocido, "prueba-sinergia").getMain(), pozo);
+        // Con pareja de mando el mazo es de LOS DOS: contando solo lo del primero,
+        // Akiri bailaba entre el 39% y el 69% segun con quien le tocara.
+        final Deck suMazo = AscentSeedDeck.generate(
+                AscentRun.Mode.COMMANDER, conocido, "prueba-sinergia");
+        final double mio = cuota(suMazo.getMain(), AscentSynergy.namesFor(suMazo.getCommanders()));
         double control = 0;
         try {
             control = cuota(forge.deck.DeckgenUtil.generateRandomCommanderDeck(
@@ -2555,26 +2558,53 @@ public final class AscentCheck {
                     100 * mio, 100 * control));
         }
 
-        // 3. Y el recorte no se ha comido los remates. Cinco mazos, porque un
-        //    comandante de curva baja podria no tener ninguno por si solo.
+        // 3. Y el recorte no se ha comido los remates. Cinco comandantes DISTINTOS,
+        //    los mejor documentados que de verdad tienen cartas caras que conservar.
+        //    Antes eran cinco mazos del mismo, el mas documentado, y con los datos
+        //    de Forge del 19-12-2026 (#13407) ese paso a ser Akiri, que casi no las
+        //    tiene: salia rojo sin que el recorte hubiera cambiado.
+        final List<PaperCard> conocidos = new ArrayList<>(AscentSeedDeck.commanderPool());
+        conocidos.sort(java.util.Comparator.comparingInt(
+                (PaperCard c) -> -AscentSynergy.poolOf(c).size()).thenComparing(PaperCard::getName));
+        int mirados = 0;
         int conRemate = 0;
-        for (int i = 0; i < 5; i++) {
+        final StringBuilder detalle = new StringBuilder();
+        for (final PaperCard c : conocidos) {
+            if (mirados == 5) {
+                break;
+            }
+            // Solo las que le caben por color: Clara Oswald es incolora y su pozo no.
+            final java.util.function.Predicate<PaperCard> cabe =
+                    forge.deck.DeckFormat.Commander.isLegalCardForCommanderPredicate(List.of(c));
+            final long caras = AscentSynergy.poolOf(c).stream().map(Map.Entry::getKey).filter(cabe)
+                    .filter(k -> k.getRules().getManaCost().getCMC() >= 4).count();
+            if (caras * 4 < AscentSynergy.poolOf(c).size()) {
+                continue; // menos de una de cada cuatro: curva baja de verdad
+            }
+            mirados++;
+            final java.util.Set<String> suyo = AscentSynergy.namesFor(List.of(c));
             final Deck d = AscentSeedDeck.generate(
-                    AscentRun.Mode.COMMANDER, conocido, "prueba-remate-" + i);
+                    AscentRun.Mode.COMMANDER, c, "prueba-remate-" + mirados);
+            int quedan = 0;
             for (final Map.Entry<PaperCard, Integer> e : d.getMain()) {
-                if (pozo.contains(e.getKey().getName())
+                if (suyo.contains(e.getKey().getName())
                         && e.getKey().getRules().getManaCost().getCMC() >= 4) {
-                    conRemate++;
-                    break;
+                    quedan += e.getValue();
                 }
             }
+            if (quedan > 0) {
+                conRemate++;
+            }
+            detalle.append(detalle.length() == 0 ? "" : " · ").append(c.getName())
+                    .append(' ').append(quedan);
         }
-        if (conRemate >= 4) {
-            ok("sinergia: " + conRemate + " de 5 mazos de salida conservan alguna carta"
-                    + " tematica de coste 4 o mas — el recorte por coste ya no se las come");
+        if (mirados == 5 && conRemate >= 4) {
+            ok("sinergia: " + conRemate + " de 5 comandantes conservan en el mazo de salida"
+                    + " cartas suyas de coste 4 o mas — el recorte no se las come (" + detalle + ")");
         } else {
-            fail("sinergia: solo " + conRemate + " de 5 mazos conservan una carta tematica"
-                    + " cara; el recorte se esta llevando justo lo que hacia el mazo suyo");
+            fail("sinergia: solo " + conRemate + " de " + mirados + " comandantes conservan una"
+                    + " carta suya cara; el recorte se esta llevando justo lo que hacia el mazo"
+                    + " suyo (" + detalle + ")");
         }
 
         // 4. Los premios: mas tematicos cuanto mas arriba.

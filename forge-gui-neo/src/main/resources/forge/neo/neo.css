@@ -4613,6 +4613,13 @@
 .deck-builder .catalogue-tile:hover { -fx-background-color: #d2a262; -fx-effect: dropshadow(gaussian, rgba(218,166,93,.45), 16, .14, 0, 2); }
 .deck-builder .catalogue-count { -fx-font-size: 1.0769em; -fx-font-weight: bold; -fx-padding: 4 9; -fx-background-color: #d4a466; -fx-text-fill: #10151c; -fx-background-radius: 12; }
 .deck-builder .deck-panel { -fx-background-color: linear-gradient(to bottom, #202b38, #101721); -fx-border-color: #746044; -fx-border-radius: 8; -fx-background-radius: 8; }
+/* El divisor entre el catalogo y el mazo: se arrastra. El asa se ve siempre,
+   tenue, para que se sepa que se puede coger. */
+.deck-builder .builder-divider-grip { -fx-background-color: rgba(212,164,102,0.30); -fx-background-radius: 2; }
+.deck-builder .builder-divider:hover .builder-divider-grip, .deck-builder .builder-divider:pressed .builder-divider-grip { -fx-background-color: #d4a466; }
+/* Sin relleno vertical: la fila del titulo no puede crecer por el. */
+.deck-builder .builder-deck-side { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0 5 0 5; -fx-text-fill: #cbb992; -fx-font-size: 1em; -fx-cursor: hand; }
+.deck-builder .builder-deck-side:hover { -fx-text-fill: #f3d5a4; -fx-background-color: rgba(212,164,102,0.18); -fx-background-radius: 4; }
 .deck-builder .builder-deck-count { -fx-text-fill: #f3d5a4; -fx-font-size: 1.0769em; -fx-font-weight: bold; }
 .deck-builder .deck-group { -fx-font-size: 0.8462em; -fx-font-weight: bold; -fx-padding: 12 4 5 4; -fx-text-fill: #cab792; }
 .deck-builder .deck-row { -fx-background-color: #202a35; -fx-background-radius: 4; -fx-border-color: transparent; -fx-border-radius: 4; -fx-border-width: 1; }
@@ -5137,6 +5144,22 @@
     -fx-border-color: -neo-line;
     -fx-border-radius: 8;
 }
+/* El Codex: una fila de la lista de la izquierda. El borde esta siempre (la
+   elegida solo cambia de color): asi elegir no mueve nada. */
+.rogue-codex-row {
+    -fx-padding: 5 8 5 6;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+    -fx-border-radius: 8;
+}
+.rogue-codex-row:hover { -fx-background-color: -neo-panel-hi; }
+.rogue-codex-row-on { -fx-border-color: #E3B954; -fx-background-color: rgba(227,185,84,.12); }
+.rogue-codex-tab { -fx-font-weight: 600; }
+.rogue-codex-tab-on, .rogue-codex-tab-on:hover {
+    -fx-background-color: -neo-accent; -fx-border-color: -neo-accent; -fx-text-fill: #0B0E13;
+}
+.rogue-codex-name { -fx-text-fill: -neo-text; }
 .rogue-aether-active { -fx-border-color: -neo-valid; -fx-border-width: 2; }
 .rogue-aether-upgrade { -fx-border-color: #E3B954; -fx-border-width: 2; }
 .rogue-won { -fx-text-fill: -neo-valid; }

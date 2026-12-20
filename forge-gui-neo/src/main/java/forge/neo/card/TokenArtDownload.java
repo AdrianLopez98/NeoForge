@@ -140,7 +140,7 @@ public final class TokenArtDownload extends GuiDownloadService {
         final boolean back = number.endsWith("☇");
         final String cn = back ? number.substring(0, number.length() - 1) : number;
         try {
-            final String cached = forge.gui.download.CdnUuidCache.getCdnUrlIfCached(code, cn, "en",
+            final String cached = forge.gui.download.CdnUuidCache.getCdnUrlIfCached(stand(cn), code, "en",
                     back ? "back" : "", "normal");
             if (cached != null) {
                 return cached;
@@ -157,6 +157,16 @@ public final class TokenArtDownload extends GuiDownloadService {
         final String[] faces = set.get(cn);
         final String url = faces == null ? null : back ? faces[1] : faces[0];
         return url == null ? ABSENT : url;
+    }
+
+    /**
+     * Una carta cualquiera con ese numero: el indice de Forge (#13424) pide la
+     * carta entera y una ficha no lo es. De ella solo mira el numero y que no
+     * sea de las que se fusionan (meld).
+     */
+    private static forge.item.PaperCard stand(final String number) {
+        return new forge.item.PaperCard(forge.model.FModel.getMagicDb().getCommonCards().getCard("Forest").getRules(),
+                "", forge.card.CardRarity.Token, 1, false, number, "", "");
     }
 
     /** Lo ya buscado en esta sesion: juego de fichas -> numero -> {cara, trasera}. */

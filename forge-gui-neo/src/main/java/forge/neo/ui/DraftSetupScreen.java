@@ -7,6 +7,7 @@ import java.util.Locale;
 import forge.card.CardEdition;
 import forge.neo.NeoText;
 import forge.model.CardBlock;
+import forge.neo.draft.CubeOptions;
 import forge.neo.draft.NeoSealed;
 import forge.neo.draft.PackMix;
 import javafx.geometry.Insets;
@@ -64,8 +65,8 @@ public class DraftSetupScreen extends BorderPane {
          */
         void startCube(String cubeName);
 
-        /** Un cubo como Commander Draft (ver {@code CommanderCubeDraft}). */
-        default void startCube(final String cubeName, final boolean commander) {
+        /** Un cubo con sus opciones: jugadores, Commander, sin basicas ({@link CubeOptions}). */
+        default void startCube(final String cubeName, final CubeOptions options) {
             startCube(cubeName);
         }
 
@@ -106,6 +107,16 @@ public class DraftSetupScreen extends BorderPane {
      */
     private final javafx.scene.control.CheckBox cubeCommander =
             new javafx.scene.control.CheckBox(NeoText.get("draftNew.cubeCommander"));
+    /** Las tierras se draftean y no hay basicas gratis (Discord, 29-11-2026: "desert cubes"). */
+    private final javafx.scene.control.CheckBox cubeNoBasics =
+            new javafx.scene.control.CheckBox(NeoText.get("draftNew.noBasics"));
+    /** Los jugadores de la mesa (Discord, 29-11-2026: "twobert or similar cubes"). */
+    private final HBox cubePlayers = new HBox(6);
+    private final Label cubeNote = new Label();
+    private final VBox cubeBox = new VBox(6, cubePlayers, cubeCommander, cubeNoBasics, cubeNote);
+    /** Lo elegido, o 0 para los que diga el cubo. */
+    private int players = Integer.getInteger("neo.draft.cubePlayers", 0);
+    private final Label neighbors = new Label();
     private List<CardBlock> shownBlocks = new ArrayList<>();
     private Button[] modeButtons;
     private Button go;
@@ -205,17 +216,38 @@ public class DraftSetupScreen extends BorderPane {
         pager.fitTo(scroll, grid, UiScale.px(210), UiScale.px(50), 8);
 
         cubeCommander.getStyleClass().add("caption");
-        setBox = new VBox(8, mixBox, cubeImport, cubeCommander, search, scroll, pager);
+        cubeNoBasics.getStyleClass().add("caption");
+        cubeNoBasics.setId("draft-no-basics");
+        cubeNote.getStyleClass().add("caption");
+        cubeNote.setWrapText(true);
+        cubePlayers.setAlignment(Pos.CENTER_LEFT);
+        cubePlayers.setId("draft-players");
+        // Commander pone sus tierras basicas: no se juntan.
+        cubeCommander.setOnAction(e -> {
+            if (cubeCommander.isSelected()) {
+                cubeNoBasics.setSelected(false);
+            }
+            refreshCubeOptions();
+        });
+        cubeNoBasics.setOnAction(e -> {
+            if (cubeNoBasics.isSelected()) {
+                cubeCommander.setSelected(false);
+            }
+            refreshCubeOptions();
+        });
+        setBox = new VBox(8, mixBox, cubeImport, cubeBox, search, scroll, pager);
         mixBox.setVisible(false);
         mixBox.setManaged(false);
         cubeImport.setVisible(false);
         cubeImport.setManaged(false);
-        cubeCommander.setVisible(false);
-        cubeCommander.setManaged(false);
+        cubeBox.setVisible(false);
+        cubeBox.setManaged(false);
         VBox.setVgrow(setBox, Priority.ALWAYS);
 
-        final VBox content = new VBox(12,
-                section(NeoText.get("draftNew.step1"), modeRow()),
+        // Solo crece la segunda: con las dos, un cubo suelto dejaba un hueco en medio.
+        final Region first = section(NeoText.get("draftNew.step1"), modeRow());
+        VBox.setVgrow(first, Priority.NEVER);
+        final VBox content = new VBox(12, first,
                 section(NeoText.get("draftNew.step2"), setBox));
         content.setPadding(new Insets(4, 30, 10, 30));
         setCenter(content);
@@ -235,7 +267,7 @@ public class DraftSetupScreen extends BorderPane {
                     if (chosenCube == null) {
                         return;
                     }
-                    actions.startCube(chosenCube.getName(), cubeCommander.isSelected());
+                    actions.startCube(chosenCube.getName(), cubeOptions());
                     break;
                 case MIX:
                 case BLOCK:
@@ -261,7 +293,6 @@ public class DraftSetupScreen extends BorderPane {
         // "I have looked around and really cannot find where to customize the
         // opponents in the draft").  Son los rivales de Personalizar: el
         // boton abre esa pestanya y al volver se vuelve aqui.
-        final Label neighbors = new Label(forge.neo.draft.DraftSeats.neighborsLine(7));
         neighbors.getStyleClass().add("caption");
         neighbors.setId("draft-neighbors");
         neighbors.setWrapText(true);
@@ -297,6 +328,11 @@ public class DraftSetupScreen extends BorderPane {
     private void mixTestHook(final Runnable toMix, final Runnable toBlock) {
         final String t = System.getProperty("neo.mixTest");
         if ("cube".equals(t)) {
+            final String name = System.getProperty("neo.draft.cubePick");
+            if (name != null) {
+                search.setText(name);
+            }
+            cubeNoBasics.setSelected(Boolean.getBoolean("neo.draft.cubeNoBasics"));
             // =cube: "Un cubo", con la barra de CubeCobra.
             switchMode(Mode.CUBE, modeButtons, modeButtons[4]);
             return;
@@ -374,10 +410,50 @@ public class DraftSetupScreen extends BorderPane {
         setBox.setManaged(showGrid);
         cubeImport.setVisible(mode == Mode.CUBE);
         cubeImport.setManaged(mode == Mode.CUBE);
-        cubeCommander.setVisible(mode == Mode.CUBE);
-        cubeCommander.setManaged(mode == Mode.CUBE);
+        cubeBox.setVisible(mode == Mode.CUBE);
+        cubeBox.setManaged(mode == Mode.CUBE);
         refreshMix();
         refreshChosen();
+    }
+
+    private CubeOptions cubeOptions() {
+        return new CubeOptions(cubeCommander.isSelected(), players, cubeNoBasics.isSelected());
+    }
+
+    /**
+     * Los jugadores que da de si el cubo elegido, y los avisos. Se repinta al
+     * cambiar de cubo: uno de 180 cartas no llega para ocho.
+     */
+    private void refreshCubeOptions() {
+        final boolean cube = mode == Mode.CUBE && chosenCube != null;
+        final int now = cube ? cubeOptions().playersFor(chosenCube) : CubeOptions.MAX_PLAYERS;
+        neighbors.setText(forge.neo.draft.DraftSeats.neighborsLine(now - 1));
+        if (!cube) {
+            return;
+        }
+        final int max = CubeOptions.maxPlayers(chosenCube);
+        final Label label = new Label(NeoText.get("draftNew.players"));
+        label.getStyleClass().add("caption");
+        cubePlayers.getChildren().setAll(label);
+        for (int n = CubeOptions.MIN_PLAYERS; n <= max; n++) {
+            final int value = n;
+            final Button b = new Button(String.valueOf(n));
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.pseudoClassStateChanged(SELECTED, n == now);
+            b.setOnAction(e -> {
+                players = value;
+                refreshCubeOptions();
+            });
+            cubePlayers.getChildren().add(b);
+        }
+        final int lands = CubeOptions.landPercent(chosenCube);
+        final String note = cubeNoBasics.isSelected() && lands < CubeOptions.FEW_LANDS
+                ? NeoText.get("draftNew.noBasics.few", lands)
+                : max < CubeOptions.MAX_PLAYERS ? NeoText.get("draftNew.players.max", max) : "";
+        cubeNote.setText(note);
+        cubeNote.setVisible(!note.isEmpty());
+        cubeNote.setManaged(!note.isEmpty());
     }
 
     /** La barra de la mezcla: solo en "Mezclar", y se repinta en cada cambio. */
@@ -549,6 +625,7 @@ public class DraftSetupScreen extends BorderPane {
     }
 
     private void refreshChosen() {
+        refreshCubeOptions();
         switch (mode) {
             case ALL:
                 chosenLabel.setText(NeoText.get("draftNew.chosenAll"));

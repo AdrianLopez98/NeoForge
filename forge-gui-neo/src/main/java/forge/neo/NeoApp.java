@@ -1520,7 +1520,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         } else if (optionOf(args, "--draft-cube") != null) {
             // --draft-cube=Nombre exacto: abre sobres de ESE cubo, sin pasar
             // por el menu ni por la pantalla de eleccion.
-            draft.startNewDraftCube(optionOf(args, "--draft-cube"), Boolean.getBoolean("neo.draft.cubeCommander"));
+            draft.startNewDraftCube(optionOf(args, "--draft-cube"), new forge.neo.draft.CubeOptions(
+                    Boolean.getBoolean("neo.draft.cubeCommander"), Integer.getInteger("neo.draft.cubePlayers", 0),
+                    Boolean.getBoolean("neo.draft.cubeNoBasics")));
         } else if (args.contains("--draft-run")) {
             // El marcador del evento en curso, si lo hay.
             final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.current();
@@ -3593,7 +3595,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
      * esperando una respuesta, su dialogo sigue ahi al cerrar el menu.
      */
     /** La partida suelta en curso (startLiveGame), o null: ver devCheats. */
-    private TableBinder casualBinder;
+    TableBinder casualBinder;
 
     private void togglePauseMenu() {
         if (table.getMenuOverlay().isShowing()) {
@@ -5225,8 +5227,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         // registro, en vez de volver al menu en el acto (NeoMatchUI.awaitWatchEnd).
         liveBinder.setWatchEnd(mode == NeoMatchUI.Mode.OBSERVE && backToHome);
         // La partida SUELTA jugada por ti: la unica en la que el menu de pausa
-        // ofrece el modo desarrollador. Ascenso, Quest, draft, torneo, puzzles y
-        // red no pasan por aqui (ver NeoSettings.DEV_MODE).
+        // ofrece el modo desarrollador, con la Horda (NeoAppHorde, que tampoco
+        // guarda nada). Ascenso, Quest, draft, torneo, puzzles y red no pasan por
+        // aqui (ver NeoSettings.DEV_MODE).
         casualBinder = mode == NeoMatchUI.Mode.HUMAN ? liveBinder : null;
         final boolean autoMana = NeoSettings.autoPayMana() || Boolean.getBoolean("neo.autoPay");
         final NeoFormat format = lastFormat;

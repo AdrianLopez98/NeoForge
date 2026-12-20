@@ -52,6 +52,14 @@ public interface PackSource {
     /** Sobre 1, 2 o 3. */
     int round();
 
+    /**
+     * Si en este draft no hay basicas gratis ({@link NoBasicsDeck}): las que se
+     * cogen son cartas del mazo, no relleno para la banda.
+     */
+    default boolean noBasics() {
+        return false;
+    }
+
     /** Cuantos sobres hay en total: 3 en un draft, mas en el de salida de Ascenso. */
     default int packs() {
         return 3;

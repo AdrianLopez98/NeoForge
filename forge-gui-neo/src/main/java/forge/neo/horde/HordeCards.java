@@ -12,6 +12,7 @@ import forge.card.CardRules;
 import forge.item.PaperCard;
 import forge.item.PaperToken;
 import forge.model.FModel;
+import forge.neo.NeoText;
 
 /**
  * Las cartas nuestras que hacen que la Horda sea la Horda.
@@ -79,7 +80,7 @@ public final class HordeCards {
      *
      * @param setupTurns cuantos turnos tiene el superviviente antes de que se mueva
      * @param tokens     nombre de carta-ficha -> guion de la ficha
-     * @param imageKey   la imagen: la de la carta que representa a la horda
+     * @param imageKey   la de {@link HordeFace}: se dibuja, no es una imagen
      */
     static PaperCard controller(final String name, final int setupTurns, final Map<String, String> tokens,
                                 final String imageKey) {
@@ -151,10 +152,7 @@ public final class HordeCards {
         // lanza sin pagar, y lo que no se pudo lanzar (sin objetivo) va al
         // cementerio. Despues, lo que le hayan devuelto a la mano.
         s.add("T:Mode$ Phase | Phase$ Main1 | ValidPlayer$ You | TriggerZones$ Command | " + ready
-                + " | Execute$ Reveal | TriggerDescription$ At the beginning of the Horde's first main phase, it"
-                + " reveals cards from the top of its library until it reveals a nontoken card. It puts all those"
-                + " tokens onto the battlefield and casts that card without paying its mana cost. Then it casts"
-                + " the cards in its hand the same way.");
+                + " | Execute$ Reveal | TriggerDescription$ " + text("horde.card.turn"));
         // Las fichas que le hayan hecho robar cuentan como reveladas.
         final String handTokens = "DB$ ChangeZoneAll | ChangeType$ " + (isToken.length() == 0 ? "Card.Self" : isToken)
                 + " | Origin$ Hand | Destination$ Exile | RememberChanged$ True | SubAbility$ Dig";
@@ -196,8 +194,7 @@ public final class HordeCards {
         // el disparo salta tambien a mitad del revelado, con las ultimas cartas en
         // el exilio y sin entrar todavia, y la Horda perdia sin jugarlas.
         s.add("T:Mode$ Always | TriggerZones$ Command | CheckSVar$ HordeLeft | SVarCompare$ EQ0"
-                + " | Execute$ HordeFalls | TriggerDescription$ When the Horde has no cards in its library and"
-                + " controls no creatures, it loses the game.");
+                + " | Execute$ HordeFalls | TriggerDescription$ " + text("horde.card.lose"));
         s.add("SVar:HordeFalls:DB$ LosesGame | Defined$ You | ConditionCheckSVar$ HordeLeft"
                 + " | ConditionSVarCompare$ EQ0");
         s.add("SVar:HordeLeft:Count$ValidLibrary Card.YouOwn/Plus.HordeBoard");
@@ -205,16 +202,11 @@ public final class HordeCards {
         s.add("SVar:HordeStack:Count$ValidStack Card.YouOwn");
 
         s.add("AI:RemoveDeck:All");
-        s.add("Oracle:The Horde waits while its opponent takes their first " + setupTurns + " turns."
-                + "\\nAt the beginning of the Horde's first main phase, it reveals cards from the top of its library"
-                + " until it reveals a nontoken card. It puts all those tokens onto the battlefield and casts that"
-                + " card without paying its mana cost. Then it casts the cards in its hand the same way."
-                + "\\nCreatures the Horde controls have haste, attack each combat if able, and can't block."
-                + "\\nWhenever the Horde loses life, it mills that many cards. It can't gain life and skips its"
-                + " draw step."
-                + "\\nThe Horde doesn't lose the game for its life total, poison, commander damage or an empty"
-                + " library."
-                + "\\nWhen the Horde has no cards in its library and controls no creatures, it loses the game.");
+        // En el idioma del juego, como el disparo: no son cartas de Magic con su
+        // traduccion aparte, y lo que sale en la pila tiene que poder leerse.
+        s.add("Oracle:" + String.join("\\n", text("horde.rules.card"), text("horde.card.setup", setupTurns),
+                text("horde.card.turn"), text("horde.card.creatures"), text("horde.card.mill"),
+                text("horde.card.immune"), text("horde.card.lose")));
         return s;
     }
 
@@ -223,7 +215,12 @@ public final class HordeCards {
         return paper(Arrays.asList("Name:" + FIRST_TURN, "ManaCost:no cost", "Types:Conspiracy",
                 "T:Mode$ Phase | Phase$ Upkeep | TriggerZones$ Command | Static$ True | Execute$ Leave",
                 "SVar:Leave:DB$ RemoveFromGame | Defined$ Self",
-                "AI:RemoveDeck:All", "Oracle:You take the first turn."), imageKey);
+                "AI:RemoveDeck:All", "Oracle:" + text("horde.card.first.text")), imageKey);
+    }
+
+    /** Un texto nuestro dentro de un guion: sin los signos con los que Forge separa los trozos. */
+    private static String text(final String key, final Object... args) {
+        return NeoText.get(key, args).replace('|', '/').replace('$', 'S').replace("\n", "\\n");
     }
 
     private static PaperCard paper(final List<String> lines, final String imageKey) {

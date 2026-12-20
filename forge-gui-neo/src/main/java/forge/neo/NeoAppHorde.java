@@ -81,6 +81,9 @@ final class NeoAppHorde {
         app.showTable();
         final TableBinder binder = new TableBinder(app.table);
         app.binder = binder;
+        // Una partida suelta mas: con el modo desarrollador puesto, sus trampas
+        // (Discord, 20-12-2026). No hay premio ni progreso que falsear.
+        app.casualBinder = mode == NeoMatchUI.Mode.HUMAN ? binder : null;
         // Su vida es su biblioteca: el numero grande cuenta las cartas que le
         // quedan. La vida del motor no baja cuando revela, y diria otra cosa.
         binder.setRivalLife(p -> p.getZoneSize(ZoneType.Library));
@@ -103,6 +106,9 @@ final class NeoAppHorde {
             } finally {
                 final NeoMatchUI.Exit decided = exit;
                 Platform.runLater(() -> {
+                    if (app.casualBinder == binder) {
+                        app.casualBinder = null;
+                    }
                     // Si ya se salio por las bravas, el jugador esta en otra pantalla.
                     if (app.abandonedBinder == binder) {
                         app.abandonedBinder = null;

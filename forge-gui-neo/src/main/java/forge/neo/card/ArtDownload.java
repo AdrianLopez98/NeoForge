@@ -235,7 +235,7 @@ public final class ArtDownload extends GuiDownloadService {
         }
         final String langCode = forge.gui.download.CdnUuidCache.resolvePreferredLangCode(
                 lang, code, cn, ed.getCardsLangCode());
-        String url = forge.gui.download.CdnUuidCache.getCdnUrlIfCached(code, cn, langCode, face, "normal");
+        String url = forge.gui.download.CdnUuidCache.getCdnUrlIfCached(c, code, langCode, face, "normal");
         if (url == null) {
             final String api = forge.util.ImageUtil.getScryfallDownloadUrl(c, face, code, langCode, false);
             url = api == null ? null : ForgeConstants.URL_PIC_SCRYFALL_DOWNLOAD + api;
@@ -622,7 +622,7 @@ public final class ArtDownload extends GuiDownloadService {
         // Se avisa solo cuando cambia el porcentaje: el motor lo cuenta por
         // lineas leidas, y eso son miles de runLater para una etiqueta.
         final int[] last = {-2};
-        final int sets = ScryfallBulkDataSync.sync(ScryfallBulkDataSync.BULK_TYPE_DEFAULT_CARDS, null,
+        final int sets = ScryfallBulkDataSync.sync("en",
                 (message, fraction) -> {
                     final int pct = fraction < 0 ? -1 : (int) Math.round(fraction * 100);
                     if (listener != null && pct != last[0]) {
@@ -690,7 +690,7 @@ public final class ArtDownload extends GuiDownloadService {
         }
         try {
             // Solo lectura: nunca dispara una sincronizacion por su cuenta.
-            return CdnUuidCache.getCdnUrlIfCached(code, cn, "en", face, "normal");
+            return CdnUuidCache.getCdnUrlIfCached(p, code, "en", face, "normal");
         } catch (final RuntimeException e) {
             return null;
         }

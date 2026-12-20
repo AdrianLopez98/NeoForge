@@ -1,13 +1,16 @@
 package forge.neo;
 
+import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RogueRun;
 import forge.neo.match.NeoMatchUI;
 import forge.neo.match.TableBinder;
+import forge.neo.rogue.RogueCodex;
 import forge.neo.rogue.RogueSession;
 import forge.neo.ui.ConfirmDialog;
 import forge.neo.ui.RogueDeckScreen;
 import forge.neo.ui.RogueDialogs;
 import forge.neo.ui.RogueMapScreen;
+import forge.neo.ui.RogueCodexScreen;
 import forge.neo.ui.RogueMetaScreen;
 import forge.neo.ui.RogueScreen;
 import forge.neo.ui.RogueStartScreen;
@@ -101,12 +104,24 @@ final class NeoAppRogue {
                 run = autoStart();
             }
             final RogueRun loaded = run;
+            // Y los comandantes, que la pantalla de inicio leia en el hilo de interfaz.
+            try {
+                forge.neo.rogue.RogueStartRules.roster();
+            } catch (final RuntimeException e) {
+                System.err.println("[rogue] comandantes: " + e);
+            }
             Platform.runLater(() -> {
                 if ("info".equals(System.getProperty("neo.rogue.mock"))) {
                     // Solo capturas: la "i" del inicio, abierta.
                     showStart();
                     if (shown() instanceof RogueStartScreen start) {
                         start.pressInfo();
+                    }
+                } else if ("custom".equals(System.getProperty("neo.rogue.mock"))) {
+                    // Solo capturas: la run personalizada marcada (necesita dos victorias).
+                    showStart();
+                    if (shown() instanceof RogueStartScreen start) {
+                        start.pressCustom();
                     }
                 } else if (loaded != null && !System.getProperty("neo.rogue.mock", "").isEmpty()) {
                     showMap();
@@ -118,7 +133,7 @@ final class NeoAppRogue {
     }
 
     /**
-     * Solo capturas: -Dneo.rogue.mock=reward|choose|bazaar|chest|event|sanctum|npc|boons
+     * Solo capturas: -Dneo.rogue.mock=reward|choose|bazaar|chest|event|dice|sanctum|npc|boons|codex
      * abre ese dialogo sobre la run, con datos de verdad, sin jugar hasta el.
      * Lo que se conteste se tira (no toca la run).
      */
@@ -173,6 +188,9 @@ final class NeoAppRogue {
                 dialogs.chest(all.subList(0, Math.min(2, all.size())), run, 1);
             }
             case "event" -> dialogs.event(forge.gamemodes.rogue.RogueEvent.values()[0], run, 1);
+            // -Dneo.rogue.mock.roll=1..20: el dado de un evento, en ese numero.
+            case "dice" -> dialogs.dice(forge.gamemodes.rogue.RogueEvent.values()[0].getDisplayName(), 20,
+                Integer.getInteger("neo.rogue.mock.roll", 14), "Find Loot - Gain the {{Item}} Treasure Chest.");
             case "sanctum" -> dialogs.sanctum(new forge.neo.rogue.RoguePrompts.SanctumOffer(
                 Localizer.getInstance().getMessage("lblRogueGainLifeAndCureWounds", 5, "{{Wound}}"), true, null,
                 java.util.List.of()), run);
@@ -199,6 +217,24 @@ final class NeoAppRogue {
             });
             case "aether" -> Platform.runLater(() -> app.scene.setRoot(RogueMetaScreen.aether(this::showStart)));
             case "history" -> Platform.runLater(() -> app.scene.setRoot(RogueMetaScreen.history(this::showStart)));
+            // -Dneo.rogue.mock.codex=commanders|planebounds|traits|journal: en ese apartado.
+            case "codex" -> Platform.runLater(() -> {
+                showCodex();
+                if (shown() instanceof RogueCodexScreen codex) {
+                    codex.show(RogueCodex.Tab.valueOf(
+                        System.getProperty("neo.rogue.mock.codex", "stats").toUpperCase(java.util.Locale.ROOT)));
+                }
+                // -Dneo.rogue.mock.scroll=0..1: a los 4 s baja hasta ahi (las cartas se montan al llegar).
+                final double to = Double.parseDouble(System.getProperty("neo.rogue.mock.scroll", "0"));
+                final javafx.animation.PauseTransition wait =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.seconds(4));
+                wait.setOnFinished(e -> {
+                    if (to > 0 && app.scene.getRoot().lookup("#codex-cards") instanceof javafx.scene.control.ScrollPane sp) {
+                        sp.setVvalue(to);
+                    }
+                });
+                wait.play();
+            });
             case "enter" -> Platform.runLater(() -> {
                 if (shown() instanceof RogueMapScreen map) {
                     map.pressEnter();
@@ -275,6 +311,11 @@ final class NeoAppRogue {
             }
 
             @Override
+            public void codex() {
+                showCodex();
+            }
+
+            @Override
             public void back() {
                 app.showMainMenu();
             }
@@ -289,6 +330,63 @@ final class NeoAppRogue {
                 System.err.println("[rogue] entre runs: " + e);
             }
         });
+    }
+
+    /**
+     * El Codex: la pantalla sale ya y se llena cuando esta leido. Leer (mazos del
+     * disco) y el tutorial de la primera vez van en el hilo de la run.
+     */
+    private void showCodex() {
+        final RogueCodexScreen[] ref = new RogueCodexScreen[1];
+        ref[0] = new RogueCodexScreen(new RogueCodexScreen.Actions() {
+            @Override
+            public void work(final Runnable task) {
+                codexWork(task);
+            }
+
+            @Override
+            public void back() {
+                showStart();
+            }
+
+            @Override
+            public void resetProgress() {
+                // Se borra todo, tambien lo que abre el Codex: se vuelve al inicio.
+                codexWork(() -> {
+                    RogueMetaProgress.getInstance().reset();
+                    Platform.runLater(NeoAppRogue.this::showStart);
+                });
+            }
+
+            @Override
+            public void resetTutorials() {
+                codexWork(() -> {
+                    RogueMetaProgress.getInstance().resetTutorials();
+                    readCodex(ref[0]);
+                });
+            }
+        });
+        app.scene.setRoot(ref[0]);
+        app.applyScale();
+        codexWork(() -> {
+            session.codexOpened();
+            readCodex(ref[0]);
+        });
+    }
+
+    private void codexWork(final Runnable task) {
+        work.submit(() -> {
+            try {
+                task.run();
+            } catch (final RuntimeException e) {
+                System.err.println("[rogue] codex: " + e);
+            }
+        });
+    }
+
+    private static void readCodex(final RogueCodexScreen screen) {
+        final RogueCodex read = RogueCodex.load();
+        Platform.runLater(() -> screen.loaded(read));
     }
 
     /** Si hay una run para continuar en disco (la pregunta de "abandonar" se hace ANTES). */

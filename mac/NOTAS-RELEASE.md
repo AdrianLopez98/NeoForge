@@ -1,13 +1,12 @@
-**NeoForge para macOS 1.0.75 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.76 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Modo nuevo: Horda** (para uno, en pruebas). Tu mazo, de cualquier formato, contra una biblioteca que se juega sola: nueve hordas, tres dificultades, tres tamaños y 20 o 40 vidas.
-- **Cerrar el juego ya no debería acabar en «NeoForge quit unexpectedly»** (GitHub #17).
-- **Draft: «Bloque» ya no se queda vacío** con las páginas bailando.
-- **Mulligan: ya no sale «Auto»** al devolver cartas.
-- **Tu barra ya no cambia de tamaño** con la columna de la derecha plegada.
-- **El campeonato de la Quest da lo que anuncia**, y Mana Vault y parecidas dicen de qué carta es el pago.
-- Forge al día: la IA reparte sus ataques entre varios rivales.
+- **Draft de cubo de 2 a 8 jugadores**, y **cubo desierto**: sin tierras básicas gratis, solo juegas las que drafteas.
+- **Rogue Commander: el Codex**, el d20 de los eventos se ve, cada opción de la Custom Run dice qué hace, y entra más rápido.
+- **Constructor de mazos:** arrastra la barra para cambiar el ancho del mazo, y pásalo al otro lado con ⇄.
+- **Horda:** la pantalla explica mejor las opciones y las cartas de la Horda ya son nuestras, con su dibujo.
+- **Un GIF de avatar o de funda ya no frena la mesa.**
+- Forge al día.
 
 Descarga el `.dmg` de tu Mac:
 

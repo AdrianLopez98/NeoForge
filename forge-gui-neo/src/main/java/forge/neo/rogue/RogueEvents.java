@@ -112,7 +112,9 @@ class RogueEvents {
 
         EffectResultContext ctx = new EffectResultContext();
         if (effect.getEffectType() == RogueEffect.EffectType.ONESHOT) {
-            effect.applyEffect(currentRun, ctx);
+            // NEOFORGE: si tira un d20, se ensenya lo que ha salido antes de que pase
+            RogueDice.apply(effect, currentRun, ctx,
+                roll -> map.prompts().dice(event.getDisplayName(), roll.sides, roll.result, roll.text));
         } else {
             currentRun.addEventEffect(effect);
         }

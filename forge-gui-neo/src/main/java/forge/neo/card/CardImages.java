@@ -262,7 +262,8 @@ public final class CardImages {
      * Si no esta, dispara la carga/descarga en segundo plano.
      */
     public static Image get(final String imageKey) {
-        if (NONE_FOR_TEST || imageKey == null || imageKey.isEmpty()) {
+        // Las cartas de reglas de la Horda se dibujan: no hay nada que buscar.
+        if (NONE_FOR_TEST || imageKey == null || imageKey.isEmpty() || forge.neo.horde.HordeFace.isKey(imageKey)) {
             return null;
         }
         final Image cached = CACHE.getIfPresent(imageKey);

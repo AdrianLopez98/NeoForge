@@ -1285,6 +1285,12 @@ public class CardNode extends StackPane {
                 shownImageKey = null;
                 fullArt = null;
             }
+        } else if (forge.neo.horde.HordeFace.isKey(key)) {
+            // Dibujada por nosotros: nunca va a llegar imagen, asi que no puede
+            // quedarse el arte de la carta de antes.
+            art.setImage(null);
+            shownImageKey = null;
+            fullArt = null;
         } else if (!key.equals(shownImageKey)) {
             final Image img = CardImages.get(key);
             if (img != null) {
@@ -1352,8 +1358,14 @@ public class CardNode extends StackPane {
         if (relic != null) {
             relicFace.setRelic(relic);
         }
-        relicFace.setVisible(relic != null);
-        fallback.setVisible(!hasArt && relic == null);
+        // Y las cartas de reglas de la Horda, por su clave de imagen (HordeFace).
+        final forge.neo.horde.HordeFace horde = hasArt ? null : forge.neo.horde.HordeFace.of(key);
+        if (horde != null) {
+            relicFace.setHorde(horde);
+        }
+        final boolean ours = relic != null || horde != null;
+        relicFace.setVisible(ours);
+        fallback.setVisible(!hasArt && !ours);
 
         // --- brillo de foil (la auditoría del motor, apartado D5) ---
         //

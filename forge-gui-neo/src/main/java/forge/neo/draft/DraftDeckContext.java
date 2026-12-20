@@ -96,6 +96,7 @@ public final class DraftDeckContext implements DeckContext {
             return;
         }
 
+        noBasics = NoBasicsDeck.is(deck);
         count(deck.get(DeckSection.Sideboard));
         count(deck.getMain());
         commanderDraft = CommanderDraft.is(deck);
@@ -117,7 +118,9 @@ public final class DraftDeckContext implements DeckContext {
         pool.addAll(owned.keySet());
         pool.sort(java.util.Comparator.comparing(PaperCard::getName)
                 .thenComparing(PaperCard::getEdition));
-        pool.addAll(basics(deck));
+        if (!noBasics) {
+            pool.addAll(basics(deck));
+        }
     }
 
     /** Si es un Commander Draft (ver {@link CommanderDraft}). */
@@ -153,7 +156,7 @@ public final class DraftDeckContext implements DeckContext {
         }
         for (final Map.Entry<PaperCard, Integer> e : section) {
             final PaperCard card = e.getKey();
-            if (isBasic(card)) {
+            if (freeBasic(card)) {
                 continue;
             }
             owned.merge(card, e.getValue(), Integer::sum);
@@ -164,6 +167,18 @@ public final class DraftDeckContext implements DeckContext {
                 arts.add(card);
             }
         }
+    }
+
+    /** Un draft sin basicas gratis: se juegan solo las drafteadas ({@link NoBasicsDeck}). */
+    private boolean noBasics;
+
+    @Override
+    public boolean basicsAreFree() {
+        return !noBasics;
+    }
+
+    private boolean freeBasic(final PaperCard card) {
+        return !noBasics && isBasic(card);
     }
 
     /** Visible en el paquete: lo usa tambien {@link NetPoolContext}. */
@@ -300,7 +315,7 @@ public final class DraftDeckContext implements DeckContext {
         if (card == null) {
             return 0;
         }
-        if (isBasic(card)) {
+        if (freeBasic(card)) {
             return Integer.MAX_VALUE;
         }
         return ownedByName.getOrDefault(normalizedName(card.getName()), 0);
@@ -319,7 +334,7 @@ public final class DraftDeckContext implements DeckContext {
         if (card == null) {
             return List.of();
         }
-        if (isBasic(card)) {
+        if (freeBasic(card)) {
             return null;
         }
         final List<PaperCard> mine = printings.get(card.getName());
@@ -463,6 +478,9 @@ public final class DraftDeckContext implements DeckContext {
 
     @Override
     public CardPool autoBuild(final List<PaperCard> cards) {
+        if (noBasics) {
+            return NoBasicsDeck.autoBuild(cards);
+        }
         final Deck deck = humanDeck();
         return LimitedAutoBuild.build(cards, deck == null ? null : landSet(deck));
     }

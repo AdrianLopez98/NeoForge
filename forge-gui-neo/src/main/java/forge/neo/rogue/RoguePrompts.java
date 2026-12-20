@@ -74,6 +74,14 @@ public interface RoguePrompts {
     /** Un aviso con un solo boton. */
     void message(String title, String text);
 
+    /**
+     * Un dado que ha tirado un evento ({@link RogueDice}): rueda, se queda en
+     * {@code result} y debajo dice que le toca a ese numero. Un solo boton.
+     */
+    default void dice(final String title, final int sides, final int result, final String text) {
+        message(title, "d" + sides + ": " + result + "\n\n" + text);
+    }
+
     /** Si / no. */
     boolean confirm(String title, String text, String yes, String no);
 

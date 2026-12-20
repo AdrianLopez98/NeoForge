@@ -16,9 +16,9 @@ card: 2 Horned Sliver
 card: 1 Battering Sliver
 card: 2 Two-Headed Sliver
 card: 1 Shadow Sliver
-card: 1 Essence Sliver
+card: 1 Venom Sliver
 card: 2 Leeching Sliver
-card: 1 Syphon Sliver
+card: 1 Sidewinder Sliver
 card: 1 Thorncaster Sliver
 card: 1 Crystalline Sliver
 card: 1 Virulent Sliver

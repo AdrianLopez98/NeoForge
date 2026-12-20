@@ -1,6 +1,5 @@
 package forge.neo.ui;
 
-import forge.game.card.CardView;
 import forge.gamemodes.rogue.RogueMetaProgress;
 import forge.gamemodes.rogue.RoguePlaneboundType;
 import forge.gamemodes.rogue.RogueRun;
@@ -15,10 +14,8 @@ import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.gamemodes.rogue.path.NodeSanctum;
 import forge.gamemodes.rogue.path.RoguePath;
 import forge.gamemodes.rogue.path.RoguePathNode;
-import forge.item.PaperCard;
 import forge.localinstance.skin.FSkinProp;
 import forge.neo.NeoText;
-import forge.neo.card.CardNode;
 import forge.neo.card.KeywordIcon;
 import forge.neo.look.NeoLook;
 import forge.neo.rogue.RogueMapModel;
@@ -671,7 +668,7 @@ public final class RogueMapScreen extends RogueScreen {
             // Ampliar el plano (solo boca arriba).
             setOnMousePressed(e -> {
                 if (e.getButton() == MouseButton.SECONDARY && !n.faceDown() && n.plane() != null && !flipPending) {
-                    showZoom(n.plane());
+                    showPlane(n.plane());
                     e.consume();
                 }
             });
@@ -776,28 +773,5 @@ public final class RogueMapScreen extends RogueScreen {
         final StackPane holder = new StackPane(icon);
         Tooltip.install(holder, new Tooltip(tip));
         return holder;
-    }
-
-    private static CardNode planeCard(final PaperCard plane, final double cardWidth) {
-        final CardNode card = new CardNode(cardWidth);
-        card.setRotationEnabled(false);
-        card.setMouseTransparent(true);
-        card.setCard(CardView.getCardForUi(plane));
-        return card;
-    }
-
-    /** {@code showZoom}: el plano grande y en horizontal, en la capa de mirar (principio 10). */
-    private void showZoom(final PaperCard plane) {
-        final double sceneW = getScene() == null ? 1280 : getScene().getWidth();
-        final double sceneH = getScene() == null ? 720 : getScene().getHeight();
-        // Girada, la carta mide (ancho x ASPECT) de ancho y su ancho de alto.
-        final double cardW = Math.min(sceneH * 0.8, sceneW * 0.9 / CardNode.ASPECT);
-        final Group turned = new Group(planeCard(plane, cardW));
-        turned.setRotate(90);
-        final StackPane box = new StackPane(new Group(turned));
-        box.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        box.setOnMouseClicked(e -> consult().hide());
-        consult().setOnBackgroundClick(() -> consult().hide());
-        consult().show(box);
     }
 }
