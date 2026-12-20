@@ -10,7 +10,7 @@ presentation. **Not one line of the rules is ours.**
 ![The table, in combat](imagenes/mesa-combate.png)
 
 🎮 **Download and play:** [dokkodolabs.itch.io/neo-forge](https://dokkodolabs.itch.io/neo-forge)
-— free, Windows and macOS, nothing to install.
+— free, for Windows, macOS, Linux and Android, nothing to install.
 
 🛠️ **Build it yourself:** [BUILDING.md](BUILDING.md) — from source on Windows, macOS or Linux.
 
@@ -30,6 +30,8 @@ brings its own Java runtime, so there is nothing to install:
 |---|---|
 | **Windows** | `neo-forge-win64.zip` — unzip it anywhere and double-click `NeoForge.exe` |
 | **macOS** | `NeoForge-macOS-arm64.dmg` (Apple Silicon) or `NeoForge-macOS-x64.dmg` (Intel) |
+| **Linux** | `NeoForge-linux-x64.tar.gz` or `NeoForge-linux-arm64.tar.gz` |
+| **Android** | the `.apk`, for phones and tablets with Android 8.0 or newer |
 
 The first launch takes around 45 seconds, while it reads the 33,000 cards. After that it
 starts much faster.
@@ -74,6 +76,8 @@ To start over from scratch, delete the `datos` folder (Windows) or that one (mac
 - **Ascent**, a roguelike mode of our own: a run across a branching node map, with your life
   carrying over between fights, a deck that takes shape inside the run, 37 relics, 24 events,
   a shop, rest sites and ten Ascension levels with milestone unlocks.
+- **Horde mode**, solo: your deck against a library that plays itself. Nine hordes, three
+  difficulties, three sizes, and 20 or 40 life (see below).
 - **Adventure** — Forge's Adventure mode **as it is** (world map, towns and dungeons), with
   NeoForge's duels and deck builder inside it. It opens in its own window. Windows only for
   now.
@@ -90,6 +94,24 @@ To start over from scratch, delete the `datos` folder (Windows) or that one (mac
   of them the card names too.
 - **Configurable keyboard shortcuts**, with three in-game presets to start from: NeoForge's,
   Forge's and Arena's (see below).
+
+### How to play MTG Horde mode on PC
+
+Horde (also called Horde Magic) is the format where you fight an automated deck full of
+tokens instead of another player. Neo Forge runs it for you on Windows, macOS, Linux and
+Android, solo, free and offline. It isn't a mode Forge has: Neo Forge adds it on top of
+Forge's rules engine.
+
+1. Open Neo Forge and pick **Horde** in the main menu.
+2. Choose one of your decks, from any format. A Commander deck works too.
+3. Pick a horde (Zombies, Goblins, Minotaurs, Humans, Beasts, Dinosaurs, Slivers, Phyrexians
+   or Eldrazi) and its size: 45, 60 or 100 cards.
+4. Pick how many turns you get before it arrives (6, 5 or 3) and your life (20 or 40).
+
+After those turns the Horde reveals cards every turn until one isn't a token. The tokens
+enter the battlefield, that card is cast for free, and everything attacks. The Horde has no
+life total: each point of damage you deal mills one of its cards, and you win when it has no
+library and no creatures left. For the original rules pick Hard, Short and 20 life.
 
 ### Keyboard shortcuts
 
