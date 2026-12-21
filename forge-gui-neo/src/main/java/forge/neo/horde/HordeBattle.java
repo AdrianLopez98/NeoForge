@@ -81,6 +81,13 @@ public final class HordeBattle implements NeoGame.Seating {
         }
     }
 
+    /** Cuantos aliados IA puede llevar el jugador: cuatro supervivientes, como en las reglas originales. */
+    public static final int MAX_ALLIES = 3;
+
+    /** El equipo de los supervivientes y el de la Horda, cuando hay aliados. */
+    private static final int SURVIVORS_TEAM = 0;
+    private static final int HORDE_TEAM = 1;
+
     private final Horde horde;
     private final Level level;
     private final Life life;
@@ -89,22 +96,95 @@ public final class HordeBattle implements NeoGame.Seating {
     private final Map<String, String> tokens;
     private final PaperCard controller;
     private final Deck deck;
+    /** Los mazos de los aliados IA, ya elegidos (los "al azar" ya tirados). Vacia: juegas solo. */
+    private final List<Deck> allies;
     /** A quien acaba de sentar {@link #opponent}: NeoGame pide el jugador justo despues. */
     private boolean seatingHorde;
 
     /**
+     * Solo contra la Horda, como antes de los aliados. Android entra por aqui.
+     *
      * @param name como se llama la Horda en la mesa (traducido, lo pone la interfaz)
      */
     public HordeBattle(final Horde horde, final Level level, final Size size, final Life life, final NeoFormat format,
                        final String name, final Random random) {
+        this(horde, level, size, life, format, name, random, java.util.Collections.<Deck>emptyList());
+    }
+
+    /**
+     * Con aliados IA (Ana, 21-12-2026): supervivientes de tu lado, cada uno con
+     * su turno, su mazo y sus vidas. Es la base de la Horda con amigos en red.
+     *
+     * @param allies el mazo de cada aliado, de 0 a {@link #MAX_ALLIES}
+     */
+    public HordeBattle(final Horde horde, final Level level, final Size size, final Life life, final NeoFormat format,
+                       final String name, final Random random, final List<Deck> allies) {
+        if (allies.size() > MAX_ALLIES) {
+            throw new IllegalArgumentException("como mucho " + MAX_ALLIES + " aliados: " + allies.size());
+        }
         this.horde = horde;
         this.level = level;
         this.life = life;
         this.format = format;
         this.name = name;
+        this.allies = new ArrayList<>(allies);
         this.tokens = HordeCards.tokenNames(horde);
-        this.controller = HordeCards.controller(name, level.setupTurns, tokens, HordeFace.rulesKey(horde));
-        this.deck = buildDeck(size.cards, random);
+        this.controller = HordeCards.controller(name, level.setupTurns, survivors(), tokens, HordeFace.rulesKey(horde));
+        this.deck = buildDeck(cards(size, survivors()), random);
+    }
+
+    /**
+     * Cuantas cartas trae la Horda con tantos supervivientes.
+     *
+     * <p>Con aliados revela una vez por superviviente en pie (la regla de
+     * "Battle the Horde"), y gasta la biblioteca mucho antes; ademas cada
+     * superviviente le pega en su turno. Por eso crece con cada uno, un 25%.
+     * MEDIDO el 21-12-2026 (normal, corta, cuatro hordas, mazos de Commander):
+     * solo gana el superviviente el 62%; con +25%, 52% con un aliado y 60% con
+     * tres; con +50%, 46%; con +75%, 37%; con +100%, 21%. (Las reglas originales
+     * dan 45 cartas a uno y 100 a cuatro, +41%, pero con el turno compartido.)
+     * Sin aliados es el tamanyo elegido, tal cual.
+     */
+    public static int cards(final Size size, final int survivors) {
+        return (int) Math.round(size.cards * growth(survivors));
+    }
+
+    /** Lo que se multiplica el tamanyo con tantos supervivientes. Ver {@link #cards}. */
+    static double growth(final int survivors) {
+        // -Dneo.horde.growth=F (solo para medir): cada superviviente de mas suma F.
+        final double each = Double.parseDouble(System.getProperty("neo.horde.growth", "0.25"));
+        return 1 + each * (Math.max(1, survivors) - 1);
+    }
+
+    /** Un mazo al azar para un aliado: los de fabrica del formato, y si no tiene, los tuyos. */
+    public static Deck randomAlly(final NeoFormat format, final Random random) {
+        final List<Deck> stock = new ArrayList<>();
+        final List<Deck> mine = new ArrayList<>();
+        for (final Deck d : format.decks()) {
+            (format.isMine(d) ? mine : stock).add(d);
+        }
+        final List<Deck> from = stock.isEmpty() ? mine : stock;
+        return from.isEmpty() ? null : from.get(random.nextInt(from.size()));
+    }
+
+    /** Tu y tus aliados. */
+    public int survivors() {
+        return allies.size() + 1;
+    }
+
+    /** Los mazos de los aliados, en el orden en que se sientan (y juegan). */
+    public List<Deck> getAllies() {
+        return java.util.Collections.unmodifiableList(allies);
+    }
+
+    /**
+     * Los mazos de los rivales para {@code NeoGame.play}: los aliados y la Horda
+     * la ULTIMA, para que juegue cuando ya han jugado todos los supervivientes.
+     */
+    public List<Deck> seatDecks() {
+        final List<Deck> out = new ArrayList<>(allies);
+        out.add(deck);
+        return out;
     }
 
     /** La carta que representa a la horda, para pintarla en la pantalla de elegir. */
@@ -116,7 +196,7 @@ public final class HordeBattle implements NeoGame.Seating {
     public static List<PaperCard> rulesCards() {
         final List<PaperCard> out = new ArrayList<>();
         for (final Horde h : Horde.all()) {
-            out.add(HordeCards.controller(forge.neo.NeoText.get("horde.name." + h.getId()), Level.NORMAL.setupTurns,
+            out.add(HordeCards.controller(forge.neo.NeoText.get("horde.name." + h.getId()), Level.NORMAL.setupTurns, 1,
                     HordeCards.tokenNames(h), HordeFace.rulesKey(h)));
         }
         out.add(HordeCards.firstTurn(HordeFace.firstTurnKey(Horde.all().get(0))));
@@ -127,12 +207,16 @@ public final class HordeBattle implements NeoGame.Seating {
      * La biblioteca: las cartas de la horda al azar, con la misma proporcion de
      * fichas que la lista entera. Sin esa proporcion, una partida corta podia
      * salir casi sin fichas o casi sin cartas.
+     *
+     * <p>Si pide mas cartas que la lista (con aliados), la lista entra varias
+     * veces. Con una vez basta, la de siempre: baraja y reparte igual que antes.
      */
     private Deck buildDeck(final int size, final Random random) {
+        final int copies = Math.max(1, (size + horde.size() - 1) / horde.size());
         final List<PaperCard> tokenCards = new ArrayList<>();
         for (final Map.Entry<String, String> e : tokens.entrySet()) {
             final PaperCard c = HordeCards.tokenCard(e.getKey(), HordeCards.token(e.getValue()));
-            tokenCards.addAll(Collections.nCopies(horde.getTokens().get(e.getValue()), c));
+            tokenCards.addAll(Collections.nCopies(horde.getTokens().get(e.getValue()) * copies, c));
         }
         final List<PaperCard> cards = new ArrayList<>();
         for (final Map.Entry<String, Integer> e : horde.getCards().entrySet()) {
@@ -140,11 +224,11 @@ public final class HordeBattle implements NeoGame.Seating {
             if (c == null) {
                 throw new IllegalStateException("la horda " + horde + " pide una carta que no existe: " + e.getKey());
             }
-            cards.addAll(Collections.nCopies(e.getValue(), c));
+            cards.addAll(Collections.nCopies(e.getValue() * copies, c));
         }
         Collections.shuffle(tokenCards, random);
         Collections.shuffle(cards, random);
-        final int total = Math.min(size, horde.size());
+        final int total = Math.min(size, horde.size() * copies);
         final int wanted = Math.min(tokenCards.size(),
                 (int) Math.round(total * (double) horde.tokenCount() / horde.size()));
         final Deck out = new Deck(name);
@@ -201,23 +285,78 @@ public final class HordeBattle implements NeoGame.Seating {
 
     @Override
     public RegisteredPlayer human(final Deck yours, final int seats) {
-        final RegisteredPlayer p = format.register(yours, seats);
-        p.setStartingLife(life.points);
+        final RegisteredPlayer p = survivor(yours, seats);
+        // Solo tu: con esta carta el motor te da el primer turno, y luego van
+        // tus aliados en el orden en que se sientan.
         p.addExtraCardsInCommandZone(Collections.<IPaperCard>singletonList(HordeCards.firstTurn(HordeFace.firstTurnKey(horde))));
         return p;
     }
 
+    private boolean isAlly(final Deck d) {
+        for (final Deck a : allies) {
+            if (a == d) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Un superviviente: tu o un aliado, con las vidas elegidas y, si hay aliados, en tu equipo. */
+    private RegisteredPlayer survivor(final Deck d, final int seats) {
+        final RegisteredPlayer p = format.register(d, seats);
+        p.setStartingLife(life.points);
+        if (!allies.isEmpty()) {
+            p.setTeamNumber(SURVIVORS_TEAM);
+        }
+        return p;
+    }
+
     /**
-     * La Horda es el asiento que lleva su mazo. Mirando a dos IA (el
-     * comprobador) el motor llama aqui para las dos: la otra es el superviviente.
+     * La Horda es el asiento que lleva su mazo, y un aliado el que lleva el de
+     * un aliado. Observando (o en el comprobador) hay una IA mas que juega tu
+     * mazo en tu sitio: esa es "tu", con su primer turno.
+     *
+     * <p>Se reconoce por el MAZO (el mismo objeto), no por {@code i}: el
+     * escritorio cuenta los rivales desde 0 y Android desde 1, contigo en el 0.
      */
     @Override
     public RegisteredPlayer opponent(final int i, final Deck rival, final int seats) {
         seatingHorde = rival == deck;
         if (!seatingHorde) {
-            return human(rival, seats);
+            return isAlly(rival) ? survivor(rival, seats) : human(rival, seats);
         }
-        final RegisteredPlayer p = new RegisteredPlayer(rival);
+        return hordeRegistered();
+    }
+
+    /**
+     * Un superviviente que ya ha montado otro: la sala de red
+     * ({@code NetHorde.seat}), que registra cada asiento con su mazo y su
+     * comandante. Aqui solo se le ponen las vidas, el equipo y, al primero,
+     * el primer turno.
+     */
+    public void dressSurvivor(final RegisteredPlayer p, final boolean first) {
+        p.setStartingLife(life.points);
+        if (!allies.isEmpty()) {
+            p.setTeamNumber(SURVIVORS_TEAM);
+        }
+        if (first) {
+            p.addExtraCardsInCommandZone(Collections.<IPaperCard>singletonList(
+                    HordeCards.firstTurn(HordeFace.firstTurnKey(horde))));
+        }
+    }
+
+    /** El asiento de la Horda, con su jugador IA: para una partida que no monta {@code NeoGame}. */
+    public RegisteredPlayer hordeSeat() {
+        final RegisteredPlayer p = hordeRegistered();
+        p.setPlayer(GamePlayerUtil.createAiPlayer(name, Math.floorMod(horde.getId().hashCode(), 12), 0));
+        return p;
+    }
+
+    private RegisteredPlayer hordeRegistered() {
+        final RegisteredPlayer p = new RegisteredPlayer(deck);
+        if (!allies.isEmpty()) {
+            p.setTeamNumber(HORDE_TEAM);
+        }
         p.setStartingHand(0);
         // La vida no decide nada (no puede perder por ella), pero tiene que ser
         // sensata para las cartas que la miran. Con tantas como cartas, nunca

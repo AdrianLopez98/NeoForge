@@ -3514,28 +3514,38 @@
 /* "Ver la mesa" encima de un dialogo de la partida, y "Volver a la eleccion"
    mientras se mira. Mirando tiene que destacar: es lo unico que dice que hay
    una pregunta pendiente. */
+/* En AMBAR, el color de "hay una decision pendiente" (Ana, 20-12-2026: en el
+   azul de la interfaz "no destaca y no lo veo", y al volver al dialogo "como es
+   de los colores de la interfaz me cuesta verlo": se confundia con el marco
+   azul del rival). Rojo no: en la mesa el rojo es danyo letal. */
 .peek-pill {
     -fx-background-color: rgba(16,20,27,0.92);
-    -fx-text-fill: -neo-text;
-    -fx-font-size: 13px;
+    -fx-text-fill: #E0A63C;
+    -fx-font-weight: bold;
     -fx-padding: 5 14 5 14;
     -fx-background-radius: 14;
-    -fx-border-color: -neo-line;
+    -fx-border-color: #E0A63C;
     -fx-border-radius: 14;
-    -fx-border-width: 1;
+    -fx-border-width: 1.5;
     -fx-cursor: hand;
 }
 
 .peek-pill:hover {
-    -fx-border-color: -neo-accent;
+    -fx-background-color: rgba(224,166,60,0.18);
 }
 
+/* Mirando la mesa: lo unico que te devuelve a la pregunta. Relleno entero y
+   con brillo, que no se pierda entre las barras de los jugadores. */
 .peek-pill:peeking {
-    -fx-background-color: -neo-accent;
-    -fx-text-fill: white;
-    -fx-font-weight: bold;
+    -fx-background-color: #E0A63C;
+    -fx-text-fill: #12161C;
+    -fx-padding: 7 18 7 18;
     -fx-border-color: transparent;
-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.8), 14, 0.3, 0, 3);
+    -fx-effect: dropshadow(gaussian, rgba(224,166,60,0.85), 18, 0.35, 0, 0);
+}
+
+.peek-pill:peeking:hover {
+    -fx-background-color: #F0B85A;
 }
 
 /* ---------- palabras clave, con su explicacion ---------- */
@@ -5218,3 +5228,9 @@
 }
 .relic-dot.mana-r { -fx-background-color: #D9534F; }
 .relic-dot.mana-g { -fx-background-color: #3F9F5F; }
+
+/* La Horda: el nombre de cada aliado, en el verde de ALIADO (el de su barra en la mesa). */
+.horde-ally-name {
+    -fx-text-fill: #4FB477;
+    -fx-font-weight: bold;
+}

@@ -43,7 +43,7 @@ public final class PlayerDetails {
 
     /**
      * Lo mismo, con otra vida que la del motor: la Horda ensenya su biblioteca
-     * ({@code TableBinder.setRivalLife}), y debajo salia "Vidas: -12".
+     * ({@code TableBinder.shownLife}), y debajo salia "Vidas: -12".
      */
     public static String of(final PlayerView p, final int shownLife) {
         final String text = of(p);

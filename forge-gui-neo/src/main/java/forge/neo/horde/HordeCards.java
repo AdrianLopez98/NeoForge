@@ -78,18 +78,22 @@ public final class HordeCards {
     /**
      * La carta que lleva las reglas.
      *
-     * @param setupTurns cuantos turnos tiene el superviviente antes de que se mueva
+     * @param setupTurns cuantos turnos tiene CADA superviviente antes de que se mueva
+     * @param survivors  cuantos supervivientes hay: tu y tus aliados
      * @param tokens     nombre de carta-ficha -> guion de la ficha
      * @param imageKey   la de {@link HordeFace}: se dibuja, no es una imagen
      */
-    static PaperCard controller(final String name, final int setupTurns, final Map<String, String> tokens,
-                                final String imageKey) {
-        return paper(controllerScript(name, setupTurns, tokens), imageKey);
+    static PaperCard controller(final String name, final int setupTurns, final int survivors,
+                                final Map<String, String> tokens, final String imageKey) {
+        return paper(controllerScript(name, setupTurns, survivors, tokens), imageKey);
     }
 
-    static List<String> controllerScript(final String name, final int setupTurns,
+    static List<String> controllerScript(final String name, final int setupTurns, final int survivors,
                                          final Map<String, String> tokens) {
-        final String ready = "CheckSVar$ SurvivorTurns | SVarCompare$ GE" + setupTurns;
+        // El contador suma un turno por superviviente, asi que con aliados la
+        // espera son setupTurns RONDAS: cada uno juega sus turnos, no los repartis.
+        final int waitTurns = setupTurns * Math.max(1, survivors);
+        final String ready = "CheckSVar$ SurvivorTurns | SVarCompare$ GE" + waitTurns;
         final StringBuilder notToken = new StringBuilder("Card");
         final StringBuilder isToken = new StringBuilder();
         for (final String token : tokens.keySet()) {
@@ -112,8 +116,8 @@ public final class HordeCards {
                 + " | Expression$ SurvivorTurns/Plus.1");
         s.add("SVar:SurvivorTurns:Number$0");
         s.add("R:Event$ BeginTurn | ActiveZones$ Command | ValidPlayer$ You | CheckSVar$ SurvivorTurns"
-                + " | SVarCompare$ LT" + setupTurns + " | Skip$ True | Description$ The Horde waits while its"
-                + " opponent takes their first " + setupTurns + " turns.");
+                + " | SVarCompare$ LT" + waitTurns + " | Skip$ True | Description$ The Horde waits while"
+                + " each survivor takes their first " + setupTurns + " turns.");
 
         // ---- no roba, no pierde por vida y no gana vida ----
         s.add("R:Event$ BeginPhase | ActiveZones$ Command | ValidPlayer$ You | Phase$ Draw | Skip$ True"
@@ -151,8 +155,20 @@ public final class HordeCards {
         // Revela hasta una carta que no sea ficha: las fichas entran, la carta se
         // lanza sin pagar, y lo que no se pudo lanzar (sin objetivo) va al
         // cementerio. Despues, lo que le hayan devuelto a la mano.
+        //
+        // Con aliados, una vez por cada superviviente que siga en pie: la regla
+        // multijugador de "Battle the Horde" (Wizards, 2014: una carta mas por
+        // turno por cada jugador de mas). Medido el 21-12-2026: revelando una sola
+        // vez, con tres aliados los supervivientes ganaban 24 de 24. Por los que
+        // siguen EN PIE y no por los que empezaron: aqui cada uno tiene sus vidas,
+        // y si cae uno no le carga su parte a los demas. Solo, el de siempre.
         s.add("T:Mode$ Phase | Phase$ Main1 | ValidPlayer$ You | TriggerZones$ Command | " + ready
-                + " | Execute$ Reveal | TriggerDescription$ " + text("horde.card.turn"));
+                + " | Execute$ " + (survivors > 1 ? "RevealEach" : "Reveal")
+                + " | TriggerDescription$ " + text(survivors > 1 ? "horde.card.turn.team" : "horde.card.turn"));
+        if (survivors > 1) {
+            s.add("SVar:RevealEach:DB$ Repeat | RepeatSubAbility$ Reveal | MaxRepeat$ SurvivorsLeft");
+            s.add("SVar:SurvivorsLeft:PlayerCountOpponents$Amount");
+        }
         // Las fichas que le hayan hecho robar cuentan como reveladas.
         final String handTokens = "DB$ ChangeZoneAll | ChangeType$ " + (isToken.length() == 0 ? "Card.Self" : isToken)
                 + " | Origin$ Hand | Destination$ Exile | RememberChanged$ True | SubAbility$ Dig";
@@ -204,8 +220,10 @@ public final class HordeCards {
         s.add("AI:RemoveDeck:All");
         // En el idioma del juego, como el disparo: no son cartas de Magic con su
         // traduccion aparte, y lo que sale en la pila tiene que poder leerse.
-        s.add("Oracle:" + String.join("\\n", text("horde.rules.card"), text("horde.card.setup", setupTurns),
-                text("horde.card.turn"), text("horde.card.creatures"), text("horde.card.mill"),
+        s.add("Oracle:" + String.join("\\n", text("horde.rules.card"),
+                text(survivors > 1 ? "horde.card.setup.team" : "horde.card.setup", setupTurns),
+                text(survivors > 1 ? "horde.card.turn.team" : "horde.card.turn"), text("horde.card.creatures"),
+                text("horde.card.mill"),
                 text("horde.card.immune"), text("horde.card.lose")));
         return s;
     }

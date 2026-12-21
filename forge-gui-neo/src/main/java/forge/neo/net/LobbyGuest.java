@@ -270,8 +270,20 @@ public final class LobbyGuest {
         boolean ok = false;
         String why = "";
         try {
+            final forge.gamemodes.net.client.ClientGameLobby[] known = new forge.gamemodes.net.client.ClientGameLobby[1];
             guest = NeoLobby.join("localhost", port, name, gui,
-                    l -> lobbyKnown.countDown(), null, closed::countDown);
+                    l -> {
+                        known[0] = l;
+                        lobbyKnown.countDown();
+                    },
+                    // Lo que hace NeoOnline.addMessage con la linea de la Horda.
+                    m -> {
+                        if (NeoLobby.readHordeMessage(known[0], m, false)) {
+                            final NetHorde h = NeoLobby.hordeOf(known[0]);
+                            hordeRoom = h == null ? "-" : h.horde;
+                        }
+                    },
+                    closed::countDown);
 
             if (!lobbyKnown.await(30, TimeUnit.SECONDS)) {
                 why = "no-entro-al-lobby";
@@ -340,7 +352,8 @@ public final class LobbyGuest {
                     "%sok=%s deltas=%d decisiones=%d turnos=%d miMazo=%d miMazoCrudo=%d"
                             + " miNombre=%s rivalNombre=%s fin=%s finishGame=%s registro=%d"
                             + " grises=%d bocaAbajo=%d carasVaciadas=%d maxNuevos=%d(%s) jugadoresReemplazados=%d"
-                            + " companyeros=%d turnosDeEquipo=%d vidaDistinta=%d vidaEquipo=%d motivo=%s%n",
+                            + " companyeros=%d turnosDeEquipo=%d vidaDistinta=%d vidaEquipo=%d"
+                            + " hordaSala=%s hordaVista=%d motivo=%s%n",
                     RESULT_PREFIX, ok, gui.deltas.get(), gui.getDecisionCount(), turns,
                     gui.maxLive.get(), gui.maxRaw.get(),
                     forge.neo.match.PlayerName.of(live),
@@ -351,7 +364,7 @@ public final class LobbyGuest {
                             : gui.getGameView().getGameLog().getAllEntries().size(),
                     gui.maxBlank.get(), gui.maxFaceDown.get(),
                     gui.csvClears.get(), gui.maxNew.get(), gui.maxNewWhen, gui.replacedPlayers.get(),
-                    teammates, teamTurns, lifeMismatch, teamLife,
+                    teammates, teamTurns, lifeMismatch, teamLife, hordeRoom, hordeSeen,
                     why.isEmpty() ? "-" : why);
             if (!gui.blankSeen.isEmpty()) {
                 System.out.println("[invitado] cartas en gris: " + gui.blankSeen);
@@ -370,6 +383,9 @@ public final class LobbyGuest {
     private static int teamTurns;
     private static int lifeMismatch;
     private static int teamLife = -1;
+    /** La Horda de la sala que le ha dicho el anfitrion, y cuantas Hordas ve en su mesa. */
+    private static volatile String hordeRoom = "-";
+    private static int hordeSeen;
 
     private static void sampleTeam(final CountingUi gui) {
         final forge.game.GameView gv = gui.getGameView();
@@ -390,6 +406,13 @@ public final class LobbyGuest {
             }
         }
         teammates = Math.max(teammates, mates);
+        int hordes = 0;
+        for (final PlayerView p : gv.getPlayers()) {
+            if (forge.neo.horde.HordeFace.isHorde(p)) {
+                hordes++;
+            }
+        }
+        hordeSeen = Math.max(hordeSeen, hordes);
         final PlayerView turn = gv.getPlayerTurn();
         if (turn != null && turn.getId() != me.getId() && me.sharesTeamWith(turn)) {
             teamTurns++;

@@ -213,6 +213,29 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
         }
     }
 
+    // ------------------------------------------------------------------
+    // La Horda (ver NetHorde)
+    // ------------------------------------------------------------------
+
+    private final NetHorde.Announcer hordeAnnouncer = new NetHorde.Announcer();
+
+    /**
+     * <b>Anfitrion</b>: dice a que Horda se juega si ha cambiado o si ha
+     * entrado alguien ({@link NetHorde.Announcer}). Lo llama la pantalla de la
+     * sala en cada repaso, asi que tambien cuenta cuando la quita otra cosa
+     * (poner Archenemy, cambiar a Momir).
+     */
+    public void announceHorde(final GameLobby l) {
+        final IRemote r = remote;
+        if (!isHost() || l == null || r == null) {
+            return;
+        }
+        final MessageEvent line = hordeAnnouncer.next(l);
+        if (line != null) {
+            r.send(line);
+        }
+    }
+
     @Override
     public void setGameClient(final IRemote remote) {
         this.remote = remote;
@@ -226,6 +249,14 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
             onBuild(message.getSource(), build);
             return;
         }
+        if (NeoLobby.readHordeMessage(lobby, message, isHost())) {
+            // Tampoco: es a que Horda se juega. La sala lo pinta y lo anuncia
+            // en el idioma de cada uno.
+            if (!isHost()) {
+                view.update(true);
+            }
+            return;
+        }
         view.addChat(message);
     }
 
@@ -233,9 +264,13 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
     // IOnlineLobby
     // ------------------------------------------------------------------
 
+    /** La sala, para la Horda (que no viaja con ella). */
+    private volatile GameLobby lobby;
+
     @Override
     public ILobbyView setLobby(final GameLobby lobby) {
         // Llega en el hilo de fondo. La pantalla ya existe: aqui solo se ata.
+        this.lobby = lobby;
         view.bindLobby(lobby);
         return view;
     }

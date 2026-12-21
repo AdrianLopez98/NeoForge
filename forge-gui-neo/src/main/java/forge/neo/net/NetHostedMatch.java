@@ -1,5 +1,7 @@
 package forge.neo.net;
 
+import forge.gamemodes.match.GameLobby;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,7 +44,27 @@ public class NetHostedMatch extends HostedMatch {
         // el que jugar un Bo3, y a cuatro nadie espera una segunda.
         rules.setGamesPerMatch(1);
         NeoGame.applyNeoRules(rules);
-        startMatch(rules, appliedVariants, players, guis == null ? null : safeGuis(guis), null);
+        startMatch(rules, appliedVariants, withHorde(players), guis == null ? null : safeGuis(guis), null);
+    }
+
+    /**
+     * Con la Horda puesta en la sala ({@link NetHorde}), los jugadores que ha
+     * montado el lobby pasan a ser supervivientes y la Horda se sienta la
+     * ULTIMA. Aqui y no en la sala: {@code GameLobby.startGame} registra cada
+     * asiento por su cuenta (mazo, comandante, vidas, equipo) y no deja meter
+     * un jugador que no tenga asiento; lo que recibe este metodo es la lista
+     * ya hecha, y basta con vestirla. Las guis no cambian: la Horda es IA.
+     */
+    static List<RegisteredPlayer> withHorde(final List<RegisteredPlayer> players) {
+        final GameLobby lobby = NeoLobby.hostedHordeLobby();
+        final NetHorde horde = NeoLobby.hordeOf(lobby);
+        if (horde == null) {
+            return players;
+        }
+        final List<RegisteredPlayer> seated = horde.seat(players, NeoLobby.formatOf(lobby), new java.util.Random());
+        System.out.printf(java.util.Locale.ROOT, "[lobby] la Horda (%s) contra %d supervivientes%n",
+                horde, players.size());
+        return seated;
     }
 
     /**

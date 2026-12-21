@@ -43,8 +43,9 @@ public class HordeScreen extends StackPane {
 
     /** Que puede hacer el jugador desde aqui. */
     public interface Actions {
+        /** @param allies el mazo de cada aliado IA; null en los que van al azar */
         void start(Horde horde, HordeBattle.Level level, HordeBattle.Size size, HordeBattle.Life life,
-                   NeoFormat format, Deck deck);
+                   NeoFormat format, Deck deck, List<Deck> allies);
 
         void back();
     }
@@ -55,6 +56,9 @@ public class HordeScreen extends StackPane {
     private static final String KEY_LIFE = "horde.life";
     private static final String KEY_FORMAT = "horde.format";
     private static final String KEY_DECK = "horde.deck.";
+    private static final String KEY_ALLIES = "horde.allies";
+    /** El mazo del aliado N en ese formato: {@code horde.ally.N.FORMATO}; vacio es al azar. */
+    private static final String KEY_ALLY = "horde.ally.";
 
     private final Overlay overlay = new Overlay();
     private final Button deckButton = new Button();
@@ -63,6 +67,15 @@ public class HordeScreen extends StackPane {
     /** Lo que cambia con lo elegido, y debajo lo que no: dificultad, tamanyo y la carta de la zona de mando. */
     private final Label rules = explanation();
     private final FlowPane hordes = new FlowPane(UiScale.px(6), UiScale.px(6));
+    /**
+     * Una fila por aliado: quien es y con que mazo juega. Ana, 21-12-2026: con
+     * los botones sueltos ("Mazo al azar", "Mazo al azar") no se sabia de quien
+     * era cada uno.
+     */
+    private final VBox allyDecks = new VBox(4);
+    private final List<HBox> allyRows = new ArrayList<>();
+    private final List<Button> allyButtons = new ArrayList<>();
+    private final Map<HordeBattle.Size, Button> sizeButtons = new EnumMap<>(HordeBattle.Size.class);
     private double hordeWidth;
 
     private Horde horde;
@@ -71,6 +84,10 @@ public class HordeScreen extends StackPane {
     private HordeBattle.Life life;
     private NeoFormat format;
     private Deck chosen;
+    /** Cuantos aliados IA: de fabrica ninguno, que la dificultad esta medida para uno. */
+    private int allies;
+    /** El mazo elegido para cada aliado en este formato; null es al azar. */
+    private final Deck[] allyChoice = new Deck[HordeBattle.MAX_ALLIES];
 
     public HordeScreen(final double tileWidth, final Actions actions) {
         getStyleClass().addAll("table-root", "home");
@@ -81,6 +98,8 @@ public class HordeScreen extends StackPane {
         life = saved(KEY_LIFE, HordeBattle.Life.values(), HordeBattle.Life.FORTY);
         format = saved(KEY_FORMAT, HordeBattle.formats().toArray(new NeoFormat[0]), NeoFormat.COMMANDER);
         chosen = rememberedDeck();
+        allies = Math.max(0, Math.min(HordeBattle.MAX_ALLIES, NeoSettings.getInt(KEY_ALLIES, 0)));
+        rememberAllies();
 
         final Label title = new Label(NeoText.get("horde.title"));
         title.getStyleClass().add("home-title");
@@ -99,12 +118,14 @@ public class HordeScreen extends StackPane {
         aboutSize.setText(NeoText.get("horde.rules.size"));
         final Label aboutCard = explanation();
         aboutCard.setText(NeoText.get("horde.rules.card"));
-        final VBox about = new VBox(UiScale.px(10), rules, aboutLevel, aboutSize, aboutCard);
+        final Label aboutAllies = explanation();
+        aboutAllies.setText(NeoText.get("horde.rules.allies"));
+        final VBox about = new VBox(UiScale.px(10), rules, aboutLevel, aboutSize, aboutAllies, aboutCard);
         about.setId("horde-rules");
         // Alineado al borde, no centrado: son varios parrafos que se leen seguidos.
         about.setMaxWidth(UiScale.px(900));
 
-        final FlowPane options = new FlowPane(UiScale.px(36), UiScale.px(14), deckChoice(),
+        final FlowPane options = new FlowPane(UiScale.px(36), UiScale.px(14), deckChoice(), allyChoice(),
                 segments("horde.level", HordeBattle.Level.values(), level,
                         l -> NeoText.get("horde.level." + l.name(), l.setupTurns), l -> {
                             level = l;
@@ -124,6 +145,15 @@ public class HordeScreen extends StackPane {
                             refresh();
                         }));
         options.setAlignment(Pos.CENTER);
+        // Los titulos en linea aunque la columna de aliados crezca hacia abajo.
+        options.setRowValignment(javafx.geometry.VPos.TOP);
+        // El tamanyo dice las cartas de verdad, que crecen con los aliados.
+        for (final HordeBattle.Size s : HordeBattle.Size.values()) {
+            final javafx.scene.Node b = options.lookup("#horde-size-" + s.name());
+            if (b instanceof Button) {
+                sizeButtons.put(s, (Button) b);
+            }
+        }
 
         // Las nueve en UNA fila siempre que se pueda: en dos, el mazo y la
         // dificultad se quedaban por debajo de la ventana (principio 3).
@@ -144,7 +174,11 @@ public class HordeScreen extends StackPane {
         startButton.setOnAction(e -> {
             if (chosen != null) {
                 NeoSettings.save();
-                actions.start(horde, level, size, life, format, chosen);
+                final List<Deck> mates = new ArrayList<>();
+                for (int i = 0; i < allies; i++) {
+                    mates.add(allyChoice[i]);
+                }
+                actions.start(horde, level, size, life, format, chosen, mates);
             }
         });
         final Button back = new Button(NeoText.get("common.back"));
@@ -241,6 +275,7 @@ public class HordeScreen extends StackPane {
                 NeoSettings.set(KEY_FORMAT, f.name());
                 // Un mazo de un formato no vale en otro: el que se uso la ultima vez en este.
                 chosen = rememberedDeck();
+                rememberAllies();
                 refresh();
             });
             formatButton.getItems().add(item);
@@ -257,7 +292,10 @@ public class HordeScreen extends StackPane {
     }
 
     private Deck rememberedDeck() {
-        final String name = NeoSettings.get(KEY_DECK + format.name(), "");
+        return deckNamed(NeoSettings.get(KEY_DECK + format.name(), ""));
+    }
+
+    private Deck deckNamed(final String name) {
         if (!name.isEmpty()) {
             for (final Deck d : format.decks()) {
                 if (name.equals(d.getName())) {
@@ -266,6 +304,86 @@ public class HordeScreen extends StackPane {
             }
         }
         return null;
+    }
+
+    // ------------------------------------------------------------------
+    //  Los aliados
+    // ------------------------------------------------------------------
+
+    /**
+     * Cuantos aliados IA, y con que mazo cada uno (Ana, 21-12-2026). Al azar de
+     * fabrica: se tira en cada partida, de los mazos de fabrica del formato.
+     */
+    private Region allyChoice() {
+        final HBox row = new HBox(4);
+        row.setAlignment(Pos.CENTER);
+        final List<Button> counts = new ArrayList<>();
+        for (int n = 0; n <= HordeBattle.MAX_ALLIES; n++) {
+            final int count = n;
+            final Button b = new Button(n == 0 ? NeoText.get("horde.allies.none") : String.valueOf(n));
+            b.setId("horde-allies-" + n);
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.setOnAction(e -> {
+                allies = count;
+                NeoSettings.set(KEY_ALLIES, String.valueOf(count));
+                for (int i = 0; i < counts.size(); i++) {
+                    counts.get(i).pseudoClassStateChanged(SELECTED, i == count);
+                }
+                refresh();
+            });
+            b.pseudoClassStateChanged(SELECTED, n == allies);
+            counts.add(b);
+            row.getChildren().add(b);
+        }
+        allyDecks.setAlignment(Pos.CENTER_LEFT);
+        allyDecks.setPadding(new Insets(UiScale.px(4), 0, 0, 0));
+        for (int i = 0; i < HordeBattle.MAX_ALLIES; i++) {
+            final int slot = i;
+            // El nombre en el verde de ALIADO, el mismo de su barra en la mesa.
+            final Label who = new Label(NeoText.get("horde.ally.n", i + 1));
+            who.getStyleClass().add("horde-ally-name");
+            who.setMinWidth(UiScale.px(80));
+            final Button b = new Button();
+            b.setId("horde-ally-" + (i + 1));
+            b.getStyleClass().add("segment");
+            b.setMinWidth(UiScale.px(170));
+            b.setMaxWidth(UiScale.px(260));
+            b.setOnAction(e -> pickAlly(slot));
+            final HBox line = new HBox(UiScale.px(8), who, b);
+            line.setAlignment(Pos.CENTER_LEFT);
+            allyRows.add(line);
+            allyButtons.add(b);
+            allyDecks.getChildren().add(line);
+        }
+        final VBox box = new VBox(4, row, allyDecks);
+        box.setAlignment(Pos.CENTER);
+        return captioned("horde.allies", box);
+    }
+
+    private void rememberAllies() {
+        for (int i = 0; i < allyChoice.length; i++) {
+            allyChoice[i] = deckNamed(NeoSettings.get(KEY_ALLY + (i + 1) + "." + format.name(), ""));
+        }
+    }
+
+    private void pickAlly(final int slot) {
+        final List<Deck> mine = new ArrayList<>();
+        final List<Deck> stock = new ArrayList<>();
+        for (final Deck d : format.decks()) {
+            (format.isMine(d) ? mine : stock).add(d);
+        }
+        final DeckPickerDialog picker = new DeckPickerDialog(NeoText.get("horde.ally.pick", slot + 1), mine, stock, 150,
+                picked -> {
+                    overlay.hide();
+                    // null es "Al azar": aqui se queda al azar, y se tira en cada partida.
+                    allyChoice[slot] = picked;
+                    NeoSettings.set(KEY_ALLY + (slot + 1) + "." + format.name(), picked == null ? "" : picked.getName());
+                    refresh();
+                },
+                overlay::hide);
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(picker);
     }
 
     private void pickDeck() {
@@ -298,6 +416,20 @@ public class HordeScreen extends StackPane {
         deckButton.pseudoClassStateChanged(SELECTED, chosen != null);
         startButton.setDisable(chosen == null);
         rules.setText(NeoText.get("horde.rules", level.setupTurns, life.points));
+        for (int i = 0; i < allyButtons.size(); i++) {
+            final Button b = allyButtons.get(i);
+            final boolean on = i < allies;
+            allyRows.get(i).setVisible(on);
+            allyRows.get(i).setManaged(on);
+            b.setText(allyChoice[i] == null ? NeoText.get("horde.ally.random") : allyChoice[i].getName());
+            b.pseudoClassStateChanged(SELECTED, allyChoice[i] != null);
+        }
+        allyDecks.setVisible(allies > 0);
+        allyDecks.setManaged(allies > 0);
+        for (final Map.Entry<HordeBattle.Size, Button> e : sizeButtons.entrySet()) {
+            e.getValue().setText(NeoText.get("horde.size." + e.getKey().name(),
+                    HordeBattle.cards(e.getKey(), allies + 1)));
+        }
     }
 
     private static Label explanation() {
@@ -313,7 +445,8 @@ public class HordeScreen extends StackPane {
         final Label label = new Label(NeoText.get(key));
         label.getStyleClass().add("caption");
         final VBox box = new VBox(4, label, what);
-        box.setAlignment(Pos.CENTER);
+        // Arriba: la fila estira cada caja al alto de la mas alta (la de aliados).
+        box.setAlignment(Pos.TOP_CENTER);
         return box;
     }
 

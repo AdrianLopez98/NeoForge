@@ -149,6 +149,22 @@ public class LobbyScreen extends BorderPane
     /** Lo que se lee del modo: el nombre (invitado) y la linea que lo explica. */
     private final Label formatName = new Label();
     private final Label formatNote = new Label();
+    /** La fila entera del formato: en un draft no hay formato que elegir antes del evento. */
+    private VBox formatBox;
+
+    /**
+     * <b>El tipo de partida</b> (Ana, 21-12-2026: "es un batiburrillo de
+     * opciones"), arriba del todo: una casilla por tipo y debajo solo lo que
+     * ese tipo pide. Se lee de la sala ({@link NeoLobby#kindOf}); lo unico
+     * propio de la pantalla es que el anfitrion ha elegido "Draft o sellado" y
+     * aun no lo ha montado ({@link #pendingEvent}).
+     */
+    private final java.util.Map<NeoLobby.Kind, Button> kindButtons =
+            new java.util.EnumMap<>(NeoLobby.Kind.class);
+    private final Label kindName = new Label();
+    private boolean pendingEvent;
+    /** La fila del draft o sellado, que solo sale con ese tipo. */
+    private VBox eventBox;
 
     /**
      * La fila de Archenemy (ver {@link #archenemyRow}): sus botones en el
@@ -168,6 +184,24 @@ public class LobbyScreen extends BorderPane
     private final Label planechaseNote = new Label();
     private final VBox planechaseBox = new VBox(6);
     private boolean lastPlanechase;
+
+    /** La fila de la Horda (ver {@link #hordeRow}): si o no, y debajo sus cuatro ajustes. */
+    private final Button hordeOff = new Button(NeoText.get("lobby.archenemy.off"));
+    private final Button hordeOn = new Button(NeoText.get("lobby.planechase.on"));
+    private final Label hordeNote = new Label();
+    private final Label hordeSummary = new Label();
+    private final Label hordeSeats = new Label();
+    private final HBox hordeOptions = new HBox(10);
+    private final javafx.scene.control.ComboBox<String> hordePick = new javafx.scene.control.ComboBox<>();
+    private final javafx.scene.control.ComboBox<String> hordeLevel = new javafx.scene.control.ComboBox<>();
+    private final javafx.scene.control.ComboBox<String> hordeSize = new javafx.scene.control.ComboBox<>();
+    private final javafx.scene.control.ComboBox<String> hordeLife = new javafx.scene.control.ComboBox<>();
+    private final VBox hordeBox = new VBox(6);
+    private forge.neo.net.NetHorde lastHorde;
+    /** Para cuantos supervivientes estan escritos los tamanyos (crecen con ellos). */
+    private int hordeSizesFor = -1;
+    /** Mientras se ponen los desplegables desde la sala: lo que cambia ahi no es un clic. */
+    private boolean paintingHorde;
 
     /** La fila de Two-Headed Giant (ver {@link #twoHeadedRow}), igual que la de Planechase. */
     private final Button twoHeadedOff = new Button(NeoText.get("lobby.archenemy.off"));
@@ -230,11 +264,13 @@ public class LobbyScreen extends BorderPane
 
         final VBox words = new VBox(2, title, status);
 
-        // Archenemy y Planechase lado a lado: la cabecera no tiene scroll y
-        // cada fila de mas aprieta los asientos.
-        final HBox variants = new HBox(36, archenemyRow(), planechaseRow(), twoHeadedRow());
+        // Primero QUE tipo de partida, luego el formato, y debajo, lado a lado,
+        // lo que pide ese tipo (como mucho uno de los tres) y Planechase si
+        // combina. La cabecera no tiene scroll: cada fila de mas aprieta los
+        // asientos.
+        final HBox variants = new HBox(36, archenemyRow(), twoHeadedRow(), hordeRow(), planechaseRow());
         variants.setAlignment(Pos.TOP_LEFT);
-        final VBox box = new VBox(10, words, formatRow(), variants, eventRow());
+        final VBox box = new VBox(10, words, kindRow(), formatRow(), variants, eventRow());
         if (host) {
             box.getChildren().add(addressRow());
         }
@@ -268,7 +304,8 @@ public class LobbyScreen extends BorderPane
         if (!host) {
             // El invitado no elige: lo lee. Un botón apagado diría lo mismo
             // peor — parecería que se puede pulsar y no se puede.
-            return new VBox(2, caption, formatName, formatNote);
+            formatBox = new VBox(2, caption, formatName, formatNote);
+            return formatBox;
         }
 
         final HBox picks = new HBox(6);
@@ -288,7 +325,93 @@ public class LobbyScreen extends BorderPane
         // una explicacion de algo que no se nombra en ninguna parte.
         formatName.setVisible(false);
         formatName.setManaged(false);
-        return new VBox(6, caption, formatName, picks, formatNote);
+        formatBox = new VBox(6, caption, formatName, picks, formatNote);
+        return formatBox;
+    }
+
+    /** El tipo de partida: casillas en el anfitrion, el nombre en el invitado. */
+    private Region kindRow() {
+        final Label caption = new Label(NeoText.get("lobby.kind"));
+        caption.getStyleClass().add("caption");
+        kindName.getStyleClass().add("mode-tile-name");
+        if (!host) {
+            return new VBox(2, caption, kindName);
+        }
+        final HBox picks = new HBox(6);
+        picks.setAlignment(Pos.CENTER_LEFT);
+        for (final NeoLobby.Kind k : NeoLobby.Kind.values()) {
+            final Button b = new Button(kindLabel(k));
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.setOnAction(e -> changeKind(k));
+            kindButtons.put(k, b);
+            picks.getChildren().add(b);
+        }
+        return new VBox(6, caption, picks);
+    }
+
+    private static String kindLabel(final NeoLobby.Kind k) {
+        switch (k) {
+            case TWO_HEADED:
+                return NeoText.get("home.2hg");
+            case ARCHENEMY:
+                return NeoText.get("home.archenemy");
+            case HORDE:
+                return NeoText.get("horde.title");
+            case EVENT:
+                return NeoText.get("net.event");
+            default:
+                return NeoText.get("lobby.kind.free");
+        }
+    }
+
+    private void changeKind(final NeoLobby.Kind k) {
+        final GameLobby l = lobby;
+        if (l == null || l.isMatchActive() || NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT) {
+            return;
+        }
+        pendingEvent = k == NeoLobby.Kind.EVENT;
+        NeoLobby.setKind(l, k);
+        refresh();
+    }
+
+    /** El tipo que se ensenya: el de la sala, o el draft que el anfitrion aun no ha montado. */
+    private NeoLobby.Kind shownKind(final GameLobby l) {
+        final NeoLobby.Kind k = NeoLobby.kindOf(l);
+        if (k != NeoLobby.Kind.FREE) {
+            // Ya decide la sala (un evento montado, o una variante que alguien
+            // ha puesto): lo pendiente se olvida.
+            if (k != NeoLobby.Kind.EVENT) {
+                pendingEvent = false;
+            }
+            return k;
+        }
+        return host && pendingEvent ? NeoLobby.Kind.EVENT : k;
+    }
+
+    /** Pone al dia la fila del tipo. Hilo de JavaFX. */
+    private void showKind(final GameLobby l) {
+        final NeoLobby.Kind shown = shownKind(l);
+        kindName.setText(kindLabel(shown));
+        final boolean eventUp = NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT;
+        for (final java.util.Map.Entry<NeoLobby.Kind, Button> e : kindButtons.entrySet()) {
+            final NeoLobby.Kind k = e.getKey();
+            e.getValue().pseudoClassStateChanged(SELECTED, k == shown);
+            // Con un evento montado solo se sale por su boton (Descartar): un
+            // clic en otra casilla no puede tirar un draft a medias. Y lo que
+            // no admite el formato elegido, apagado (el formato se cambia antes).
+            e.getValue().setDisable(failed || l.isMatchActive()
+                    || (eventUp && k != NeoLobby.Kind.EVENT)
+                    || !NeoLobby.kindAllowed(k, format));
+        }
+        final boolean showEvent = shown == NeoLobby.Kind.EVENT;
+        eventBox.setVisible(showEvent);
+        eventBox.setManaged(showEvent);
+        // El formato no se elige en un draft: hasta montarlo, fuera; montado,
+        // su fila dice "Limitado" (showFormat).
+        final boolean showFormat = shown != NeoLobby.Kind.EVENT || eventUp;
+        formatBox.setVisible(showFormat);
+        formatBox.setManaged(showFormat);
     }
 
     /**
@@ -378,7 +501,8 @@ public class LobbyScreen extends BorderPane
     /** Pone al dia la fila de Planechase. Hilo de JavaFX. Como {@link #showArchenemy}. */
     private void showPlanechase(final GameLobby l) {
         final boolean on = NeoLobby.planechaseOn(l);
-        final boolean allowed = !forge.neo.net.NeoNetEvent.isLimited(l) && NeoLobby.planechaseAllowed(format);
+        // Se suma a "todos contra todos" y a Archenemy, que es con lo que combina.
+        final boolean allowed = NeoLobby.planechaseFits(l, format) && shownKind(l) != NeoLobby.Kind.EVENT;
         final boolean show = allowed && (host || on);
         planechaseBox.setVisible(show);
         planechaseBox.setManaged(show);
@@ -449,10 +573,14 @@ public class LobbyScreen extends BorderPane
     /** Pone al dia la fila de Two-Headed Giant. Hilo de JavaFX. Como {@link #showPlanechase}. */
     private void showTwoHeaded(final GameLobby l) {
         final boolean on = NeoLobby.twoHeadedOn(l);
-        final boolean allowed = !forge.neo.net.NeoNetEvent.isLimited(l) && NeoLobby.twoHeadedAllowed(format);
-        final boolean show = allowed && (host || on);
+        // Solo con su tipo de partida; el si/no lo hace la fila del tipo.
+        final boolean show = shownKind(l) == NeoLobby.Kind.TWO_HEADED;
         twoHeadedBox.setVisible(show);
         twoHeadedBox.setManaged(show);
+        for (final Button b : new Button[] {twoHeadedOff, twoHeadedOn}) {
+            b.setVisible(false);
+            b.setManaged(false);
+        }
         twoHeadedOff.pseudoClassStateChanged(SELECTED, !on);
         twoHeadedOn.pseudoClassStateChanged(SELECTED, on);
         twoHeadedOff.setDisable(failed || l.isMatchActive());
@@ -477,6 +605,186 @@ public class LobbyScreen extends BorderPane
             return;
         }
         addChatLine(NeoText.get(on ? "lobby.2hg.changed.on" : "lobby.2hg.changed.off"));
+    }
+
+    /**
+     * <b>La Horda</b> (Ana, 21-12-2026): si o no, como Two-Headed Giant, y
+     * debajo sus ajustes, los de la pantalla de la Horda (cual, dificultad,
+     * tamanyo y vidas). Todos los asientos son supervivientes; la Horda se
+     * sienta al empezar ({@code NetHostedMatch}). El invitado ve el resumen,
+     * que le llega por el chat ({@code NetHorde}).
+     */
+    private Region hordeRow() {
+        final Label caption = new Label(NeoText.get("horde.title"));
+        caption.getStyleClass().add("caption");
+        for (final Label note : new Label[] {hordeNote, hordeSummary, hordeSeats}) {
+            note.setWrapText(true);
+            note.setMaxWidth(UiScale.px(460));
+            note.setMinHeight(Region.USE_PREF_SIZE);
+        }
+        hordeNote.getStyleClass().add("mode-tile-note");
+        hordeNote.setText(NeoText.get("lobby.horde.note"));
+        hordeSummary.getStyleClass().add("mode-tile-note");
+        hordeSeats.getStyleClass().add("lobby-warn");
+        if (!host) {
+            hordeBox.getChildren().setAll(caption, hordeSummary, hordeNote, hordeSeats);
+            return hordeBox;
+        }
+        final HBox picks = new HBox(6);
+        picks.setAlignment(Pos.CENTER_LEFT);
+        for (final Button b : new Button[] {hordeOff, hordeOn}) {
+            final boolean on = b == hordeOn;
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            if (on) {
+                b.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("lobby.horde.note")));
+            }
+            b.setOnAction(e -> {
+                final GameLobby l = lobby;
+                if (l != null && !l.isMatchActive() && (NeoLobby.hordeOf(l) != null) != on) {
+                    NeoLobby.setHorde(l, on ? forge.neo.net.NetHorde.defaults() : null);
+                    refresh();
+                }
+            });
+            picks.getChildren().add(b);
+        }
+        hordePick.getItems().add(NeoText.get("lobby.horde.random"));
+        for (final forge.neo.horde.Horde h : forge.neo.horde.Horde.all()) {
+            hordePick.getItems().add(NeoText.get("horde.name." + h.getId()));
+        }
+        for (final forge.neo.horde.HordeBattle.Level v : forge.neo.horde.HordeBattle.Level.values()) {
+            hordeLevel.getItems().add(NeoText.get("horde.level." + v.name(), v.setupTurns));
+        }
+        for (final forge.neo.horde.HordeBattle.Size v : forge.neo.horde.HordeBattle.Size.values()) {
+            hordeSize.getItems().add(NeoText.get("horde.size." + v.name(), v.cards));
+        }
+        for (final forge.neo.horde.HordeBattle.Life v : forge.neo.horde.HordeBattle.Life.values()) {
+            hordeLife.getItems().add(NeoText.get("horde.life." + v.name(), v.points));
+        }
+        hordeOptions.getChildren().setAll(
+                hordeOption(null, hordePick), hordeOption("horde.level", hordeLevel),
+                hordeOption("horde.size", hordeSize), hordeOption("horde.life", hordeLife));
+        for (final javafx.scene.control.ComboBox<String> box
+                : java.util.List.of(hordePick, hordeLevel, hordeSize, hordeLife)) {
+            box.getStyleClass().add("team-combo");
+            box.setOnAction(e -> {
+                final GameLobby l = lobby;
+                final forge.neo.net.NetHorde now = l == null ? null : NeoLobby.hordeOf(l);
+                if (paintingHorde || now == null || l.isMatchActive()) {
+                    return;
+                }
+                final int pick = hordePick.getSelectionModel().getSelectedIndex();
+                final forge.neo.net.NetHorde next = now
+                        .withHorde(pick <= 0 ? forge.neo.net.NetHorde.RANDOM
+                                : forge.neo.horde.Horde.all().get(pick - 1).getId())
+                        .withLevel(forge.neo.horde.HordeBattle.Level.values()[
+                                Math.max(0, hordeLevel.getSelectionModel().getSelectedIndex())])
+                        .withSize(forge.neo.horde.HordeBattle.Size.values()[
+                                Math.max(0, hordeSize.getSelectionModel().getSelectedIndex())])
+                        .withLife(forge.neo.horde.HordeBattle.Life.values()[
+                                Math.max(0, hordeLife.getSelectionModel().getSelectedIndex())]);
+                if (!next.equals(now)) {
+                    NeoLobby.setHorde(l, next);
+                    refresh();
+                }
+            });
+        }
+        hordeBox.getChildren().setAll(caption, picks, hordeOptions, hordeNote, hordeSeats);
+        return hordeBox;
+    }
+
+    /** Un ajuste de la Horda: su titulo pequenyo encima del desplegable. */
+    private static Region hordeOption(final String key, final Region box) {
+        // Sin titulo, el de cual horda: ya lo dice el de la fila. Vacio y no
+        // quitado, para que los cuatro desplegables queden a la misma altura.
+        final Label caption = new Label(key == null ? " " : NeoText.get(key));
+        caption.getStyleClass().add("mode-tile-note");
+        final VBox cell = new VBox(2, caption, box);
+        cell.setMinWidth(Region.USE_PREF_SIZE);
+        return cell;
+    }
+
+    /** Pone al dia la fila de la Horda. Hilo de JavaFX. Como {@link #showTwoHeaded}. */
+    private void showHorde(final GameLobby l) {
+        final forge.neo.net.NetHorde h = NeoLobby.hordeOf(l);
+        final boolean on = h != null;
+        // Solo con su tipo de partida; el si/no lo hace la fila del tipo.
+        final boolean show = shownKind(l) == NeoLobby.Kind.HORDE;
+        hordeBox.setVisible(show);
+        hordeBox.setManaged(show);
+        for (final Button b : new Button[] {hordeOff, hordeOn}) {
+            b.setVisible(false);
+            b.setManaged(false);
+        }
+        hordeOff.pseudoClassStateChanged(SELECTED, !on);
+        hordeOn.pseudoClassStateChanged(SELECTED, on);
+        final boolean locked = failed || l.isMatchActive();
+        hordeOff.setDisable(locked);
+        hordeOn.setDisable(locked);
+        hordeOptions.setVisible(on);
+        hordeOptions.setManaged(on);
+        if (on && host) {
+            paintingHorde = true;
+            try {
+                // El tamanyo de verdad, que crece con los supervivientes
+                // (HordeBattle.cards): con tres, la corta no son 45 cartas.
+                final int survivors = Math.max(1, NeoLobby.activeSlots(l).size());
+                if (survivors != hordeSizesFor) {
+                    hordeSizesFor = survivors;
+                    final java.util.List<String> sizes = new ArrayList<>();
+                    for (final forge.neo.horde.HordeBattle.Size v : forge.neo.horde.HordeBattle.Size.values()) {
+                        sizes.add(NeoText.get("horde.size." + v.name(),
+                                forge.neo.horde.HordeBattle.cards(v, Math.min(survivors, forge.neo.net.NetHorde.MAX_SURVIVORS))));
+                    }
+                    hordeSize.getItems().setAll(sizes);
+                }
+                final forge.neo.horde.Horde picked = forge.neo.net.NetHorde.RANDOM.equals(h.horde)
+                        ? null : forge.neo.horde.Horde.byId(h.horde);
+                hordePick.getSelectionModel().select(picked == null ? 0
+                        : forge.neo.horde.Horde.all().indexOf(picked) + 1);
+                hordeLevel.getSelectionModel().select(h.level.ordinal());
+                hordeSize.getSelectionModel().select(h.size.ordinal());
+                hordeLife.getSelectionModel().select(h.life.ordinal());
+            } finally {
+                paintingHorde = false;
+            }
+            for (final javafx.scene.control.ComboBox<String> box
+                    : java.util.List.of(hordePick, hordeLevel, hordeSize, hordeLife)) {
+                box.setDisable(locked);
+            }
+        }
+        hordeSummary.setText(on ? h.describe(NeoLobby.activeSlots(l).size()) : "");
+        hordeSummary.setVisible(on && !host);
+        hordeSummary.setManaged(on && !host);
+        // En el anfitrion la nota va en el aviso del boton: la cabecera no tiene
+        // scroll y tres lineas mas le quitaban un asiento a la lista.
+        hordeNote.setVisible(on && !host);
+        hordeNote.setManaged(on && !host);
+        final boolean seatsBad = on && !NeoLobby.hordeSeatsOk(l);
+        hordeSeats.setText(seatsBad ? NeoText.get("lobby.horde.seats",
+                NeoLobby.activeSlots(l).size(), forge.neo.net.NetHorde.MAX_SURVIVORS) : "");
+        hordeSeats.setVisible(seatsBad);
+        hordeSeats.setManaged(seatsBad);
+    }
+
+    /** Lo que se anuncia en el chat cuando cambia, en el idioma de cada lado. */
+    private void announceHorde(final GameLobby l) {
+        final forge.neo.net.NetHorde h = NeoLobby.hordeOf(l);
+        final boolean changed = !java.util.Objects.equals(h, lastHorde);
+        lastHorde = h;
+        if (!changed || first || forge.neo.net.NeoNetEvent.isLimited(l)) {
+            return;
+        }
+        addChatLine(h == null ? NeoText.get("lobby.horde.changed.off")
+                : NeoText.get("lobby.horde.changed.on", h.describe()));
+    }
+
+    /** El equipo del asiento con la Horda: todos supervivientes, sin desplegable. */
+    private static Region hordeTeamCell() {
+        final Label team = new Label(NeoText.get("lobby.horde.team"));
+        team.getStyleClass().add("horde-ally-name");
+        team.setMinWidth(Region.USE_PREF_SIZE);
+        return team;
     }
 
     /**
@@ -512,13 +820,16 @@ public class LobbyScreen extends BorderPane
      */
     private void showArchenemy(final GameLobby l) {
         final NeoLobby.Archenemy mode = NeoLobby.archenemyOf(l);
-        final boolean allowed = !forge.neo.net.NeoNetEvent.isLimited(l) && NeoLobby.archenemyAllowed(format);
-        final boolean show = allowed && (host || mode != NeoLobby.Archenemy.OFF);
+        // Solo con su tipo de partida, y sin "No": quitarlo es elegir otro tipo.
+        final boolean show = shownKind(l) == NeoLobby.Kind.ARCHENEMY;
         archenemyBox.setVisible(show);
         archenemyBox.setManaged(show);
         for (final java.util.Map.Entry<NeoLobby.Archenemy, Button> e : archenemyButtons.entrySet()) {
             e.getValue().pseudoClassStateChanged(SELECTED, e.getKey() == mode);
             e.getValue().setDisable(failed || l.isMatchActive());
+            final boolean off = e.getKey() == NeoLobby.Archenemy.OFF;
+            e.getValue().setVisible(!off);
+            e.getValue().setManaged(!off);
         }
         switch (mode) {
             case ONE:
@@ -691,7 +1002,8 @@ public class LobbyScreen extends BorderPane
         eventWarn.setMaxWidth(UiScale.px(560));
         eventWarn.setMinHeight(Region.USE_PREF_SIZE);
 
-        return new VBox(6, caption, eventName, eventNote, eventWarn, eventButtons);
+        eventBox = new VBox(6, caption, eventName, eventNote, eventWarn, eventButtons);
+        return eventBox;
     }
 
     private final Label eventWarn = new Label(NeoText.get("net.event.beta"));
@@ -928,6 +1240,7 @@ public class LobbyScreen extends BorderPane
         NeoLobby.setArchenemy(l, NeoLobby.Archenemy.OFF);
         NeoLobby.setPlanechase(l, false);
         NeoLobby.setTwoHeaded(l, false);
+        NeoLobby.setHorde(l, null);
         server.setLimitedMode(true);
     }
 
@@ -983,6 +1296,7 @@ public class LobbyScreen extends BorderPane
         server.selectEventForMatch(null, true);
         server.setLimitedMode(false);
         myPool = null;
+        pendingEvent = false;
         // Al salir de limitado hay que volver a poner un modo de verdad, y con
         // el, quitarle a todos el mazo del pool: ya no vale para nada.
         NeoLobby.setFormat(l, NeoFormat.COMMANDER);
@@ -1138,7 +1452,10 @@ public class LobbyScreen extends BorderPane
             // Con la partida en marcha el modo ya esta decidido: cambiarlo no
             // tocaria esa partida y solo serviria para que al volver a la sala
             // nadie supiera por que se ha quedado sin mazo.
-            e.getValue().setDisable(failed || l.isMatchActive());
+            // Y los que no admiten el tipo de partida elegido (Momir con la
+            // Horda): apagados, en vez de cambiar de tipo sin decirlo.
+            e.getValue().setDisable(failed || l.isMatchActive()
+                    || !NeoLobby.kindAllowed(NeoLobby.kindOf(l), e.getKey()));
         }
     }
 
@@ -1562,6 +1879,7 @@ public class LobbyScreen extends BorderPane
             row.getChildren().add(NeoLobby.archenemyOf(l) == NeoLobby.Archenemy.ONE && !limitedRoom
                     ? archenemyCell(l, index, slot)
                     : NeoLobby.twoHeadedOn(l) && !limitedRoom ? twoHeadedTeamCell(slot)
+                    : NeoLobby.hordeOf(l) != null && !limitedRoom ? hordeTeamCell()
                     : teamCell(l, index, slot));
 
             final Region gap = new Region();
@@ -2150,6 +2468,15 @@ public class LobbyScreen extends BorderPane
             if (Boolean.getBoolean("neo.lobby.2hg")) {
                 NeoLobby.setTwoHeaded(lobby, true);
             }
+            // -Dneo.lobby.horde=true: lo mismo con la Horda.
+            if (Boolean.getBoolean("neo.lobby.horde")) {
+                NeoLobby.setHorde(lobby, forge.neo.net.NetHorde.defaults());
+            }
+            // -Dneo.lobby.kind=event: "Draft o sellado" elegido y aun sin montar.
+            if ("event".equalsIgnoreCase(System.getProperty("neo.lobby.kind", ""))) {
+                pendingEvent = true;
+                NeoLobby.setKind(lobby, NeoLobby.Kind.EVENT);
+            }
         }
         refresh();
     }
@@ -2224,16 +2551,19 @@ public class LobbyScreen extends BorderPane
             announceArchenemy(l);
             announcePlanechase(l);
             announceTwoHeaded(l);
+            announceHorde(l);
             // Hasta que no hay asientos, lo que se esta leyendo no es el modo
             // de la sala: es el lobby vacio del invitado, que nace sin
             // variantes (o sea "Estandar") y se rellena cuando llega el primer
             // reparto del anfitrion. Anunciarlo ahi le diria "el anfitrion ha
             // cambiado el modo" nada mas entrar, y no ha cambiado nada.
             first = l.getNumberOfSlots() == 0;
+            showKind(l);
             showFormat(l);
             showArchenemy(l);
             showPlanechase(l);
             showTwoHeaded(l);
+            showHorde(l);
             showEvent(l);
             rebuildSeats();
             status.setText(statusText(l));
@@ -2248,7 +2578,17 @@ public class LobbyScreen extends BorderPane
                         || NeoLobby.activeSlots(l).size() < NeoLobby.MIN_SEATS
                         // 2HG: cuatro asientos y los cuatro ocupados (la nota
                         // ambar de su fila dice cuantos faltan).
-                        || (NeoLobby.twoHeadedOn(l) && !NeoLobby.twoHeadedSeatsOk(l)));
+                        || (NeoLobby.twoHeadedOn(l) && !NeoLobby.twoHeadedSeatsOk(l))
+                        // La Horda: como mucho cuatro supervivientes.
+                        || (NeoLobby.hordeOf(l) != null && !NeoLobby.hordeSeatsOk(l))
+                        // "Draft o sellado" elegido y sin montar: empezar aqui
+                        // seria jugar otra cosa de la que pone arriba.
+                        || shownKind(l) == NeoLobby.Kind.EVENT && !forge.neo.net.NeoNetEvent.isLimited(l));
+                // La Horda no viaja con la sala: se dice por el chat (NetHorde).
+                final NeoOnline o = online;
+                if (o != null) {
+                    o.announceHorde(l);
+                }
             }
             if (l.isMatchActive() && started.compareAndSet(false, true)) {
                 actions.gameStarting();

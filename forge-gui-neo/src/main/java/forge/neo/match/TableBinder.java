@@ -88,15 +88,18 @@ public class TableBinder {
         return watchEnd;
     }
 
-    /** El numero grande de los rivales, si no es su vida. Ver {@link #setRivalLife}. */
-    private volatile java.util.function.ToIntFunction<PlayerView> rivalLife;
+    /** Un rival que ensenya SU vida, como siempre: todos menos la Horda. Ver {@link #shownLife}. */
+    private static final int OWN_LIFE = Integer.MIN_VALUE;
 
     /**
-     * Que ensenyar como vida de los rivales. Sin llamarlo, su vida, como siempre:
-     * solo lo usa la Horda, cuya vida es la biblioteca ({@code NeoAppHorde}).
+     * El numero grande de un rival, si no es su vida: el de la Horda es su
+     * BIBLIOTECA (la vida del motor no baja cuando revela, y diria otra cosa).
+     * Se la reconoce por su carta de reglas ({@code HordeFace.isHorde}), no por
+     * el nombre: asi vale igual en la Horda de siempre, con aliados, y en red de
+     * anfitrion o de invitado (el nombre lo pone el idioma del anfitrion).
      */
-    public void setRivalLife(final java.util.function.ToIntFunction<PlayerView> life) {
-        this.rivalLife = life;
+    private static int shownLife(final PlayerView p, final boolean opponent) {
+        return opponent && forge.neo.horde.HordeFace.isHorde(p) ? p.getZoneSize(ZoneType.Library) : OWN_LIFE;
     }
 
     private volatile boolean abandoned;
@@ -952,11 +955,11 @@ public class TableBinder {
         // motor (getPlayerCommanderInfo, que recorre getOpponents()), asi que
         // si alguna vez discrepan, el numero de la pastilla es el de fiar.
         bar.setCommanderDamage(commanderDamage(gv, p));
-        final java.util.function.ToIntFunction<PlayerView> shownLife = opponent ? rivalLife : null;
-        bar.setDetails(shownLife == null ? detailsOf(p) : PlayerDetails.of(p, shownLife.applyAsInt(p)));
+        final int custom = shownLife(p, opponent);
+        bar.setDetails(custom == OWN_LIFE ? detailsOf(p) : PlayerDetails.of(p, custom));
         bar.setPlayerName(PlayerName.of(p));
         bar.setCommanderNames(commanderNames(p));
-        bar.setLife(shownLife == null ? p.getLife() : shownLife.applyAsInt(p));
+        bar.setLife(custom == OWN_LIFE ? p.getLife() : custom);
         // En Two-Headed Giant el turno es del equipo: se encienden los dos.
         bar.setActiveTurn(p.sharesTeamWith(gv.getPlayerTurn()));
         // Por equipos, el de tu lado se sienta arriba como un rival mas: la

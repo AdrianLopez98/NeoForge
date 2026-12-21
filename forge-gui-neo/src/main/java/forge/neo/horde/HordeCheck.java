@@ -65,6 +65,7 @@ public final class HordeCheck {
         startingLife();
         formats();
         games();
+        allies();
         table();
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
@@ -76,6 +77,22 @@ public final class HordeCheck {
                                       final NeoFormat format, final long seed) {
         return new HordeBattle(h, level, size, HordeBattle.Life.valueOf(System.getProperty("neo.horde.life", "FORTY")),
                 format, "The Horde", new Random(seed));
+    }
+
+    /** Igual, con {@code allies} aliados que juegan mazos de fabrica de ese formato. */
+    private static HordeBattle battle(final Horde h, final HordeBattle.Level level, final HordeBattle.Size size,
+                                      final NeoFormat format, final long seed, final int allies) {
+        final List<Deck> decks = survivors(format);
+        if (decks.isEmpty()) {
+            // Formatos sin mazos de fabrica (Estandar en las pruebas): uno hecho a mano.
+            decks.add(handmade(format));
+        }
+        final List<Deck> chosen = new ArrayList<>();
+        for (int j = 0; j < allies; j++) {
+            chosen.add(decks.get((int) ((seed * 7 + j * 3 + 1) % decks.size())));
+        }
+        return new HordeBattle(h, level, size, HordeBattle.Life.valueOf(System.getProperty("neo.horde.life", "FORTY")),
+                format, "The Horde", new Random(seed), chosen);
     }
 
     // ------------------------------------------------------------------
@@ -388,6 +405,75 @@ public final class HordeCheck {
                         : "gana la Horda", s.turn(), s.survivor.getLife(), s.library(), s.creatures());
     }
 
+    // ------------------------------------------------------------------
+    //  Con aliados
+    // ------------------------------------------------------------------
+
+    /**
+     * Con aliados IA: la espera es por RONDAS, la Horda crece, todos los
+     * supervivientes van en el mismo equipo y se gana en equipo aunque caigas tu.
+     */
+    private static void allies() {
+        System.out.println("  Con aliados");
+        final Horde zombies = Horde.byId("zombies");
+        final List<Deck> decks = survivors(NeoFormat.COMMANDER);
+        for (final int n : new int[] {1, 3}) {
+            final HordeBattle b = battle(zombies, HordeBattle.Level.NORMAL, HordeBattle.Size.SHORT,
+                    NeoFormat.COMMANDER, n, n);
+            check(b.getDeck().getMain().countAll() == HordeBattle.cards(HordeBattle.Size.SHORT, n + 1),
+                    n + " aliado(s): la Horda trae " + b.getDeck().getMain().countAll() + " cartas");
+            final boolean[] teams = new boolean[1];
+            final HordeSim s = new HordeSim(b, decks.get(0), NeoFormat.COMMANDER).atMain(sim -> {
+                boolean ok = true;
+                for (final forge.game.player.Player a : sim.survivors) {
+                    ok &= sim.horde.isOpponentOf(a);
+                    for (final forge.game.player.Player c : sim.survivors) {
+                        ok &= a == c || !a.isOpponentOf(c);
+                    }
+                }
+                teams[0] = ok;
+            }).play(300);
+            check(teams[0], n + " aliado(s): los supervivientes son un equipo contra la Horda");
+            final int wait = HordeBattle.Level.NORMAL.setupTurns * (n + 1);
+            check(s.survivorFirst && s.turnsBeforeHorde == wait, n + " aliado(s): empiezas tu y la Horda llega tras "
+                    + wait + " turnos de supervivientes (" + s.turnsBeforeHorde + ")");
+            check(s.firstTurnSpells >= n + 1, n + " aliado(s): en su primer turno revela una vez por superviviente ("
+                    + s.firstTurnSpells + " cartas que no son fichas)");
+            check(s.finished && s.broken.isEmpty(), n + " aliado(s): " + result(zombies, decks.get(0), s)
+                    + (s.broken.isEmpty() ? "" : " " + s.broken));
+        }
+        teamWins(zombies);
+    }
+
+    /** Caes tu, la partida sigue con tu aliado, y si cae la Horda habeis ganado. */
+    private static void teamWins(final Horde horde) {
+        final int[] step = new int[1];
+        final boolean[] goneOn = new boolean[1];
+        final HordeSim s = new HordeSim(battle(horde, HordeBattle.Level.HARD, HordeBattle.Size.SHORT,
+                NeoFormat.STANDARD, 2, 1), basics("Plains", 60), NeoFormat.STANDARD).atMain(sim -> {
+                    final boolean yours = sim.game.getPhaseHandler().isPlayerTurn(sim.survivor);
+                    if (step[0] == 0 && yours) {
+                        step[0] = 1;
+                        sim.survivor.loseConditionMet(forge.game.player.GameLossReason.LifeReachedZero, null);
+                    } else if (step[0] == 1 && !yours && sim.hordeTurns > 0
+                            && !sim.game.getPhaseHandler().isPlayerTurn(sim.horde)) {
+                        step[0] = 2;
+                        goneOn[0] = !sim.game.isGameOver();
+                        for (final Card c : new ArrayList<>(sim.horde.getCardsIn(ZoneType.Library))) {
+                            sim.game.getAction().exile(c, null, null);
+                        }
+                        for (final Card c : new ArrayList<>(sim.horde.getCreaturesInPlay())) {
+                            sim.game.getAction().exile(c, null, null);
+                        }
+                    }
+                }).play(120);
+        check(goneOn[0] && s.survivor.hasLost(), "caes tu y la partida sigue con tu aliado (paso " + step[0] + ")");
+        // Eran dos supervivientes y queda uno: la Horda revela UNA vez, no dos.
+        check(!s.spellsByHordeTurn.isEmpty() && s.spellsByHordeTurn.get(0) == 1,
+                "caes tu y la Horda revela una vez menos (" + s.spellsByHordeTurn + ")");
+        check(s.survivorWon(), "cae la Horda y gana tu equipo: " + result(horde, basics("Plains", 60), s));
+    }
+
     /** Por el camino de verdad: NeoGame con un humano que juega solo. */
     private static void table() {
         System.out.println("  Por NeoGame, como desde el menu");
@@ -398,6 +484,13 @@ public final class HordeCheck {
                 NeoMatchUI.Ending.NORMAL);
         check(r.completed && "The Horde".equals(r.winner), "la partida acaba y gana la Horda: "
                 + r.winner + " en " + r.turns + " turnos");
+
+        // Y con un aliado, que la Horda se siente la ultima.
+        final HordeBattle two = battle(Horde.byId("zombies"), HordeBattle.Level.HARD, HordeBattle.Size.SHORT,
+                NeoFormat.STANDARD, 1, 1);
+        final NeoGame.Result r2 = NeoGame.play(basics("Plains", 60), two.seatDecks().size(), NeoMatchUI.Mode.AUTO_PLAY,
+                180, false, null, null, true, NeoFormat.STANDARD, two.seatDecks(), 1, two, NeoMatchUI.Ending.NORMAL);
+        check(r2.completed, "con un aliado, la partida acaba: gana " + r2.winner + " en " + r2.turns + " turnos");
     }
 
     // ------------------------------------------------------------------
@@ -406,6 +499,8 @@ public final class HordeCheck {
         final String only = System.getProperty("neo.horde.only", "");
         final NeoFormat format = NeoFormat.valueOf(System.getProperty("neo.horde.format", "COMMANDER"));
         final HordeBattle.Size size = HordeBattle.Size.valueOf(System.getProperty("neo.horde.size", "MEDIUM"));
+        // -Dneo.horde.allies=N: con N aliados IA (y -Dneo.horde.growth=F, cuanto crece la Horda con cada uno).
+        final int allies = Integer.getInteger("neo.horde.allies", 0);
         final List<Deck> decks = survivors(format);
         // -Dneo.horde.deck=nombre: siempre con ese mazo, para repetir una partida rara.
         final String deckName = System.getProperty("neo.horde.deck");
@@ -426,8 +521,8 @@ public final class HordeCheck {
                 int early = 0;
                 final List<String> bad = new ArrayList<>();
                 for (int i = 0; i < n; i++) {
-                    final HordeSim s = new HordeSim(battle(h, level, size, format, i),
-                            decks.get(i * 7 % decks.size()), format).play(150);
+                    final HordeSim s = new HordeSim(battle(h, level, size, format, i, allies),
+                            decks.get(i * 7 % decks.size()), format).play(150 + 120 * allies);
                     if (s.finished) {
                         done++;
                         turns += s.turn();
@@ -440,8 +535,9 @@ public final class HordeCheck {
                     }
                     bad.addAll(s.broken);
                 }
-                System.out.printf(Locale.ROOT, "  [medida] %-11s %-7s %-7s %-9s gana %2d de %2d (%d caen en el primer turno de la Horda), %4.1f turnos%s%n",
-                        h, level, size, format, won, done, early, done == 0 ? 0 : turns / (double) done,
+                System.out.printf(Locale.ROOT, "  [medida] %-11s %-7s %-7s %-9s +%d aliados (%d cartas) gana %2d de %2d (%d caen en el primer turno de la Horda), %4.1f turnos%s%n",
+                        h, level, size, format, allies, HordeBattle.cards(size, allies + 1), won, done, early,
+                        done == 0 ? 0 : turns / (double) done,
                         bad.isEmpty() ? "" : "  ROTO: " + bad);
             }
         }

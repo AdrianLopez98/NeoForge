@@ -1059,11 +1059,150 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             onCardClicked(cards.get(0));
             return;
         }
+        final List<CardView> free = new ArrayList<>();
         for (final CardView card : cards) {
             if (!card.isAttacking()) {
-                onCardClicked(card);
+                free.add(card);
             }
         }
+        // Cinco o mas: una ventana con cada rival y cuantas van contra el
+        // (Discord, 20-12-2026: 50 zombis, 20 a un rival y 30 a otro; Ana:
+        // "un pop-up de los rivales y la cantidad"). Con menos, o con un
+        // solo rival, como siempre: todas contra el elegido, de un clic.
+        final List<PlayerView> rivals = attackableOpponents();
+        if (free.size() >= SPLIT_ATTACK_FROM && table != null && rivals.size() > 1 && !isNetGuest()) {
+            int preset = rivals.indexOf(chosenAttackPlayerNow());
+            if (preset < 0) {
+                preset = 0;
+            }
+            final List<String> names = new ArrayList<>();
+            final List<String> details = new ArrayList<>();
+            for (final PlayerView p : rivals) {
+                names.add(p.getName());
+                details.add(NeoText.get("attack.split.status", p.getLife(), untappedCreatures(p)));
+            }
+            final PlayerView first = rivals.get(preset);
+            // El ojo de cada fila es clicar su pestanya: pone su mesa Y le
+            // elige de defensor, que es lo que hace la pestanya mientras
+            // declaras. Si solo cambiara la vista, al volver mirarias a uno y
+            // un clic suelto atacaria a otro (TRAMPAS: "cambiar de pestanya de
+            // rival y atacan al de antes"). Por eso el defensor al que se
+            // vuelve se lee al ATACAR, no al abrir.
+            table.askAttackSplit(free.get(0), free.size(), names, details, preset,
+                    row -> {
+                        final PlayerView p = rivals.get(row);
+                        final TableBinder b = binder;
+                        if (b != null) {
+                            b.focusOpponent(p);
+                        }
+                        onOpponentFocused(p);
+                    },
+                    counts -> {
+                        final PlayerView now = chosenAttackPlayerNow();
+                        attackSplit(rivals, free, counts, 0, 0,
+                                now != null && rivals.contains(now) ? now : first);
+                    });
+            return;
+        }
+        free.forEach(this::onCardClicked);
+    }
+
+    /** Las criaturas sin girar de un jugador, para la fila del reparto. Solo lee la vista. */
+    private static int untappedCreatures(final PlayerView p) {
+        int n = 0;
+        final Iterable<CardView> field = p.getCards(ZoneType.Battlefield);
+        if (field == null) {
+            return 0;
+        }
+        for (final CardView c : field) {
+            if (c != null && !c.isTapped() && !c.isPhasedOut() && c.getCurrentState() != null
+                    && c.getCurrentState().getType() != null && c.getCurrentState().getType().isCreature()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Desde cuantas fichas libres de una pila se ofrece repartir el ataque. */
+    private static final int SPLIT_ATTACK_FROM = 5;
+
+    /** Los rivales a los que puedes atacar: los que siguen vivos y no son de tu equipo. */
+    private List<PlayerView> attackableOpponents() {
+        final List<PlayerView> out = new ArrayList<>();
+        final GameView gv = getGameView();
+        if (gv == null || gv.getPlayers() == null || gv.getPlayerTurn() == null) {
+            return out;
+        }
+        for (final PlayerView p : gv.getPlayers()) {
+            if (!p.getHasLost() && p.isOpponentOf(gv.getPlayerTurn())) {
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /** El rival elegido para atacar, si vale para este turno; si no, null. */
+    private PlayerView chosenAttackPlayerNow() {
+        final GameView gv = getGameView();
+        if (chosenAttackPlayer == null || gv == null || gv.getId() != chosenAttackGame
+                || gv.getTurn() != chosenAttackTurn) {
+            return null;
+        }
+        return chosenAttackPlayer;
+    }
+
+    /**
+     * El reparto de {@link TableScreen#askAttackSplit}: rival a rival, EN
+     * CADENA. Elegir rival y mandarle sus fichas va en dos pasos, y el
+     * segundo vuelve a mirar si se sigue declarando: si el rival siguiente se
+     * eligiera antes de que acaben las del anterior, esas fichas irian contra
+     * el que no era. Asi que el rival {@code i+1} no se elige hasta que las
+     * del {@code i} ya han atacado.
+     *
+     * <p>Al acabar, el defensor vuelve a ser {@code home}, el que estaba
+     * elegido: si no, el siguiente clic suelto atacaria al ultimo rival del
+     * reparto sin que nada lo dijera.
+     *
+     * <p>Al invitado de red no se le ofrece: alli el anfitrion atiende las
+     * ordenes en paralelo (ver {@link #respondInTwoSteps}) y la cadena no
+     * esta garantizada.
+     *
+     * @param next  el primer rival que falta
+     * @param from  cuantas fichas de {@code free} ya se han mandado
+     */
+    private void attackSplit(final List<PlayerView> rivals, final List<CardView> free, final int[] counts,
+                             final int next, final int from, final PlayerView home) {
+        int i = next;
+        while (i < rivals.size() && counts[i] <= 0) {
+            i++;
+        }
+        if (i >= rivals.size() || from >= free.size()) {
+            if (home != null && isDeclaringAttackers()) {
+                rememberAttackPlayer(home);
+                respondLater(() -> {
+                    if (isDeclaringAttackers()) {
+                        getGameController().selectPlayer(home, null);
+                    }
+                });
+            }
+            return;
+        }
+        if (!isDeclaringAttackers()) {
+            return;
+        }
+        final PlayerView rival = rivals.get(i);
+        final List<CardView> mine = free.subList(from, Math.min(free.size(), from + counts[i]));
+        final int after = i + 1;
+        final int nextFrom = from + mine.size();
+        rememberAttackPlayer(rival);
+        respondInTwoSteps(() -> getGameController().selectPlayer(rival, null),
+                this::isDeclaringAttackers,
+                () -> {
+                    for (final CardView c : mine) {
+                        getGameController().selectCard(c, null, null);
+                    }
+                    attackSplit(rivals, free, counts, after, nextFrom, home);
+                });
     }
 
     /**

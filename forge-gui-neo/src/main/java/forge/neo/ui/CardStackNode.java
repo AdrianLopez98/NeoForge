@@ -607,10 +607,17 @@ public class CardStackNode extends Pane {
         // Y se ensancha con las cifras. Una insignia cuadrada le vale a "x2",
         // pero "x11" no cabe y la etiqueta lo recorta a "x...", que es
         // justamente perder el numero — lo unico que la insignia dice.
-        final double badgeW = badge * Math.max(1, 0.42 * count.getText().length());
-        count.setStyle("-fx-font-size:" + (badge * 0.58) + "px;");
-        count.setMinSize(badgeW, badge * 0.72);
-        count.setPrefSize(badgeW, badge * 0.72);
+        final double badgeW = badge * Math.max(1, 0.44 * count.getText().length());
+        // ALTO PARA LA LINEA ENTERA, no para la letra (Ana, 20-12-2026: el
+        // "x5" salia cortado por arriba y por abajo). Una linea de texto mide
+        // ~1,35 veces la letra, y el borde (1,5 por lado) se come 3 px mas:
+        // con 0,58 de letra y 0,72 de alto no cabia.
+        final double font = badge * 0.54;
+        final double badgeH = font * 1.4 + 3;
+        count.setStyle("-fx-font-size:" + font + "px; -fx-padding: 0;");
+        count.setMinSize(badgeW, badgeH);
+        count.setPrefSize(badgeW, badgeH);
+        count.setMaxSize(badgeW, badgeH);
         // En la esquina de lo que se VE (ver visibleWidth), y DENTRO de la
         // carta: asomando por arriba la recortaba el borde de la fila.
         count.setLayoutX(Math.max(0, Math.min(w - badgeW - 2, visibleWidth - badgeW - 2)));

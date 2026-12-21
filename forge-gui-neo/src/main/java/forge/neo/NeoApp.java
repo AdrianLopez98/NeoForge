@@ -230,6 +230,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                         // Mirando la mesa con un dialogo apartado: Escape
                         // vuelve a el, que es lo que esta pendiente.
                         table.getOverlay().setPeeking(false);
+                    } else if (table.isSplitPeeking()) {
+                        // Igual con el reparto del ataque apartado.
+                        table.getMenuOverlay().setPeeking(false);
                     } else {
                         togglePauseMenu();
                     }
@@ -2223,6 +2226,19 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                     System.out.println("[mesa] foco en " + want + ": " + (hit != null && hit.isFocused()));
                     return;
                 }
+                // "@enter": Intro, igual (el boton por defecto de un dialogo).
+                if (step.equals("@enter")) {
+                    final javafx.scene.Node target = table.getScene().getFocusOwner() != null
+                            ? table.getScene().getFocusOwner() : table.getScene().getRoot();
+                    for (final javafx.event.EventType<javafx.scene.input.KeyEvent> type : java.util.List.of(
+                            javafx.scene.input.KeyEvent.KEY_PRESSED, javafx.scene.input.KeyEvent.KEY_RELEASED)) {
+                        target.fireEvent(new javafx.scene.input.KeyEvent(type, "", "",
+                                javafx.scene.input.KeyCode.ENTER, false, false, false, false));
+                    }
+                    System.out.println("[mesa] Intro (foco en " + target.getClass().getSimpleName()
+                            + ", menu a la vista: " + table.getMenuOverlay().isShowing() + ")");
+                    return;
+                }
                 if (step.equals("@space")) {
                     final boolean shown = table.getOverlay().isShowing();
                     // A quien tenga el foco, como una tecla de verdad: si es un
@@ -2296,6 +2312,64 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 }
                 // "@pn:N": contesta el "Cuantas?" de una pila (TableScreen.askPileCount)
                 // con N. "@picked": cuantas lleva elegidas el motor.
+                // "@split:3;2": contesta "Repartir el ataque" (TableScreen.askAttackSplit)
+                // con esas cuentas, una por rival y en su orden.
+                // "@splitset:8;12": lo mismo sin pulsar Atacar (para capturas).
+                // "@splitlook:2": el ojo de la fila 2 del reparto (1 = el primero),
+                // o "@splitlook:0" la pastilla de "Ver la mesa" / volver.
+                if (step.startsWith("@splitlook:")) {
+                    final int row = Integer.parseInt(step.substring(11).trim());
+                    if (row == 0) {
+                        final boolean on = !table.isSplitPeeking();
+                        table.getMenuOverlay().setPeeking(on);
+                        System.out.println("[mesa] reparto " + (on ? "apartado" : "de vuelta"));
+                        return;
+                    }
+                    final List<javafx.scene.control.Button> eyes = new ArrayList<>();
+                    for (final javafx.scene.Node bn : table.getMenuOverlay().lookupAll(".button")) {
+                        if (bn instanceof javafx.scene.control.Button bt && bt.getGraphic() != null
+                                && bt.getText().isEmpty()) {
+                            eyes.add(bt);
+                        }
+                    }
+                    System.out.println("[mesa] reparto: " + eyes.size() + " ojos, pulso el " + row);
+                    if (row <= eyes.size()) {
+                        eyes.get(row - 1).fire();
+                    }
+                    return;
+                }
+                if (step.startsWith("@split:") || step.startsWith("@splitset:")) {
+                    final boolean fire = step.startsWith("@split:");
+                    final String[] want = step.substring(step.indexOf(':') + 1).split(";");
+                    final List<javafx.scene.control.Slider> rows = new ArrayList<>();
+                    for (final javafx.scene.Node sn : table.getMenuOverlay().lookupAll(".slider")) {
+                        if (sn instanceof javafx.scene.control.Slider s) {
+                            rows.add(s);
+                        }
+                    }
+                    if (rows.isEmpty()) {
+                        System.out.println("[mesa] no hay ningun reparto de ataque abierto");
+                        return;
+                    }
+                    for (final javafx.scene.control.Slider s : rows) {
+                        s.setValue(0);
+                    }
+                    for (int i = 0; i < rows.size() && i < want.length; i++) {
+                        rows.get(i).setValue(Integer.parseInt(want[i].trim()));
+                    }
+                    System.out.println("[mesa] reparto de ataque: " + rows.size() + " rivales, elijo "
+                            + step.substring(step.indexOf(':') + 1) + (fire ? "" : " (sin atacar)"));
+                    if (!fire) {
+                        return;
+                    }
+                    for (final javafx.scene.Node bn : table.getMenuOverlay().lookupAll(".button")) {
+                        if (bn instanceof javafx.scene.control.Button bt && bt.isDefaultButton()) {
+                            bt.fire();
+                            return;
+                        }
+                    }
+                    return;
+                }
                 if (step.startsWith("@pn:")) {
                     final int want = Integer.parseInt(step.substring(4));
                     final javafx.scene.Node sl = table.getMenuOverlay().lookup(".slider");
@@ -2332,6 +2406,16 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                                 : com.google.common.collect.Iterables.size(agv.getCombat().getAttackers());
                     }
                     System.out.println("[mesa] atacando: " + attacking);
+                    // Y contra quien: "Nombre=N", para ver un reparto (@split).
+                    if (agv != null && agv.getCombat() != null) {
+                        final StringBuilder per = new StringBuilder();
+                        for (final forge.game.GameEntityView d : agv.getCombat().getDefenders()) {
+                            final Iterable<forge.game.card.CardView> at = agv.getCombat().getAttackersOf(d);
+                            per.append(' ').append(d).append('=')
+                                    .append(at == null ? 0 : com.google.common.collect.Iterables.size(at));
+                        }
+                        System.out.println("[mesa] por defensor:" + per);
+                    }
                     return;
                 }
                 // "@cancel": el boton de la izquierda (Cancelar, o "Fin de

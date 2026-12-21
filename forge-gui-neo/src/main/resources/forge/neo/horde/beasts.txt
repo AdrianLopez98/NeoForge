@@ -4,10 +4,11 @@ token: 20 g_2_2_bear
 token: 15 g_3_3_beast
 card: 1 Avenger of Zendikar
 card: 1 Craterhoof Behemoth
-card: 2 Howl of the Night Pack
+card: 2 Spellbreaker Behemoth
 card: 2 Wolfir Silverheart
 card: 1 Master of the Wild Hunt
-card: 2 Bearscape
+card: 1 Beastmaster Ascension
+card: 1 Garruk's Horde
 card: 2 Ravenous Baloth
 card: 2 Thragtusk
 card: 1 Garruk's Packleader

@@ -242,6 +242,26 @@ public final class LobbyCheck {
                 lobby.addSlot();
             }
 
+            // -Dneo.lobby.check.horde=true (21-12-2026, Ana): la Horda en red.
+            // Se pone ANTES de que entre el invitado, que es lo normal (el
+            // anfitrion la enciende y luego llega el amigo), y se dice por el
+            // mismo camino que en la partida (NetHorde.Announcer). Los tres
+            // asientos (anfitrion, invitado e IA) son supervivientes; dificil y
+            // a 20 vidas para que la partida quepa en el plazo.
+            final boolean horde = Boolean.getBoolean("neo.lobby.check.horde");
+            final NetHorde.Announcer hordeAnnouncer = new NetHorde.Announcer();
+            if (horde) {
+                final NetHorde h = NetHorde.defaults().withHorde("zombies")
+                        .withLevel(forge.neo.horde.HordeBattle.Level.HARD)
+                        .withLife(forge.neo.horde.HordeBattle.Life.TWENTY);
+                NeoLobby.setHorde(lobby, h);
+                ok &= check("la Horda puesta en la sala", h.equals(NeoLobby.hordeOf(lobby)));
+                final forge.gamemodes.net.event.MessageEvent alone = hordeAnnouncer.next(lobby);
+                ok &= check("al ponerla se dice, firmada con el asiento 0",
+                        alone != null && lobby.getSlot(0).getName().equals(alone.getSource()));
+                forge.gamemodes.net.server.FServerManager.getInstance().broadcast(alone);
+            }
+
             // ---- 2. el invitado, en su propio proceso ----
             final AtomicReference<String> guestResult = new AtomicReference<>();
             // El invitado se llama IGUAL que el anfitrion, y es deliberado:
@@ -269,6 +289,18 @@ public final class LobbyCheck {
             final int guestSeat = seatOf(lobby, LobbySlotType.REMOTE);
             final int hostSeat = seatOf(lobby, LobbySlotType.LOCAL);
             ok &= check("hay un asiento REMOTO y uno LOCAL", guestSeat >= 0 && hostSeat >= 0);
+            if (horde) {
+                // El que entra despues: se llama y lleva lo mismo que el
+                // anfitrion (a proposito, ver arriba), asi que onBuild no le
+                // contesta. Se lo tiene que repetir el Announcer.
+                final forge.gamemodes.net.event.MessageEvent again = hordeAnnouncer.next(lobby);
+                ok &= check("al que entra despues se le repite", again != null);
+                if (again != null) {
+                    forge.gamemodes.net.server.FServerManager.getInstance().broadcast(again);
+                }
+                ok &= check("y una vez basta (" + (hordeAnnouncer.next(lobby) == null) + ")",
+                        hordeAnnouncer.next(lobby) == null);
+            }
 
             // ---- 3. su mazo viaja ----
             //
@@ -476,6 +508,10 @@ public final class LobbyCheck {
                         given == NeoLobby.activeSlots(lobby).size());
             }
 
+            if (horde) {
+                ok &= check("caben los supervivientes", NeoLobby.hordeSeatsOk(lobby));
+            }
+
             System.out.printf(Locale.ROOT, "  Lobby listo: %s%n", NeoLobby.describe(lobby));
             ok &= check("todos listos", lobby.findFirstUnreadySlot() == null);
 
@@ -497,8 +533,12 @@ public final class LobbyCheck {
                     : hostUi.getGameView().getPlayers().size();
             System.out.printf(Locale.ROOT, "  Jugadores en la mesa: %d%n", seated);
             ok &= check(teams || twoHeaded ? "la partida ha arrancado con las dos IA (2 humanos + 2 IA)"
+                            : horde ? "la partida ha arrancado con la Horda (2 humanos + 1 IA + la Horda)"
                             : "la partida ha arrancado CON la IA dentro (2 humanos + 1 IA)",
-                    seated == (teams || twoHeaded ? 4 : 3));
+                    seated == (teams || twoHeaded || horde ? 4 : 3));
+            if (horde) {
+                ok &= checkHordeReachedGame(hostUi);
+            }
             if (twoHeaded) {
                 ok &= checkTwoHeadedReachedGame(hostUi, format == NeoFormat.COMMANDER,
                         lobby.getSlot(guestSeat).getName(), !twoHeadedApart);
@@ -611,6 +651,12 @@ public final class LobbyCheck {
                                 positiveField(res, "turnosDeEquipo"));
                     }
                 }
+                if (horde) {
+                    ok &= check("al invitado le llega a que Horda se juega (" + field(res, "hordaSala", "?") + ")",
+                            "zombies".equals(field(res, "hordaSala", "?")));
+                    ok &= check("y en su mesa reconoce a la Horda (" + field(res, "hordaVista", "?") + ")",
+                            "1".equals(field(res, "hordaVista", "?")));
+                }
                 final String entries = field(res, "registro", "0");
                 ok &= check("el registro del invitado tiene lo que ha pasado (" + entries + " entradas)",
                         !"0".equals(entries) && !"-1".equals(entries));
@@ -625,6 +671,8 @@ public final class LobbyCheck {
             ok &= checkArchenemyRules();
             ok &= checkPlanechaseRules();
             ok &= checkTwoHeadedRules();
+            ok &= checkHordeRules();
+            ok &= checkKinds();
             ok &= checkServerPhrases();
             ok &= checkBuildStamp();
             ok &= checkHostChatHasAName();
@@ -881,6 +929,215 @@ public final class LobbyCheck {
         ok &= check("y se apaga deshaciendo las parejas (" + teams(l) + ")",
                 !NeoLobby.twoHeadedOn(l) && "0,1,2,3".equals(teams(l)));
         return ok;
+    }
+
+    /**
+     * Que la partida que monta la sala con la Horda la lleva dentro: un
+     * jugador que es la Horda (por su carta de reglas, {@code HordeFace.isHorde}),
+     * la ultima del orden de asientos, contra todos, y los demas en el mismo
+     * equipo con las vidas de la sala.
+     */
+    private static boolean checkHordeReachedGame(final NeoMatchUI hostUi) {
+        final forge.game.GameView gv = hostUi.getGameView();
+        if (gv == null || gv.getPlayers() == null) {
+            return check("hay partida para mirar la Horda", false);
+        }
+        PlayerView hordePlayer = null;
+        int hordes = 0;
+        // La carta de reglas entra en la zona de mando DESPUES de abrir la mesa
+        // (openView llega antes de repartir): se le dan unos segundos.
+        for (int tries = 0; tries < 50 && hordes == 0; tries++) {
+            for (final PlayerView p : gv.getPlayers()) {
+                if (forge.neo.horde.HordeFace.isHorde(p)) {
+                    hordes++;
+                    hordePlayer = p;
+                }
+            }
+            if (hordes == 0) {
+                try {
+                    Thread.sleep(200);
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        boolean ok = check("hay UNA Horda en la mesa (" + hordes + ")", hordes == 1);
+        if (hordePlayer == null) {
+            return false;
+        }
+        boolean team = true;
+        boolean lives = true;
+        for (final PlayerView p : gv.getPlayers()) {
+            if (p.getId() == hordePlayer.getId()) {
+                continue;
+            }
+            // Por los rivales y no por sharesTeamWith, que solo vale en
+            // Two-Headed Giant (SharedTeam): un equipo normal no lo publica.
+            final int rivals = p.getOpponents().size();
+            final boolean againstHorde = p.getOpponents().contains(hordePlayer);
+            System.out.printf(Locale.ROOT, "  %s: %d rival(es), %d vidas, Horda rival=%s%n",
+                    p.getName(), rivals, p.getLife(), againstHorde);
+            team &= rivals == 1 && againstHorde;
+            lives &= p.getLife() <= 20;
+        }
+        ok &= check("los tres supervivientes en el mismo equipo, contra la Horda", team);
+        ok &= check("con las vidas de la sala (20 o menos)", lives);
+        final int library = hordePlayer.getZoneSize(forge.game.zone.ZoneType.Library);
+        System.out.printf(Locale.ROOT, "  La Horda: %s, %d cartas en la biblioteca%n",
+                hordePlayer.getName(), library);
+        // 45 cartas, y crece con los supervivientes (HordeBattle.growth).
+        ok &= check("y su biblioteca ha crecido con los supervivientes (" + library + " > 45)", library > 45);
+        return ok;
+    }
+
+    /**
+     * <b>La Horda en la sala, en frio</b> (21-12-2026): va sola (quita y la
+     * quitan Archenemy, Planechase y Two-Headed Giant), cambiar de modo la
+     * conserva si el modo la admite, el mensaje del chat va y vuelve, solo
+     * cuenta el del anfitrion, y {@code NetHorde.seat} sienta a la Horda la
+     * ultima con todo puesto.
+     */
+    private static boolean checkHordeRules() {
+        final ServerGameLobby l = new ServerGameLobby();
+        l.getSlot(1).setType(LobbySlotType.AI);
+        NeoLobby.setFormat(l, NeoFormat.COMMANDER);
+        boolean ok = check("Horda: apagada de salida", NeoLobby.hordeOf(l) == null);
+        final NetHorde h = NetHorde.defaults().withHorde("goblins")
+                .withLevel(forge.neo.horde.HordeBattle.Level.EASY)
+                .withSize(forge.neo.horde.HordeBattle.Size.MEDIUM)
+                .withLife(forge.neo.horde.HordeBattle.Life.TWENTY);
+        NeoLobby.setHorde(l, h);
+        ok &= check("Horda: se enciende", h.equals(NeoLobby.hordeOf(l)));
+        NeoLobby.setPlanechase(l, true);
+        ok &= check("poner Planechase la quita", NeoLobby.planechaseOn(l) && NeoLobby.hordeOf(l) == null);
+        NeoLobby.setHorde(l, h);
+        ok &= check("y ponerla quita Planechase", !NeoLobby.planechaseOn(l) && NeoLobby.hordeOf(l) != null);
+        NeoLobby.setArchenemy(l, NeoLobby.Archenemy.ALL);
+        ok &= check("Archenemy la quita", NeoLobby.hordeOf(l) == null);
+        NeoLobby.setHorde(l, h);
+        ok &= check("y ponerla quita Archenemy", NeoLobby.archenemyOf(l) == NeoLobby.Archenemy.OFF);
+        l.addSlot();
+        l.getSlot(2).setType(LobbySlotType.AI);
+        l.addSlot();
+        l.getSlot(3).setType(LobbySlotType.AI);
+        NeoLobby.setHorde(l, null);
+        for (int i = 0; i < 4; i++) {
+            l.getSlot(i).setTeam(0);
+        }
+        NeoLobby.setHorde(l, h);
+        ok &= check("todos en el mismo equipo a mano: ponerla los deshace (" + teams(l) + ")",
+                "0,1,2,3".equals(teams(l)));
+        NeoLobby.setTwoHeaded(l, true);
+        ok &= check("Two-Headed Giant la quita", NeoLobby.twoHeadedOn(l) && NeoLobby.hordeOf(l) == null);
+        NeoLobby.setHorde(l, h);
+        ok &= check("y ponerla quita Two-Headed Giant, con las parejas (" + teams(l) + ")",
+                !NeoLobby.twoHeadedOn(l) && "0,1,2,3".equals(teams(l)));
+        NeoLobby.setFormat(l, NeoFormat.ESTANDAR);
+        ok &= check("pasar a Estandar la conserva", h.equals(NeoLobby.hordeOf(l)));
+        NeoLobby.setFormat(l, NeoFormat.MOMIR);
+        ok &= check("en Momir no hay Horda", NeoLobby.hordeOf(l) == null && !NeoLobby.hordeAllowed(NeoFormat.MOMIR));
+        NeoLobby.setFormat(l, NeoFormat.COMMANDER);
+        NeoLobby.setHorde(l, h);
+        ok &= check("con cuatro supervivientes, vale", NeoLobby.hordeSeatsOk(l));
+        l.addSlot();
+        l.getSlot(4).setType(LobbySlotType.AI);
+        ok &= check("con cinco, no", !NeoLobby.hordeSeatsOk(l));
+        l.setLimitedMode(true);
+        ok &= check("pero en un draft la Horda no se juega y no bloquea", NeoLobby.hordeSeatsOk(l));
+        l.setLimitedMode(false);
+
+        // El mensaje del chat, ida y vuelta, y quien lo puede decir.
+        ok &= check("el mensaje va y vuelve igual", h.equals(NetHorde.parse(NetHorde.message(h))));
+        ok &= check("y el de apagarla se lee como apagada",
+                NetHorde.isMessage(NetHorde.message(null)) && NetHorde.parse(NetHorde.message(null)) == null);
+        ok &= check("una horda que no existe no se lee", NetHorde.parse("[neoforge-horde:nadie|NORMAL|SHORT|FORTY]") == null);
+        final ServerGameLobby guest = new ServerGameLobby();
+        final String hostName = guest.getSlot(0).getName();
+        ok &= check("una linea normal no es de la Horda",
+                !NeoLobby.readHordeMessage(guest, new forge.gamemodes.net.ChatMessage(hostName, "hola"), false));
+        ok &= check("la de otro se traga pero no cuenta",
+                NeoLobby.readHordeMessage(guest, new forge.gamemodes.net.ChatMessage(hostName + "x", NetHorde.message(h)), false)
+                        && NeoLobby.hordeOf(guest) == null);
+        NeoLobby.readHordeMessage(guest, new forge.gamemodes.net.ChatMessage(hostName, NetHorde.message(h)), false);
+        ok &= check("la del anfitrion (asiento 0) si", h.equals(NeoLobby.hordeOf(guest)));
+        NeoLobby.readHordeMessage(guest, new forge.gamemodes.net.ChatMessage(hostName + " (Host)", NetHorde.message(null)), false);
+        ok &= check("y la de apagarla la apaga", NeoLobby.hordeOf(guest) == null);
+
+        // seat(): lo que recibe NetHostedMatch.
+        final List<forge.game.player.RegisteredPlayer> players = new ArrayList<>();
+        final Deck deck = hordeTestDeck();
+        for (int i = 0; i < 3; i++) {
+            players.add(new forge.game.player.RegisteredPlayer(deck));
+        }
+        final List<forge.game.player.RegisteredPlayer> seated =
+                h.seat(players, NeoFormat.ESTANDAR, new java.util.Random(7));
+        final forge.game.player.RegisteredPlayer last = seated.get(seated.size() - 1);
+        boolean survivors = true;
+        for (int i = 0; i < 3; i++) {
+            final forge.game.player.RegisteredPlayer p = seated.get(i);
+            survivors &= p == players.get(i) && p.getStartingLife() == 20
+                    && p.getTeamNumber() == seated.get(0).getTeamNumber();
+        }
+        ok &= check("seat: los tres supervivientes delante, a 20 y en el mismo equipo", seated.size() == 4 && survivors);
+        ok &= check("y la Horda la ULTIMA, en otro equipo, IA, sin mano y con su carta de reglas",
+                last.getTeamNumber() != seated.get(0).getTeamNumber()
+                        && last.getPlayer() != null && !(last.getPlayer() instanceof forge.player.LobbyPlayerHuman)
+                        && last.getStartingHand() == 0 && last.getExtraCardsInCommandZone() != null
+                        && last.getExtraCardsInCommandZone().iterator().hasNext());
+        final int cards = last.getDeck().getMain().countAll();
+        ok &= check("con la Horda MEDIUM crecida por tres (" + cards + " > 60)", cards > 60);
+        ok &= check("y el primer turno, al primero",
+                seated.get(0).getExtraCardsInCommandZone() != null && seated.get(0).getExtraCardsInCommandZone().iterator().hasNext()
+                        && (seated.get(1).getExtraCardsInCommandZone() == null
+                                || !seated.get(1).getExtraCardsInCommandZone().iterator().hasNext()));
+        return ok;
+    }
+
+    /**
+     * <b>El tipo de partida</b> (21-12-2026): que se deduce bien de la sala,
+     * que pasar de uno a otro quita lo del anterior, y que un evento montado no
+     * se tira por cambiar de casilla.
+     */
+    private static boolean checkKinds() {
+        final ServerGameLobby l = new ServerGameLobby();
+        l.getSlot(1).setType(LobbySlotType.AI);
+        l.addSlot();
+        l.getSlot(2).setType(LobbySlotType.AI);
+        l.addSlot();
+        l.getSlot(3).setType(LobbySlotType.AI);
+        NeoLobby.setFormat(l, NeoFormat.COMMANDER);
+        boolean ok = check("tipo: todos contra todos de salida", NeoLobby.kindOf(l) == NeoLobby.Kind.FREE);
+        NeoLobby.setPlanechase(l, true);
+        ok &= check("Planechase no cambia el tipo", NeoLobby.kindOf(l) == NeoLobby.Kind.FREE);
+        for (final NeoLobby.Kind k : new NeoLobby.Kind[] {NeoLobby.Kind.ARCHENEMY, NeoLobby.Kind.HORDE,
+                NeoLobby.Kind.TWO_HEADED, NeoLobby.Kind.ARCHENEMY, NeoLobby.Kind.FREE}) {
+            NeoLobby.setKind(l, k);
+            ok &= check("tipo " + k + ": " + NeoLobby.describe(l), NeoLobby.kindOf(l) == k
+                    && (k == NeoLobby.Kind.HORDE) == (NeoLobby.hordeOf(l) != null)
+                    && (k == NeoLobby.Kind.TWO_HEADED) == NeoLobby.twoHeadedOn(l)
+                    && (k == NeoLobby.Kind.ARCHENEMY) == (NeoLobby.archenemyOf(l) != NeoLobby.Archenemy.OFF));
+        }
+        ok &= check("Planechase solo donde combina",
+                NeoLobby.planechaseFits(l, NeoFormat.COMMANDER) && !NeoLobby.kindAllowed(NeoLobby.Kind.HORDE, NeoFormat.MOMIR));
+        NeoLobby.setKind(l, NeoLobby.Kind.HORDE);
+        ok &= check("y con la Horda no", !NeoLobby.planechaseFits(l, NeoFormat.COMMANDER));
+        NeoLobby.setKind(l, NeoLobby.Kind.EVENT);
+        ok &= check("elegir draft limpia la sala (sin montar sigue siendo todos contra todos)",
+                NeoLobby.kindOf(l) == NeoLobby.Kind.FREE && !NeoLobby.planechaseOn(l) && NeoLobby.hordeOf(l) == null);
+        l.setLimitedMode(true);
+        ok &= check("con el evento montado, el tipo es el draft", NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT);
+        NeoLobby.setKind(l, NeoLobby.Kind.HORDE);
+        ok &= check("y otra casilla no lo tira", NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT && NeoLobby.hordeOf(l) == null);
+        l.setLimitedMode(false);
+        return ok;
+    }
+
+    /** Un mazo de 60 cualquiera para los supervivientes de {@link #checkHordeRules}. */
+    private static Deck hordeTestDeck() {
+        final Deck d = new Deck("superviviente");
+        d.getMain().add(FModel.getMagicDb().getCommonCards().getCard("Mountain"), 60);
+        return d;
     }
 
     /**

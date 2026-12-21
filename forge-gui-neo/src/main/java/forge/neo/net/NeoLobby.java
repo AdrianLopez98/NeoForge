@@ -142,6 +142,7 @@ public final class NeoLobby {
     /** Cierra el servidor. Idempotente: se puede llamar sin estar hospedando. */
     public static void stopHosting() {
         hostingLobby = false;
+        hordeLobby = new java.lang.ref.WeakReference<>(null);
         // HostingServer y no FServerManager.isHosting(), que Forge quito el
         // 10-10-2026 (#12181, "Fix netplay host bugs"). Ademas es estatico y
         // no crea el singleton con sus hilos de netty solo para preguntar.
@@ -368,6 +369,11 @@ public final class NeoLobby {
         // Two-Headed Giant tambien, pero clearVariants NO toca los equipos: si
         // el modo nuevo no lo admite, las parejas se deshacen a mano.
         final boolean twoHeaded = twoHeadedOn(lobby) && twoHeadedAllowed(format);
+        // La Horda no es una variante de Forge (no se la lleva clearVariants):
+        // se quita a mano si el modo nuevo no la admite.
+        if (hordeOf(lobby) != null && !hordeAllowed(format)) {
+            setHorde(lobby, null);
+        }
         if (twoHeadedOn(lobby) && !twoHeaded) {
             resetTeams(lobby);
         }
@@ -405,6 +411,216 @@ public final class NeoLobby {
         if (twoHeaded && !twoHeadedOn(lobby)) {
             setTwoHeaded(lobby, true);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // El tipo de partida (21-12-2026, Ana: "es un batiburrillo de opciones")
+    // ------------------------------------------------------------------
+
+    /**
+     * <b>Que tipo de partida es</b>, la pregunta grande de la sala. Antes cada
+     * variante era una fila con su si/no, todas a la vez y con el draft al
+     * lado, sin decir cuales iban juntas. Ahora se elige UNA, y debajo solo sale
+     * lo que pide. Planechase no es un tipo: se suma a {@link #FREE} y a
+     * {@link #ARCHENEMY}, que es con lo que combina.
+     *
+     * <p><b>No es estado nuevo</b>: se deduce de lo que ya tiene la sala
+     * ({@link #kindOf}), asi que viaja solo y el invitado lo lee igual que el
+     * anfitrion.
+     */
+    public enum Kind {
+        FREE, TWO_HEADED, ARCHENEMY, HORDE, EVENT
+    }
+
+    /** El tipo de partida de la sala, a partir de lo que tiene puesto. */
+    public static Kind kindOf(final GameLobby lobby) {
+        if (lobby == null) {
+            return Kind.FREE;
+        }
+        if (NeoNetEvent.isLimited(lobby) || NeoNetEvent.viewOf(lobby) != null) {
+            return Kind.EVENT;
+        }
+        if (twoHeadedOn(lobby)) {
+            return Kind.TWO_HEADED;
+        }
+        if (archenemyOf(lobby) != Archenemy.OFF) {
+            return Kind.ARCHENEMY;
+        }
+        return hordeOf(lobby) != null ? Kind.HORDE : Kind.FREE;
+    }
+
+    /** Si ese tipo se puede jugar en ese formato. El draft no tiene formato: lo pone el evento. */
+    public static boolean kindAllowed(final Kind kind, final NeoFormat format) {
+        switch (kind) {
+            case TWO_HEADED:
+                return twoHeadedAllowed(format);
+            case ARCHENEMY:
+                return archenemyAllowed(format);
+            case HORDE:
+                return hordeAllowed(format);
+            default:
+                return true;
+        }
+    }
+
+    /**
+     * Pasa la sala a ese tipo. <b>Solo el anfitrion.</b> Quita lo del anterior,
+     * pero no toca un evento de limitado: tirar un draft a medias es cosa de su
+     * boton ("Descartar"), no de un clic en otra casilla. Con {@link Kind#EVENT}
+     * solo se limpia la sala: el evento lo monta su asistente.
+     */
+    public static void setKind(final GameLobby lobby, final Kind kind) {
+        if (lobby == null || kindOf(lobby) == Kind.EVENT) {
+            return;
+        }
+        switch (kind) {
+            case TWO_HEADED:
+                setTwoHeaded(lobby, true);
+                break;
+            case ARCHENEMY:
+                if (archenemyOf(lobby) == Archenemy.OFF) {
+                    setArchenemy(lobby, Archenemy.ONE);
+                }
+                break;
+            case HORDE:
+                if (hordeOf(lobby) == null) {
+                    setHorde(lobby, NetHorde.defaults());
+                }
+                break;
+            default:
+                if (archenemyOf(lobby) != Archenemy.OFF) {
+                    setArchenemy(lobby, Archenemy.OFF);
+                }
+                if (twoHeadedOn(lobby)) {
+                    setTwoHeaded(lobby, false);
+                }
+                setHorde(lobby, null);
+                if (kind == Kind.EVENT) {
+                    // En un draft no hay planos (ver toLimited en la pantalla).
+                    setPlanechase(lobby, false);
+                }
+                break;
+        }
+    }
+
+    /** Si Planechase se puede sumar a la partida: a los tipos con los que combina y en un formato que lo admite. */
+    public static boolean planechaseFits(final GameLobby lobby, final NeoFormat format) {
+        final Kind k = kindOf(lobby);
+        return (k == Kind.FREE || k == Kind.ARCHENEMY) && planechaseAllowed(format);
+    }
+
+    // ------------------------------------------------------------------
+    // La Horda en la sala (21-12-2026, Ana)
+    // ------------------------------------------------------------------
+
+    /**
+     * La Horda de cada sala: en el anfitrion, la que ha puesto; en el invitado,
+     * la que le ha dicho el anfitrion por el chat ({@link #readHordeMessage}).
+     * No es una variante de Forge, asi que no viaja en {@code GameLobbyData}:
+     * ver {@link NetHorde}.
+     */
+    private static final java.util.Map<GameLobby, NetHorde> HORDE =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** La sala que hospedamos con la Horda puesta, para {@link NetHostedMatch}. */
+    private static volatile java.lang.ref.WeakReference<GameLobby> hordeLobby =
+            new java.lang.ref.WeakReference<>(null);
+
+    /** A que Horda se juega en esa sala, o null si no se juega contra la Horda. */
+    public static NetHorde hordeOf(final GameLobby lobby) {
+        return lobby == null ? null : HORDE.get(lobby);
+    }
+
+    /**
+     * Los modos con mazo propio, como en la Horda de un jugador
+     * ({@code HordeBattle.formats}). En Momir y MoJhoSto no: sin mazo no hay
+     * superviviente que defender.
+     */
+    public static boolean hordeAllowed(final NeoFormat format) {
+        return format != null && needsDeck(format) && forge.neo.horde.HordeBattle.formats().contains(format);
+    }
+
+    /**
+     * Pone, cambia o quita (null) la Horda. <b>Solo el anfitrion</b>, y quien
+     * lo cuente a los invitados es quien la ha puesto
+     * ({@code NeoOnline.announceHorde}). Va sola: fuera Archenemy, Planechase y
+     * Two-Headed Giant, como cada uno de ellos con los demas.
+     */
+    public static void setHorde(final GameLobby lobby, final NetHorde horde) {
+        if (horde == null) {
+            HORDE.remove(lobby);
+            return;
+        }
+        if (archenemyOf(lobby) != Archenemy.OFF) {
+            setArchenemy(lobby, Archenemy.OFF);
+        }
+        if (planechaseOn(lobby)) {
+            lobby.removeVariant(GameType.Planechase);
+        }
+        dropTwoHeaded(lobby);
+        // Los equipos que se hubieran puesto a mano, fuera: con la Horda el
+        // desplegable desaparece (todos son supervivientes) y no habria forma
+        // de deshacerlos. Y "todos en el mismo equipo", que es lo que uno
+        // pone antes de encontrar el interruptor, Forge no deja empezarlo.
+        resetTeams(lobby);
+        HORDE.put(lobby, horde);
+        hordeLobby = new java.lang.ref.WeakReference<>(lobby);
+    }
+
+    private static void dropHorde(final GameLobby lobby) {
+        HORDE.remove(lobby);
+    }
+
+    /** La sala que hospedamos con la Horda puesta, o null. Para {@link NetHostedMatch}. */
+    static GameLobby hostedHordeLobby() {
+        final GameLobby l = hordeLobby.get();
+        return l != null && isHostingLobby() && hordeOf(l) != null && !NeoNetEvent.isLimited(l) ? l : null;
+    }
+
+    /**
+     * Si caben los supervivientes: de dos (la sala no empieza con menos) a
+     * {@link NetHorde#MAX_SURVIVORS}, como la Horda de un jugador con sus
+     * aliados. Con mas, la Horda no esta medida.
+     */
+    public static boolean hordeSeatsOk(final GameLobby lobby) {
+        // En un draft o un sellado la Horda no se juega (hostedHordeLobby): no
+        // puede ser ella la que no deje empezar.
+        return NeoNetEvent.isLimited(lobby) || activeSlots(lobby).size() <= NetHorde.MAX_SURVIVORS;
+    }
+
+    /**
+     * Si esa linea de chat dice a que Horda se juega: entonces no es para
+     * ensenyarla, y en el invitado se apunta. Solo vale la del ANFITRION, que
+     * es el asiento 0 (lo que escribe el anfitrion lo reparte su servidor con
+     * su nombre a secas, {@code NeoOnline.say}). Un invitado que se llamara
+     * igual solo podria cambiar lo que se LEE en la sala: la Horda de verdad la
+     * monta el anfitrion con la suya ({@code NetHostedMatch.withHorde}).
+     *
+     * @return si la linea era una de estas (y hay que tragarsela)
+     */
+    public static boolean readHordeMessage(final GameLobby lobby, final ChatMessage message,
+                                           final boolean host) {
+        if (message == null || !NetHorde.isMessage(message.getMessage())) {
+            return false;
+        }
+        final String source = message.getSource();
+        if (!host && lobby != null && source != null && fromHost(lobby, source)) {
+            final NetHorde h = NetHorde.parse(message.getMessage());
+            if (h == null) {
+                HORDE.remove(lobby);
+            } else {
+                HORDE.put(lobby, h);
+            }
+        }
+        return true;
+    }
+
+    private static boolean fromHost(final GameLobby lobby, final String source) {
+        if (source.endsWith(" (Host)")) {
+            return true;
+        }
+        final LobbySlot first = lobby.getNumberOfSlots() > 0 ? lobby.getSlot(0) : null;
+        return first != null && source.equals(first.getName());
     }
 
     // ------------------------------------------------------------------
@@ -460,6 +676,7 @@ public final class NeoLobby {
         if (planechaseOn(lobby)) {
             lobby.removeVariant(GameType.Planechase);
         }
+        dropHorde(lobby);
         lobby.applyVariant(GameType.TwoHeadedGiant);
     }
 
@@ -519,6 +736,7 @@ public final class NeoLobby {
             // Forge quita Two-Headed Giant del conjunto pero NO los equipos:
             // sin esto se jugaria un 2 contra 2 normal con las parejas puestas.
             dropTwoHeaded(lobby);
+            dropHorde(lobby);
             lobby.applyVariant(GameType.Planechase);
         } else {
             lobby.removeVariant(GameType.Planechase);
@@ -653,6 +871,7 @@ public final class NeoLobby {
         if (mode != Archenemy.OFF) {
             // Como en setPlanechase: Forge quita la variante, no las parejas.
             dropTwoHeaded(lobby);
+            dropHorde(lobby);
         }
         lobby.removeVariant(GameType.Archenemy);
         lobby.removeVariant(GameType.ArchenemyRumble);

@@ -1800,6 +1800,23 @@ et}) y no se tocan.
             });
             r.play();
         }
+        // -Dneo.home.renameDragAt=ms: abre "Renombrar" del elegido y, 800 ms
+        // despues, pulsa en el campo, arrastra hasta FUERA de la ventana y
+        // suelta, como al seleccionar el nombre de derecha a izquierda (Discord,
+        // 21-12-2026: el dialogo se cerraba). No cambia el disco.
+        final long dragAt = Long.getLong("neo.home.renameDragAt", -1L);
+        if (dragAt >= 0 && selected != null && canRename(selected)) {
+            final javafx.animation.PauseTransition r = new javafx.animation.PauseTransition(
+                    javafx.util.Duration.millis(dragAt));
+            r.setOnFinished(e -> {
+                askRename(selected);
+                final javafx.animation.PauseTransition d = new javafx.animation.PauseTransition(
+                        javafx.util.Duration.millis(800));
+                d.setOnFinished(x -> javafx.application.Platform.runLater(this::dragOutOfRenameTest));
+                d.play();
+            });
+            r.play();
+        }
         // -Dneo.home.duplicateTo=X / -Dneo.home.notesSet=texto (| = salto):
         // duplica el elegido o le pone notas por el camino del dialogo. CAMBIAN
         // EL DISCO: solo con un -Dneo.dataDir de prueba. -Dneo.home.moreMenuAt=ms
@@ -2063,6 +2080,50 @@ et}) y no se tocan.
             return;
         }
         fillGrid();
+    }
+
+    /** Ver -Dneo.home.renameDragAt. */
+    private void dragOutOfRenameTest() {
+        final javafx.scene.Scene scene = getScene();
+        final javafx.scene.Node field = overlay.lookup(".text-field");
+        if (scene == null || field == null) {
+            System.out.println("[renombrar] no hay campo de texto");
+            return;
+        }
+        final javafx.geometry.Bounds b = field.localToScene(field.getBoundsInLocal());
+        final javafx.geometry.Point2D a = new javafx.geometry.Point2D(b.getMaxX() - 6, b.getCenterY());
+        final javafx.geometry.Point2D out = new javafx.geometry.Point2D(8, b.getCenterY());
+        testMouse(scene, javafx.scene.input.MouseEvent.MOUSE_MOVED, a, false);
+        testMouse(scene, javafx.scene.input.MouseEvent.MOUSE_PRESSED, a, true);
+        testMouse(scene, javafx.scene.input.MouseEvent.MOUSE_DRAGGED,
+                new javafx.geometry.Point2D((a.getX() + out.getX()) / 2, a.getY()), true);
+        testMouse(scene, javafx.scene.input.MouseEvent.MOUSE_DRAGGED, out, true);
+        testMouse(scene, javafx.scene.input.MouseEvent.MOUSE_RELEASED, out, false);
+        System.out.println("[renombrar] tras arrastrar fuera, el dialogo sigue: " + overlay.isShowing());
+        // Y un clic de verdad en el fondo, que si lo tiene que cerrar.
+        testMouse(scene, javafx.scene.input.MouseEvent.MOUSE_PRESSED, out, true);
+        testMouse(scene, javafx.scene.input.MouseEvent.MOUSE_RELEASED, out, false);
+        System.out.println("[renombrar] tras un clic en el fondo, el dialogo sigue: " + overlay.isShowing());
+    }
+
+    /** Un evento de raton por la escena, como uno de verdad (la escena genera el clic). */
+    private static void testMouse(final javafx.scene.Scene scene,
+            final javafx.event.EventType<javafx.scene.input.MouseEvent> type,
+            final javafx.geometry.Point2D p, final boolean down) {
+        final javafx.stage.Window w = scene.getWindow();
+        final boolean moved = type == javafx.scene.input.MouseEvent.MOUSE_MOVED;
+        final javafx.scene.input.MouseEvent e = new javafx.scene.input.MouseEvent(type, p.getX(), p.getY(),
+                w.getX() + scene.getX() + p.getX(), w.getY() + scene.getY() + p.getY(),
+                moved ? javafx.scene.input.MouseButton.NONE : javafx.scene.input.MouseButton.PRIMARY,
+                moved ? 0 : 1, false, false, false, false, down, false, false, false, false, false, null);
+        try {
+            final java.lang.reflect.Method process = javafx.scene.Scene.class
+                    .getDeclaredMethod("processMouseEvent", javafx.scene.input.MouseEvent.class);
+            process.setAccessible(true);
+            process.invoke(scene, e);
+        } catch (final ReflectiveOperationException ex) {
+            System.out.println("[renombrar] no puedo simular el raton: " + ex);
+        }
     }
 
     private void askRename(final Deck deck) {

@@ -27,20 +27,33 @@ public class Overlay extends StackPane {
         setManaged(false);
         // Traga los clicks que no vayan al dialogo.
         setPickOnBounds(true);
+        // Donde EMPEZO el clic. JavaFX manda el MOUSE_CLICKED al antepasado
+        // comun de donde se pulso y donde se solto: pulsar en el campo de un
+        // dialogo, arrastrar para seleccionar el texto y soltar fuera le llega
+        // a ESTA capa como si se hubiera clicado el fondo (Discord, 21-12-2026:
+        // "the modal closes before the user can type"). En el filtro, que va
+        // antes que nadie: un campo de texto se come su MOUSE_PRESSED.
+        addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+                e -> pressedInside = e.getTarget() != this);
         setOnMouseClicked(e -> {
             e.consume();
+            final boolean startedInside = pressedInside;
+            pressedInside = false;
             // SOLO cuenta como "click fuera" si de verdad se ha clicado el
             // fondo. Un click en un boton del dialogo BURBUJEA hasta aqui, y
             // sin esta comprobacion se trataba tambien como click de fondo: si
             // ese boton abria otro dialogo, el mismo click lo cerraba acto
             // seguido. Sintoma real: "cambiar edicion no hace nada".
-            if (e.getTarget() == this && onBackgroundClick != null) {
+            if (e.getTarget() == this && !startedInside && onBackgroundClick != null) {
                 onBackgroundClick.run();
             }
         });
     }
 
     private Runnable onBackgroundClick;
+
+    /** El ultimo clic empezo dentro del dialogo (ver el constructor). */
+    private boolean pressedInside;
 
     /**
      * Que hacer al clicar fuera del contenido.
@@ -96,9 +109,24 @@ public class Overlay extends StackPane {
 
     /** Muestra un dialogo centrado. */
     public void show(final Region content) {
+        showWith(content, !peekOnRequest);
+    }
+
+    /**
+     * Como {@link #show}, y ESTE dialogo se puede apartar para mirar la mesa
+     * aunque la capa solo lo ofrezca a quien lo pide ({@link #setPeekOnRequest}).
+     * Lo usa el reparto del ataque (Ana, 20-12-2026: <i>"que sea accesible el
+     * ver las mesas de los rivales a los que vas a atacar"</i>).
+     */
+    public void showPeekable(final Region content) {
+        showWith(content, true);
+    }
+
+    private void showWith(final Region content, final boolean pill) {
         setPeeking(false);
+        peekNow = peekable && pill;
         getChildren().setAll(content);
-        if (peekable) {
+        if (peekNow) {
             getChildren().add(peekPill);
         }
         setVisible(true);
@@ -108,6 +136,7 @@ public class Overlay extends StackPane {
 
     public void hide() {
         setPeeking(false);
+        peekNow = false;
         getChildren().clear();
         setVisible(false);
         setManaged(false);
@@ -124,6 +153,17 @@ public class Overlay extends StackPane {
      */
     private boolean peekable;
     private boolean peeking;
+    /** Si el dialogo de AHORA lleva la pastilla (ver {@link #setPeekOnRequest}). */
+    private boolean peekNow;
+    /**
+     * La capa del menu lleva de todo (zonas, chat, la pila abierta): ahi la
+     * pastilla solo sale en el dialogo que la pide con {@link #showPeekable}.
+     */
+    private boolean peekOnRequest;
+
+    public void setPeekOnRequest(final boolean on) {
+        this.peekOnRequest = on;
+    }
     private final javafx.scene.control.Label peekPill = new javafx.scene.control.Label();
     private String peekText = "";
     private String backText = "";
@@ -157,7 +197,7 @@ public class Overlay extends StackPane {
      * una pregunta sin contestar.
      */
     public void setPeeking(final boolean on) {
-        if (!peekable || peeking == on) {
+        if (!peekNow || peeking == on) {
             return;
         }
         peeking = on;
@@ -171,6 +211,10 @@ public class Overlay extends StackPane {
         setPickOnBounds(!on);
         peekPill.setText(on ? backText : peekText);
         peekPill.pseudoClassStateChanged(PEEKING, on);
+        // Mirando, mas grande: es lo unico que te devuelve a la pregunta. El
+        // tamanyo va en linea (UiScale), que el CSS no lo pisaria.
+        peekPill.setStyle("");
+        UiScale.fixedFont(peekPill, on ? 15 : 13);
     }
 
     public boolean isPeeking() {

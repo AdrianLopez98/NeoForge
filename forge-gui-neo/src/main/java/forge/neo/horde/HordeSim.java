@@ -37,11 +37,14 @@ final class HordeSim {
     final HordeBattle battle;
     final Game game;
     final Player horde;
+    /** Tu sitio: el que lleva el primer turno. */
     final Player survivor;
+    /** Tu y tus aliados, en el orden en que juegan. */
+    final List<Player> survivors;
 
     /** Lo que no ha cumplido las reglas, con el turno. */
     final List<String> broken = new ArrayList<>();
-    /** Los turnos del superviviente antes del primero de la Horda. -1 si no llego a jugar. */
+    /** Los turnos de los supervivientes (de todos) antes del primero de la Horda. -1 si no llego a jugar. */
     int turnsBeforeHorde = -1;
     /** Si el superviviente jugo el primer turno. */
     boolean survivorFirst;
@@ -59,22 +62,36 @@ final class HordeSim {
     private boolean leftLibrary;
     /** Cuantas cartas han salido de su biblioteca en toda la partida. */
     int revealed;
+    /** Las que NO eran fichas en su primer turno: una por cada vez que revela. */
+    int firstTurnSpells;
+    /** Lo mismo, turno a turno de la Horda: con aliados, una por superviviente EN PIE. */
+    final List<Integer> spellsByHordeTurn = new java.util.concurrent.CopyOnWriteArrayList<>();
     private boolean anyTurn;
     private Consumer<HordeSim> atMain;
 
     HordeSim(final HordeBattle battle, final Deck yours, final NeoFormat format) {
         this.battle = battle;
-        final RegisteredPlayer me = battle.opponent(0, yours, 2);
+        final int seats = battle.survivors() + 1;
+        final List<RegisteredPlayer> seated = new ArrayList<>();
+        final RegisteredPlayer me = battle.human(yours, seats);
         me.setPlayer(GamePlayerUtil.createAiPlayer("Survivor", 0, 0));
-        final RegisteredPlayer it = battle.opponent(1, battle.getDeck(), 2);
-        it.setPlayer(battle.player(1, null));
+        seated.add(me);
+        // Los aliados, y la Horda la ultima: como los sienta NeoGame.
+        final List<Deck> rivals = battle.seatDecks();
+        for (int i = 0; i < rivals.size(); i++) {
+            final RegisteredPlayer p = battle.opponent(i, rivals.get(i), seats);
+            final forge.LobbyPlayer who = battle.player(i, null);
+            p.setPlayer(who != null ? who : GamePlayerUtil.createAiPlayer("Ally " + (i + 1), i + 1, 0));
+            seated.add(p);
+        }
         final GameRules rules = new GameRules(format.getGameType());
         rules.setGamesPerMatch(1);
         rules.setAppliedVariants(battle.variants());
         rules.setWarnAboutAICards(false);
-        game = new Match(rules, Arrays.asList(me, it), "Horde").createGame();
+        game = new Match(rules, seated, "Horde").createGame();
         survivor = game.getPlayers().get(0);
-        horde = game.getPlayers().get(1);
+        horde = game.getPlayers().get(game.getPlayers().size() - 1);
+        survivors = new ArrayList<>(game.getPlayers().subList(0, game.getPlayers().size() - 1));
         game.subscribeToEvents(this);
     }
 
@@ -109,7 +126,7 @@ final class HordeSim {
         if (!finished) {
             stuck = "turno " + turn() + ", " + creatures() + " criaturas suyas, "
                     + survivor.getCardsIn(ZoneType.Battlefield).size() + " permanentes tuyos, pila "
-                    + game.getStack().size() + ", biblioteca " + library();
+                    + game.getStack().size() + ", biblioteca " + library() + stackSources();
         }
         if (crash[0] != null) {
             broken.add("la partida ha reventado: " + crash[0]);
@@ -130,13 +147,15 @@ final class HordeSim {
         return horde.getCreaturesInPlay().size();
     }
 
+    /** Si han ganado los supervivientes: con aliados se gana en equipo, aunque tu hayas caido. */
     boolean survivorWon() {
-        return finished && survivor.hasWon();
+        return finished && horde.hasLost();
     }
 
     @Subscribe
     public void onPhase(final GameEventTurnPhase e) {
-        final boolean mine = e.playerTurn() != null && e.playerTurn().getId() == survivor.getId();
+        // "mine" es de cualquier superviviente: lo que no es turno de la Horda.
+        final boolean mine = e.playerTurn() != null && e.playerTurn().getId() != horde.getId();
         if (e.phase() == PhaseType.UPKEEP) {
             if (!anyTurn) {
                 anyTurn = true;
@@ -194,6 +213,16 @@ final class HordeSim {
                 && e.from().player().getId() == horde.getId()) {
             leftLibrary = true;
             revealed++;
+            if (hordeTurns >= 1 && game.getPhaseHandler().isPlayerTurn(horde) && e.card() != null
+                    && !e.card().getName().startsWith(HordeCards.TOKEN_PREFIX)) {
+                if (hordeTurns == 1) {
+                    firstTurnSpells++;
+                }
+                while (spellsByHordeTurn.size() < hordeTurns) {
+                    spellsByHordeTurn.add(0);
+                }
+                spellsByHordeTurn.set(hordeTurns - 1, spellsByHordeTurn.get(hordeTurns - 1) + 1);
+            }
         }
     }
 
@@ -204,11 +233,16 @@ final class HordeSim {
         }
         attacksSeen += e.attackersMap().size();
         for (final Card c : horde.getCreaturesInPlay()) {
-            if (!c.isAttacking() && !c.isTapped()
-                    && forge.game.combat.CombatUtil.canAttack(c, survivor)
-                    // Con un impuesto (Ghostly Prison) no esta obligada a pagar: 508.1d.
-                    && forge.game.combat.CombatUtil.getAttackCost(game, c, survivor) == null) {
-                broken.add("turno " + turn() + ": " + c + " podia atacar y no ataca");
+            if (c.isAttacking() || c.isTapped()) {
+                continue;
+            }
+            for (final Player s : survivors) {
+                if (!s.hasLost() && forge.game.combat.CombatUtil.canAttack(c, s)
+                        // Con un impuesto (Ghostly Prison) no esta obligada a pagar: 508.1d.
+                        && forge.game.combat.CombatUtil.getAttackCost(game, c, s) == null) {
+                    broken.add("turno " + turn() + ": " + c + " podia atacar y no ataca");
+                    break;
+                }
             }
         }
     }
@@ -223,5 +257,29 @@ final class HordeSim {
                 broken.add("turno " + turn() + ": la Horda bloquea con " + c);
             }
         }
+    }
+
+    /**
+     * De donde sale lo que hay en la pila, por si se queda atascada: los cinco
+     * origenes que mas se repiten. Solo para el aviso de "sin acabar".
+     */
+    private String stackSources() {
+        if (game.getStack().size() < 20) {
+            return "";
+        }
+        final java.util.Map<String, Integer> count = new java.util.HashMap<>();
+        try {
+            for (final forge.game.spellability.SpellAbilityStackInstance si : game.getStack()) {
+                final String who = si.getSourceCard() == null ? "?" : si.getSourceCard().getName()
+                        + " (" + (si.getActivatingPlayer() == null ? "?" : si.getActivatingPlayer().getName()) + ")";
+                count.merge(who, 1, Integer::sum);
+            }
+        } catch (final RuntimeException e) {
+            return " [pila ilegible: " + e + "]";
+        }
+        final StringBuilder out = new StringBuilder(" [pila:");
+        count.entrySet().stream().sorted(java.util.Map.Entry.<String, Integer>comparingByValue().reversed()).limit(5)
+                .forEach(e -> out.append(' ').append(e.getValue()).append("x ").append(e.getKey()).append(';'));
+        return out.append(']').toString();
     }
 }

@@ -692,6 +692,14 @@ public final class NeoGame {
                 .setPlayer(GamePlayerUtil.createAiPlayer());
         ai.setStartingHand(0);
         players.add(ai);
+        // Solo pruebas (-Dneo.puzzle.seats=3): mas asientos de IA, que la
+        // posicion rellena con sus claves p2..., p3... (GameState las entiende).
+        for (int seat = 2; seat < Integer.getInteger("neo.puzzle.seats", 2); seat++) {
+            final RegisteredPlayer extra = new RegisteredPlayer(new Deck())
+                    .setPlayer(GamePlayerUtil.createAiPlayer());
+            extra.setStartingHand(0);
+            players.add(extra);
+        }
 
         System.out.printf(Locale.ROOT, "  Puzzle: %s%n", puzzle.getName());
 

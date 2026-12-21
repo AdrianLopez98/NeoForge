@@ -625,20 +625,34 @@ public class TableScreen extends Pane {
         // que eliges con un tutor depende de lo que hay en ella. Ver Overlay.
         overlay.setPeekable(forge.neo.NeoText.get("overlay.peek"),
                 forge.neo.NeoText.get("overlay.back"));
+        // La del menu, solo el dialogo que lo pide: el reparto del ataque.
+        menuOverlay.setPeekable(forge.neo.NeoText.get("overlay.peek"),
+                forge.neo.NeoText.get("overlay.back"));
+        menuOverlay.setPeekOnRequest(true);
         // Mirar, no jugar: mientras el dialogo esta apartado, el click
         // izquierdo sobre una carta, un jugador o el boton de OK le llegaria
         // al motor como respuesta, y el motor espera la del dialogo. Solo
         // pasa lo que ensenya: abrir zonas, el registro, las pestanyas de
         // rival y la pastilla de volver. El derecho (ampliar) no se toca.
+        //
+        // Apartado el REPARTO DEL ATAQUE (capa del menu) aun menos: lo que se
+        // abre en esa capa (las zonas, el chat, el registro) se llevaria el
+        // reparto por delante, asi que solo pasan la pastilla, la carta
+        // ampliada y las pestanyas de rival. Un clic en una ficha declararia
+        // ese ataque a medias del reparto.
         final javafx.event.EventHandler<MouseEvent> peekGuard = e -> {
-            if (!overlay.isPeeking() || e.getButton() == javafx.scene.input.MouseButton.SECONDARY) {
+            final boolean splitPeek = menuOverlay.isPeeking();
+            if ((!overlay.isPeeking() && !splitPeek) || e.getButton() == javafx.scene.input.MouseButton.SECONDARY) {
                 return;
             }
             final Object t = e.getTarget();
-            if (isInside(t, overlay) || isInside(t, menuOverlay) || isInside(t, zoomOverlay)
+            if (isInside(t, menuOverlay) || isInside(t, zoomOverlay) || isInside(t, opponentTabs)) {
+                return;
+            }
+            if (!splitPeek && (isInside(t, overlay)
                     || isInside(t, logButton) || isInside(t, turnButton) || isInside(t, viewButton) || isInside(t, menuButton)
-                    || isInside(t, chatButton) || isInside(t, opponentTabs)
-                    || isZoneOpener(t)) {
+                    || isInside(t, chatButton)
+                    || isZoneOpener(t))) {
                 return;
             }
             e.consume();
@@ -5257,6 +5271,191 @@ public class TableScreen extends Pane {
         menuOverlay.setOnBackgroundClick(menuOverlay::hide);
         menuOverlay.show(box);
         javafx.application.Platform.runLater(ok::requestFocus);
+    }
+
+    /**
+     * <b>Repartir el ataque de una pila entre los rivales</b> (Discord,
+     * 20-12-2026: <i>"I have 50 2/2 zombies. I would like to attack opponent 1
+     * with 20 zombies and opponent 2 with 30"</i>). Una fila por rival con
+     * cuantas van contra el; nunca suman mas que la pila. Sale con todas
+     * contra {@code preset}, asi que atacar con la pila entera sigue siendo
+     * un clic mas Intro.
+     *
+     * <p>En la capa del menu, como {@link #askPileCount}: es una ayuda nuestra
+     * para contestar, no algo que el motor este esperando (principio 10).
+     *
+     * <p><b>Y se puede mirar a quien vas a atacar</b> (Ana, 20-12-2026: <i>"que
+     * sea accesible el ver las mesas de los rivales a los que vas a atacar. No
+     * que se vean siempre, sino que se puedan consultar"</i>). Bajo cada nombre,
+     * su vida y sus criaturas sin girar, que para casi todos basta. Y si no,
+     * "Ver la mesa" aparta la ventana con lo marcado, como los dialogos del
+     * motor; con las pestanyas de rival, ademas un ojo en cada fila que pone la
+     * mesa de ese rival (con todas a la vista sobra: ya se ven).
+     *
+     * @param names   los rivales, en el orden en que llegan las cuentas
+     * @param details una linea por rival bajo su nombre (o null)
+     * @param preset  el rival que se lleva todas al abrir
+     * @param onLook  poner a la vista la mesa del rival de esa fila (o null)
+     * @param onPick  cuantas contra cada rival, en el orden de {@code names}
+     */
+    public void askAttackSplit(final CardView card, final int total, final java.util.List<String> names,
+            final java.util.List<String> details, final int preset,
+            final java.util.function.IntConsumer onLook, final Consumer<int[]> onPick) {
+        final String name = card == null || card.getCurrentState() == null ? ""
+                : forge.neo.card.CardText.nameOf(card.getCurrentState());
+        final Label heading = new Label(NeoText.get("attack.split.title"));
+        heading.getStyleClass().add("dialog-title");
+        final Label body = new Label(NeoText.get("attack.split.body", name, total));
+        body.getStyleClass().add("dialog-text");
+        body.setWrapText(true);
+        body.setMaxWidth(UiScale.px(520));
+        body.setMinHeight(Region.USE_PREF_SIZE);
+
+        final int rows = names.size();
+        final javafx.scene.control.Slider[] sliders = new javafx.scene.control.Slider[rows];
+        final Label left = new Label();
+        left.getStyleClass().add("dialog-text");
+        final Button ok = new Button();
+        ok.getStyleClass().add("btn-primary");
+        ok.setDefaultButton(true);
+        final boolean[] busy = {false};
+        final Runnable sync = () -> {
+            int sum = 0;
+            for (final javafx.scene.control.Slider s : sliders) {
+                sum += (int) Math.round(s.getValue());
+            }
+            ok.setText(NeoText.get("pile.count.attack", sum));
+            ok.setDisable(sum == 0);
+            left.setText(sum < total ? NeoText.get("attack.split.left", total - sum) : "");
+        };
+        final javafx.scene.layout.GridPane grid = new javafx.scene.layout.GridPane();
+        grid.setHgap(10);
+        grid.setVgap(8);
+        for (int i = 0; i < rows; i++) {
+            final int row = i;
+            final javafx.scene.control.Slider slider =
+                    new javafx.scene.control.Slider(0, total, i == preset ? total : 0);
+            slider.setBlockIncrement(1);
+            slider.setMajorTickUnit(1);
+            slider.setMinorTickCount(0);
+            slider.setSnapToTicks(true);
+            slider.setPrefWidth(UiScale.px(240));
+            sliders[i] = slider;
+            final Label whoName = new Label(names.get(i));
+            whoName.getStyleClass().add("dialog-text");
+            whoName.setMinWidth(Region.USE_PREF_SIZE);
+            final VBox who = new VBox(1, whoName);
+            who.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            if (details != null && i < details.size() && details.get(i) != null) {
+                final Label status = new Label(details.get(i));
+                status.getStyleClass().add("dialog-text");
+                status.setStyle("-fx-text-fill: #8D9AAB; -fx-font-size: 0.85em;");
+                status.setMinWidth(Region.USE_PREF_SIZE);
+                who.getChildren().add(status);
+            }
+            final Label value = new Label();
+            value.getStyleClass().add("dialog-title");
+            value.setMinWidth(UiScale.px(40));
+            value.setAlignment(javafx.geometry.Pos.CENTER);
+            value.setText(Integer.toString((int) Math.round(slider.getValue())));
+            final Button less = new Button("−");
+            final Button more = new Button("+");
+            final Button rest = new Button(NeoText.get("attack.split.rest"));
+            less.getStyleClass().add("btn-secondary");
+            more.getStyleClass().add("btn-secondary");
+            rest.getStyleClass().add("btn-secondary");
+            less.setOnAction(e -> slider.setValue(Math.max(0, Math.round(slider.getValue()) - 1)));
+            more.setOnAction(e -> slider.setValue(Math.round(slider.getValue()) + 1));
+            slider.valueProperty().addListener((o, a, b) -> {
+                if (busy[0]) {
+                    return;
+                }
+                busy[0] = true;
+                // Lo que se suba aqui no puede pasar de lo que dejan las demas.
+                int others = 0;
+                for (int j = 0; j < rows; j++) {
+                    if (j != row) {
+                        others += (int) Math.round(sliders[j].getValue());
+                    }
+                }
+                final long v = Math.min(Math.round(b.doubleValue()), total - others);
+                slider.setValue(Math.max(0, v));
+                value.setText(Long.toString(Math.max(0, v)));
+                busy[0] = false;
+                sync.run();
+            });
+            rest.setOnAction(e -> {
+                // "Las que quedan", y las que tenia esta fila tambien.
+                int others = 0;
+                for (int j = 0; j < rows; j++) {
+                    if (j != row) {
+                        others += (int) Math.round(sliders[j].getValue());
+                    }
+                }
+                slider.setValue(total - others);
+            });
+            grid.addRow(i, who, less, slider, more, value, rest);
+            // El ojo: SU mesa, y la ventana se aparta. Solo con pestanyas.
+            if (onLook != null && !isMultiBoard()) {
+                final Button look = new Button();
+                look.setGraphic(eyeIcon());
+                look.getStyleClass().add("btn-secondary");
+                look.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("overlay.peek")));
+                look.setOnAction(e -> {
+                    onLook.accept(row);
+                    menuOverlay.setPeeking(true);
+                });
+                grid.add(look, 6, i);
+            }
+        }
+        sync.run();
+
+        final Button cancel = new Button(NeoText.get("common.cancel"));
+        cancel.getStyleClass().add("btn-secondary");
+        cancel.setCancelButton(true);
+        cancel.setOnAction(e -> menuOverlay.hide());
+        ok.setOnAction(e -> {
+            menuOverlay.hide();
+            final int[] counts = new int[rows];
+            for (int i = 0; i < rows; i++) {
+                counts[i] = (int) Math.round(sliders[i].getValue());
+            }
+            onPick.accept(counts);
+        });
+        final javafx.scene.layout.Region gap = new javafx.scene.layout.Region();
+        HBox.setHgrow(gap, javafx.scene.layout.Priority.ALWAYS);
+        final HBox footer = new HBox(10, left, gap, cancel, ok);
+        footer.setAlignment(javafx.geometry.Pos.CENTER_RIGHT);
+        final VBox box = new VBox(14, heading, body, grid, footer);
+        box.getStyleClass().add("dialog");
+        box.setPadding(new Insets(22, 26, 20, 26));
+        box.setMaxWidth(Region.USE_PREF_SIZE);
+        box.setMaxHeight(Region.USE_PREF_SIZE);
+        menuOverlay.setOnBackgroundClick(menuOverlay::hide);
+        menuOverlay.showPeekable(box);
+        javafx.application.Platform.runLater(ok::requestFocus);
+    }
+
+    /** Un ojo dibujado (contorno y pupila), del tamanyo del texto de un boton. */
+    private static Node eyeIcon() {
+        final javafx.scene.shape.SVGPath outline = new javafx.scene.shape.SVGPath();
+        outline.setContent("M1 7 C4 1.5 14 1.5 17 7 C14 12.5 4 12.5 1 7 Z");
+        outline.setFill(javafx.scene.paint.Color.TRANSPARENT);
+        outline.setStroke(javafx.scene.paint.Color.web("#E6EBF2"));
+        outline.setStrokeWidth(1.6);
+        final javafx.scene.shape.Circle pupil = new javafx.scene.shape.Circle(9, 7, 2.6,
+                javafx.scene.paint.Color.web("#E6EBF2"));
+        final javafx.scene.Group inner = new javafx.scene.Group(outline, pupil);
+        final double k = UiScale.px(1.0);
+        inner.setScaleX(k);
+        inner.setScaleY(k);
+        // Grupo dentro de grupo: el de fuera mide al de dentro YA escalado.
+        return new javafx.scene.Group(inner);
+    }
+
+    /** El reparto del ataque esta apartado para mirar la mesa. */
+    public boolean isSplitPeeking() {
+        return menuOverlay.isPeeking();
     }
 
     /** Como un click en la mesa, pero sobre una carta que no esta pintada ahi. */

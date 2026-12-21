@@ -60,6 +60,30 @@ public final class HordeFace {
         return imageKey != null && imageKey.startsWith(PREFIX);
     }
 
+    /**
+     * Si ese jugador es la Horda: lleva su carta de reglas en la zona de mando.
+     * Por la carta y no por el nombre, que va traducido y en red lo pone el
+     * idioma del ANFITRION: asi lo reconoce cualquiera, en local, en red (de
+     * anfitrion o de invitado), en Android y en las repeticiones.
+     */
+    public static boolean isHorde(final forge.game.player.PlayerView p) {
+        if (p == null) {
+            return false;
+        }
+        final Iterable<forge.game.card.CardView> command = p.getCards(forge.game.zone.ZoneType.Command);
+        if (command == null) {
+            return false;
+        }
+        for (final forge.game.card.CardView c : command) {
+            final forge.game.card.CardView.CardStateView s = c == null ? null : c.getCurrentState();
+            final String key = s == null ? null : s.getImageKey();
+            if (isKey(key) && !key.startsWith(PREFIX + FIRST)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** La clave de la carta que lleva las reglas de esa horda. */
     static String rulesKey(final Horde horde) {
         return PREFIX + horde.getId();
