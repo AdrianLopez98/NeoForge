@@ -51,7 +51,7 @@ export MAVEN_OPTS="-Dfile.encoding=UTF-8 -Xmx2g"
 #    (<attach>false</attach>) y nosotros usamos el jar normal.
 #  - el .exe de Windows de forge-gui-mobile-dev (launch4j).
 MVN_RAPIDO=(-Dcheckstyle.skip=true -Dassembly.skipAssembly=true -DskipLaunch4j=true)
-(cd "$FORGE" && mvn -B -ntp install -DskipTests "${MVN_RAPIDO[@]}" -pl forge-gui-neo -am)
+(cd "$FORGE" && mvn -B -ntp install -DskipTests -Pweb "${MVN_RAPIDO[@]}" -pl forge-gui-neo -am)
 
 echo "== 4. El programa y sus librerias, en una carpeta plana"
 STAGE="$WORK/stage"

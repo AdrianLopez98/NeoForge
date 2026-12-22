@@ -65,7 +65,7 @@ mkdir C:\neoforge
 cd C:\neoforge
 git clone --filter=blob:none https://github.com/Card-Forge/forge.git
 cd forge
-git checkout 660b3aaef61609545c680090407009683e2f8506
+git checkout 0a1e23d17a47900c3923b0b892ab0bcd6368531a
 ```
 
 > That commit is the `FORGE_REF` in [`.github/workflows/macos.yml`](.github/workflows/macos.yml),
@@ -98,7 +98,7 @@ line by hand, next to the other `<module>` entries.)
 
 ```powershell
 $env:MAVEN_OPTS = "-Dfile.encoding=UTF-8 -Xmx2g"
-mvn -B package -DskipTests -pl forge-gui-neo -am
+mvn -B package -DskipTests -Pweb -pl forge-gui-neo -am
 ```
 
 It has to end with `BUILD SUCCESS`.
@@ -131,7 +131,7 @@ The same steps in a terminal. Pick a folder to work in, for example `~/neoforge`
 mkdir -p ~/neoforge && cd ~/neoforge
 git clone --filter=blob:none https://github.com/Card-Forge/forge.git
 cd forge
-git checkout 660b3aaef61609545c680090407009683e2f8506
+git checkout 0a1e23d17a47900c3923b0b892ab0bcd6368531a
 
 # 2. NeoForge's module, inside Forge
 cd ~/neoforge
@@ -145,7 +145,7 @@ grep -c '<module>forge-gui-neo</module>' pom.xml
 
 # 4. build (has to end with BUILD SUCCESS)
 export MAVEN_OPTS="-Dfile.encoding=UTF-8 -Xmx2g"
-mvn -B package -DskipTests -pl forge-gui-neo -am
+mvn -B package -DskipTests -Pweb -pl forge-gui-neo -am
 ```
 
 Then, to play:
