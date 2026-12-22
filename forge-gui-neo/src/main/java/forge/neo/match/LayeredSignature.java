@@ -152,6 +152,17 @@ public final class LayeredSignature implements SignatureMotion {
     // ==================================================================
 
     /** Como se mueve lo que cruza la pantalla. */
+    /** Los numeros de 0 a n-1, barajados con esa semilla. */
+    static int[] shuffled(final int n, final Random r) {
+        final int[] p = new int[n];
+        for (int i = 0; i < n; i++) {
+            final int j = r.nextInt(i + 1);
+            p[i] = p[j];
+            p[j] = i;
+        }
+        return p;
+    }
+
     enum Flow { FALL, RISE, LEFT, RIGHT }
 
     /**
@@ -174,6 +185,8 @@ public final class LayeredSignature implements SignatureMotion {
         private final double[] len;
         private final double[] delay;
         private final boolean[] front;
+        /** Lo cerca que esta de quien mira: 0 al fondo, 1 delante. */
+        private final double[] near;
 
         Drift(final int n, final Flow flow, final double size, final double frontShare, final boolean spin,
                 final boolean flap, final long seed, final SignatureSprite... sprites) {
@@ -192,19 +205,26 @@ public final class LayeredSignature implements SignatureMotion {
             len = new double[n];
             delay = new double[n];
             front = new boolean[n];
+            near = new double[n];
             final Random r = new Random(seed);
+            final int[] perm = shuffled(n, r);
             for (int i = 0; i < n; i++) {
-                x0[i] = r.nextDouble();
+                // Lo cercano es grande, va deprisa y pasa por delante de la carta;
+                // lo lejano, pequenyo, lento y apagado. Repartido, no al azar: con
+                // veinte cosas, el azar deja huecos.
+                final double z = near[i] = (perm[i] + r.nextDouble()) / n;
+                x0[i] = (i + r.nextDouble()) / n;
                 y0[i] = r.nextDouble();
-                speed[i] = 0.22 + r.nextDouble() * 0.2;
+                speed[i] = 0.17 + 0.27 * z;
                 sway[i] = 0.01 + r.nextDouble() * 0.03;
                 swayW[i] = 2 + r.nextDouble() * 2.5;
                 phase[i] = r.nextDouble() * Math.PI * 2;
                 rot0[i] = spin ? r.nextDouble() * 360 : (r.nextDouble() - 0.5) * 30;
                 this.spin[i] = spin ? (r.nextBoolean() ? 1 : -1) * (60 + r.nextDouble() * 160) : 0;
-                len[i] = size * (0.7 + r.nextDouble() * 0.6);
+                len[i] = size * (0.50 + 1.05 * z);
                 delay[i] = r.nextDouble() * 0.3;
-                front[i] = r.nextDouble() < frontShare;
+                // Lo que cruza de lado a la altura del nombre y el coste pasa por detras: por delante los taparia todo el rato.
+                front[i] = z > 1 - frontShare && !((flow == Flow.LEFT || flow == Flow.RIGHT) && y0[i] > 0.02 && y0[i] < 0.36);
             }
         }
 
@@ -239,12 +259,12 @@ public final class LayeredSignature implements SignatureMotion {
                     case LEFT:
                         cx = (1.1 - x0[i] * 0.5) * c.w - speed[i] * 1.6 * c.w * tau;
                         cy = (0.08 + y0[i] * 0.6) * c.h + sway[i] * c.h * 2 * wob;
-                        rot = 12 * wob;
+                        rot = 12 * wob + (flap ? rot0[i] * 1.4 : 0);
                         break;
                     case RIGHT:
                         cx = (-0.1 + x0[i] * 0.5) * c.w + speed[i] * 1.6 * c.w * tau;
                         cy = (0.08 + y0[i] * 0.6) * c.h + sway[i] * c.h * 2 * wob;
-                        rot = 12 * wob;
+                        rot = 12 * wob + (flap ? rot0[i] * 1.4 : 0);
                         break;
                     case FALL:
                     default:
@@ -252,9 +272,28 @@ public final class LayeredSignature implements SignatureMotion {
                         cy = (-0.08 + y0[i] * 0.45) * c.h + speed[i] * c.h * tau;
                         break;
                 }
-                final double flip = flap ? 0.35 + 0.65 * Math.abs(Math.sin(14 * tau + phase[i]))
-                        : 0.6 + 0.4 * Math.abs(Math.cos(3 * tau + phase[i]));
-                final double alpha = 0.95 * SignatureMotion.clamp01(tau / 0.2) * fade;
+                double flip = 1;
+                switch (sprite(i).travel) {
+                    case COMET:
+                        // Una chispa va con la cabeza por delante.
+                        rot = (flow == Flow.RISE ? 0 : flow == Flow.FALL ? 180 : flow == Flow.LEFT ? -90 : 90) + 10 * wob;
+                        break;
+                    case FLAME:
+                        // Una llama que se mueve de lado arrastra la punta por detras.
+                        rot = (flow == Flow.LEFT ? 62 : flow == Flow.RIGHT ? -62 : 0) + 10 * wob;
+                        break;
+                    case DROP:
+                        rot = 6 * wob;
+                        break;
+                    case GLOW:
+                    case PUFF:
+                        break;
+                    default:
+                        flip = flap ? 0.35 + 0.65 * Math.abs(Math.sin(14 * tau + phase[i]))
+                                : 0.30 + 0.70 * Math.abs(Math.cos((1.6 + 1.8 * near[i]) * tau + phase[i]));
+                        break;
+                }
+                final double alpha = (0.50 + 0.48 * near[i]) * SignatureMotion.clamp01(tau / 0.2) * fade;
                 SignatureMotion.putCentered(out, base + i, cx, cy, rot, len[i] * c.h, flip, alpha);
             }
         }
@@ -284,8 +323,9 @@ public final class LayeredSignature implements SignatureMotion {
             len = new double[n];
             front = new boolean[n];
             final Random r = new Random(seed);
+            final int[] perm = shuffled(n, r);
             for (int i = 0; i < n; i++) {
-                off[i] = (r.nextDouble() - 0.5) * 3.4;
+                off[i] = ((perm[i] + r.nextDouble()) / n - 0.5) * 3.6;
                 period[i] = 0.45 + r.nextDouble() * 0.35;
                 phase[i] = r.nextDouble();
                 len[i] = size * (0.6 + r.nextDouble() * 0.7);
@@ -312,7 +352,8 @@ public final class LayeredSignature implements SignatureMotion {
                     continue;
                 }
                 final double f = (c.t / period[i] + phase[i]) % 1.0;
-                final double cx = c.cardX + c.cardW * 0.5 * off[i] + c.cardW * 0.05 * Math.sin(f * 6.3 + phase[i] * 9);
+                final double cx = c.cardX + c.cardW * 0.5 * off[i] * (0.92 + 0.16 * f)
+                        + c.cardW * 0.05 * Math.sin(f * 6.3 + phase[i] * 9);
                 final double cy = c.cardY + c.cardH * 0.45 - f * c.cardH * height;
                 final double l = len[i] * c.cardH * (1 - 0.5 * f);
                 final double alpha = Math.sin(Math.PI * f) * fade;
@@ -391,7 +432,9 @@ public final class LayeredSignature implements SignatureMotion {
                 final double pulse = 0.55 + 0.45 * Math.sin(wHz[i] * tau + phase[i]);
                 final double grow = SignatureMotion.easeOutCubic(SignatureMotion.clamp01(tau / 0.15));
                 final double l = len[i] * c.cardH * (0.7 + 0.3 * pulse) * grow;
-                SignatureMotion.putCentered(out, base + i, cx, cy, 0, l, 1, pulse * fade);
+                final double rot = sprite.travel == SignatureSprite.Travel.COMET ? Math.toDegrees(phase[i])
+                        : 14 * Math.sin(phase[i]) + 10 * tau;
+                SignatureMotion.putCentered(out, base + i, cx, cy, rot, l, 1, pulse * fade);
             }
         }
     }
@@ -399,6 +442,9 @@ public final class LayeredSignature implements SignatureMotion {
     /**
      * UNO GRANDE DETRAS (o delante) DE LA CARTA: la luna, el ojo, un resplandor.
      * Aparece creciendo, late, puede girar, y se va al posarse.
+     *
+     * <p>El sol va detras a 2 o mas: su disco es algo mas de la mitad del dibujo
+     * (lo demas es la corona), y a 1.3 la carta lo tapaba entero.
      */
     static final class Halo extends Layer {
         private final SignatureSprite sprite;
@@ -458,7 +504,8 @@ public final class LayeredSignature implements SignatureMotion {
         @Override
         void frame(final Ctx c, final double[] out, final int base) {
             final double u = c.t - from;
-            final double out1 = SignatureMotion.clamp01((c.landAt - c.t) / 0.22);
+            // Se va al llegar el golpe; en un hechizo el golpe llega antes, y se va mas deprisa.
+            final double out1 = SignatureMotion.clamp01((c.landAt - c.t) / Math.min(0.22, c.landAt * 0.18));
             if (u <= 0 || out1 <= 0) {
                 SignatureMotion.hide(out, base);
                 return;
@@ -516,6 +563,13 @@ public final class LayeredSignature implements SignatureMotion {
         private final double[] when;
         private final double[] angle;
         private final double size;
+        private boolean centred;
+
+        /** Que se crucen justo encima: el tajo es un arco, y su panza cae a un lado. Sobre una carta de la mesa, eso es media carta. */
+        Sweep centred() {
+            centred = true;
+            return this;
+        }
 
         Sweep(final SignatureSprite glow, final SignatureSprite edge, final double size, final double[] when,
                 final double[] angle) {
@@ -546,19 +600,14 @@ public final class LayeredSignature implements SignatureMotion {
         void frame(final Ctx c, final double[] out, final int base) {
             for (int k = 0; k < when.length; k++) {
                 final double u = c.t - when[k];
-                if (u <= 0) {
-                    SignatureMotion.hide(out, base + 2 * k);
-                    SignatureMotion.hide(out, base + 2 * k + 1);
-                    continue;
+                if (edge.travel == SignatureSprite.Travel.GLOW) {
+                    SignatureMotion.strike(out, base + 2 * k, c.cardX, c.cardY, angle[k], c.cardH * size, u);
+                } else {
+                    final double off = centred ? -0.10 * c.cardH * size : 0;
+                    final double rad = Math.toRadians(angle[k]);
+                    SignatureMotion.slash(out, base + 2 * k, c.cardX + Math.cos(rad) * off, c.cardY + Math.sin(rad) * off, angle[k],
+                            c.cardH * size, u, 0.12);
                 }
-                final double max = c.cardH * size;
-                final double g = SignatureMotion.easeOutCubic(SignatureMotion.clamp01(u / 0.07));
-                final double alpha = u < 0.12 ? 1 : SignatureMotion.clamp01(1 - (u - 0.12) / 0.22);
-                final double rad = Math.toRadians(angle[k]);
-                final double bx = c.cardX - Math.sin(rad) * max / 2;
-                final double by = c.cardY + Math.cos(rad) * max / 2;
-                SignatureMotion.put(out, base + 2 * k, bx, by, angle[k], max * g, 3.0, 0.85 * alpha);
-                SignatureMotion.put(out, base + 2 * k + 1, bx, by, angle[k], max * g, 0.7 + 0.3 * alpha, alpha);
             }
         }
     }
@@ -602,13 +651,16 @@ public final class LayeredSignature implements SignatureMotion {
         @Override
         void frame(final Ctx c, final double[] out, final int base) {
             for (int i = 0; i < n; i++) {
-                final double u = c.t - from - (inward ? i * 0.025 : 0);
+                final double span = release - from;
+                // Entran salteadas, no en fila: en fila, el retraso de cada una se
+                // comia su angulo y llegaban todas amontonadas por el mismo lado.
+                final double late = inward ? (i * 0.618034) % 1 * Math.min(0.025 * n, 0.36 * span) : 0;
+                final double u = c.t - from - late;
                 if (u <= 0) {
                     SignatureMotion.hide(out, base + i);
                     continue;
                 }
-                final double span = release - from;
-                final double p = SignatureMotion.clamp01(u / span);
+                final double p = SignatureMotion.clamp01(u / (span - late));
                 final double a0 = Math.PI * 2 * i / n;
                 double a;
                 double r;
@@ -636,8 +688,14 @@ public final class LayeredSignature implements SignatureMotion {
                 }
                 final double cx = c.cardX + Math.sin(a) * r * 0.85;
                 final double cy = c.cardY - Math.cos(a) * r * 0.62;
-                final double rot = Math.toDegrees(a) + (inward ? 180 : 90);
-                SignatureMotion.putCentered(out, base + i, cx, cy, rot, c.cardH * size, 1, alpha);
+                final SignatureSprite.Travel kind = sprite(i).travel;
+                // Lo que lleva cola la arrastra: la punta de una llama o de una gota va detras.
+                final boolean tailed = kind == SignatureSprite.Travel.FLAME || kind == SignatureSprite.Travel.DROP;
+                final double rot = sprite(i).upright ? 14 * Math.sin(5 * c.t + i * 2.4)
+                        : Math.toDegrees(a) + (inward ? 180 : 90) + (tailed ? 180 : 0);
+                final double depth = 1 - 0.24 * Math.cos(a);
+                SignatureMotion.putCentered(out, base + i, cx, cy, rot, c.cardH * size * depth, 1,
+                        alpha * (0.78 + 0.22 * -Math.cos(a)));
             }
         }
     }
@@ -691,13 +749,17 @@ public final class LayeredSignature implements SignatureMotion {
                         continue;
                     }
                     // Repartidas por igual alrededor, con un poco de azar.
-                    final double a = Math.toRadians(360.0 * (j + 0.5) / inGen + angle[i] * 0.15);
-                    final double dist = c.cardH * (0.5 + 0.35 * g / generations + 1.3 * u);
+                    // Y cada tanda girada respecto a la anterior: si no, salen unas encima de otras.
+                    final double a = Math.toRadians(360.0 * (j + 0.5) / inGen + g * 71 + angle[i] * 0.06);
+                    final double q = u / (step * 3.2);
+                    final double dist = c.cardH * (0.42 + 0.35 * g / generations
+                            + 1.3 * step * 3.2 * SignatureMotion.easeOutCubic(q));
                     final double cx = c.cardX + Math.sin(a) * dist;
                     final double cy = c.cardY - Math.cos(a) * dist * 0.8;
-                    final double alpha = SignatureMotion.clamp01(u / 0.04) * SignatureMotion.clamp01(1 - u / (step * 3.2));
-                    SignatureMotion.putCentered(out, base + i, cx, cy, Math.toDegrees(a),
-                            c.cardH * (0.2 - 0.02 * g), 1, alpha);
+                    final double alpha = SignatureMotion.clamp01(u / 0.04) * SignatureMotion.clamp01((1 - q) / 0.45);
+                    SignatureMotion.putCentered(out, base + i, cx, cy, sprite(i).upright ? 0.08 * angle[i] - 14 : Math.toDegrees(a),
+                            c.cardH * (0.2 - 0.02 * g) * (0.6 + 0.4 * SignatureMotion.easeOutCubic(SignatureMotion.clamp01(u / 0.1))),
+                            1, alpha);
                 }
             }
         }
@@ -966,12 +1028,75 @@ public final class LayeredSignature implements SignatureMotion {
                     SignatureMotion.hide(out, base + i);
                     continue;
                 }
-                final double len = c.h * 1.06;
-                // Cae de golpe y se apaga; ancha al principio, fina al irse.
-                final double grow = SignatureMotion.easeOutCubic(SignatureMotion.clamp01(u / 0.06));
-                final double width = c.h * 0.11 * (1 - 0.5 * u / life);
-                SignatureMotion.put(out, base + i, c.w * x[i], c.h * 1.03, 0, len * grow,
-                        width / (0.12 * len), Math.sin(Math.PI * u / life) * fade);
+                // Bajan de golpe, abriendose como la luz entre nubes, y tiemblan
+                // un poco antes de apagarse.
+                final double p = u / life;
+                final double lean = (0.5 - x[i]) * 26;
+                final double len = c.h * 1.22;
+                final double grow = SignatureMotion.easeOutCubic(SignatureMotion.clamp01(u / 0.10));
+                final double width = c.h * 0.62 * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, p * 1.4)))
+                        * (0.75 + 0.5 * ((i * 0.618) % 1));
+                final double rad = Math.toRadians(180 + lean);
+                // La base, arriba y fuera de la pantalla: el haz crece hacia abajo.
+                final double bx = c.w * x[i] - Math.sin(rad) * len * 0.52;
+                final double by = c.h * 0.5 + Math.cos(rad) * len * 0.52;
+                SignatureMotion.put(out, base + i, bx, by, 180 + lean, len * grow, width / (0.60 * len * grow + 1e-6),
+                        Math.sin(Math.PI * Math.min(1, p * 0.92 + 0.08)) * (0.88 + 0.12 * Math.sin(u * 38 + i * 2)) * fade);
+            }
+        }
+    }
+
+    /**
+     * UNA COLUMNA DE LUZ sobre el centro (Wrath of God): baja del cielo un
+     * instante antes y, al golpe, revienta hacia arriba desde la mesa.
+     */
+    static final class Pillar extends Layer {
+        Pillar() {
+            super(3);
+        }
+
+        @Override
+        SignatureSprite sprite(final int i) {
+            return SignatureSprite.BEAM;
+        }
+
+        @Override
+        boolean big(final int i) {
+            return true;
+        }
+
+        @Override
+        boolean inFront(final int i) {
+            return true;
+        }
+
+        @Override
+        void frame(final Ctx c, final double[] out, final int base) {
+            final double u = c.t - c.landAt;
+            final double fall = SignatureMotion.clamp01((u + 0.22) / 0.22);
+            final double gone = SignatureMotion.clamp01(u / 0.62);
+            if (fall <= 0 || gone >= 1) {
+                for (int i = 0; i < n; i++) {
+                    SignatureMotion.hide(out, base + i);
+                }
+                return;
+            }
+            // La que baja: un hilo que llega y se abre de golpe.
+            final double open = SignatureMotion.easeOutCubic(SignatureMotion.clamp01(u / 0.09));
+            final double down = c.h * 1.30 * fall * fall;
+            shaft(out, base, c.slotX, -c.h * 0.05, 180, down, c.h * (0.10 + 0.62 * open) * (1 - 0.45 * gone), (0.35 + 0.65 * open) * (1 - gone));
+            // Y la que sube del suelo: ancha y corta, y dentro otra fina y blanca.
+            final double ground = c.slotY + c.slotH * 0.22;
+            shaft(out, base + 1, c.slotX, ground, 0, c.h * (0.55 + 0.45 * open), c.h * 0.95 * open * (1 - 0.5 * gone), open * (1 - gone) * (1 - gone));
+            shaft(out, base + 2, c.slotX, ground, 0, c.h * (0.70 + 0.45 * open), c.h * 0.34 * open * (1 - 0.6 * gone), open * (1 - gone * gone));
+        }
+
+        private static void shaft(final double[] out, final int at, final double x, final double y, final double rot, final double len,
+                final double width, final double alpha) {
+            if (alpha <= 0.004 || len < 2) {
+                SignatureMotion.hide(out, at);
+            } else {
+                SignatureMotion.put(out, at, x, y, rot, len, width / (0.60 * len), alpha);
             }
         }
     }
@@ -1042,10 +1167,13 @@ public final class LayeredSignature implements SignatureMotion {
         private final SignatureSprite[] sprites;
         private final double[] angle;
         private final double[] speed;
+        private final double[] drag;
         private final double[] len;
+        private final double[] delay;
+        private final double[] life;
+        private final double[] spin;
         private final double gravity;
         private final boolean spinning;
-        private final double[] spin;
 
         Burst(final int n, final double spread, final double size, final double gravity, final boolean spinning,
                 final long seed, final SignatureSprite... sprites) {
@@ -1055,14 +1183,23 @@ public final class LayeredSignature implements SignatureMotion {
             this.spinning = spinning;
             angle = new double[n];
             speed = new double[n];
+            drag = new double[n];
             len = new double[n];
+            delay = new double[n];
+            life = new double[n];
             spin = new double[n];
             final Random r = new Random(seed);
             for (int i = 0; i < n; i++) {
-                angle[i] = -spread / 2 + spread * (i + 0.5) / n + (r.nextDouble() - 0.5) * 12;
-                speed[i] = 2.5 + r.nextDouble() * 2;
-                len[i] = size * (0.75 + r.nextDouble() * 0.5);
-                spin[i] = (r.nextBoolean() ? 1 : -1) * (120 + r.nextDouble() * 200);
+                // Un estallido no es una corona: unos salen disparados y otros
+                // apenas saltan, y ninguno a la vez que el de al lado.
+                angle[i] = -spread / 2 + spread * (i + 0.5) / n + (r.nextDouble() - 0.5) * Math.min(44, 1.7 * spread / n);
+                final double q = r.nextDouble();
+                speed[i] = 1.5 + 4.6 * q;
+                drag[i] = 4 + 2.5 * r.nextDouble();
+                len[i] = size * (1.30 - 0.55 * q + 0.25 * r.nextDouble());
+                delay[i] = 0.05 * r.nextDouble();
+                life[i] = 0.42 + 0.34 * r.nextDouble();
+                spin[i] = (r.nextBoolean() ? 1 : -1) * (140 + r.nextDouble() * 320);
             }
         }
 
@@ -1080,21 +1217,108 @@ public final class LayeredSignature implements SignatureMotion {
         void frame(final Ctx c, final double[] out, final int base) {
             final double end = c.endFade();
             for (int i = 0; i < n; i++) {
-                final double tau = c.t - c.landAt;
-                if (tau <= 0 || Double.isNaN(c.slotX) || c.slotH <= 0) {
+                final double tau = c.t - c.landAt - delay[i];
+                if (tau <= 0 || tau >= life[i] || Double.isNaN(c.slotX) || c.slotH <= 0) {
                     SignatureMotion.hide(out, base + i);
                     continue;
                 }
+                final SignatureSprite.Travel kind = sprite(i).travel;
+                final double p = tau / life[i];
                 final double a = Math.toRadians(angle[i]);
-                final double dist = c.slotH * speed[i] * (1 - Math.exp(-5 * tau)) / 5;
+                final boolean puff = kind == SignatureSprite.Travel.PUFF;
+                final double v0 = speed[i] * (puff ? 0.45 : 1);
+                final double left = Math.exp(-drag[i] * tau);
+                // Lo largo (plumas, espigas, cartas) nace ya fuera: si no, se cruza todo en el centro.
+                final double dist = c.slotH * (v0 * (1 - left) / drag[i]
+                        + (kind == SignatureSprite.Travel.TUMBLE ? 0.45 * len[i] : 0));
                 final double cx = c.slotX + Math.sin(a) * dist;
                 final double cy = c.slotY - c.slotH * 0.1 - Math.cos(a) * dist + c.slotH * gravity * tau * tau;
-                final double l = Math.max(12, c.slotH * len[i]) * (1 - 0.4 * SignatureMotion.clamp01(tau / 0.5));
-                final double rot = spinning ? angle[i] + spin[i] * tau : angle[i];
-                final double alpha = SignatureMotion.clamp01(tau / 0.04)
-                        * SignatureMotion.clamp01(1 - (tau - 0.25) / 0.35) * end;
-                SignatureMotion.putCentered(out, base + i, cx, cy, rot, l, 1, alpha);
+                final double vx = Math.sin(a) * v0 * left;
+                final double vy = -Math.cos(a) * v0 * left + 2 * gravity * tau;
+                double l = Math.max(12, c.slotH * len[i]);
+                double rot = spinning ? angle[i] + spin[i] * tau : angle[i];
+                double flip = 1;
+                double alpha = SignatureMotion.clamp01(tau / 0.03) * SignatureMotion.clamp01((1 - p) / 0.45) * end;
+                switch (kind) {
+                    case COMET:
+                        // Va hacia donde cae, y se acorta al frenarse.
+                        rot = Math.toDegrees(Math.atan2(vx, -vy));
+                        l *= 0.55 + 0.75 * left;
+                        flip = 0.85 + 0.35 * p;
+                        break;
+                    case DROP:
+                        rot = Math.toDegrees(Math.atan2(vx, -vy)) + 180;
+                        l *= 1 - 0.35 * p;
+                        break;
+                    case FLAME:
+                        // De un estallido las lenguas salen de punta: al reves eran guindillas.
+                        rot = Math.toDegrees(Math.atan2(vx, -vy));
+                        l *= 1 - 0.35 * p;
+                        break;
+                    case PUFF:
+                        l *= 0.8 + 1.1 * SignatureMotion.easeOutCubic(p);
+                        rot = angle[i] + spin[i] * 0.25 * tau;
+                        alpha *= 0.85;
+                        break;
+                    case GLOW:
+                        l *= 1 - 0.45 * p;
+                        break;
+                    default:
+                        l *= 1 - 0.25 * p;
+                        flip = spinning ? 0.35 + 0.65 * Math.abs(Math.cos(spin[i] * 0.02 * tau + i)) : 1;
+                        break;
+                }
+                SignatureMotion.putCentered(out, base + i, cx, cy, rot, l, flip, alpha);
             }
+        }
+    }
+
+    /** LA ONDA: un dibujo que se abre desde el sitio al posarse ({@code late} segundos despues) y se apaga. */
+    static final class Shock extends Layer {
+        private final SignatureSprite sprite;
+        private final double late;
+        private final double size;
+        private final double seconds;
+        private final double squash;
+        private final double spinDeg;
+
+        /** @param size el ancho final, en altos de su sitio; {@code squash} 1 = de frente, menos = tumbada en la mesa */
+        Shock(final SignatureSprite sprite, final double late, final double size, final double seconds,
+                final double squash, final double spinDeg) {
+            super(1);
+            this.sprite = sprite;
+            this.late = late;
+            this.size = size;
+            this.seconds = seconds;
+            this.squash = squash;
+            this.spinDeg = spinDeg;
+        }
+
+        @Override
+        SignatureSprite sprite(final int i) {
+            return sprite;
+        }
+
+        @Override
+        boolean big(final int i) {
+            return true;
+        }
+
+        @Override
+        boolean inFront(final int i) {
+            return true;
+        }
+
+        @Override
+        void frame(final Ctx c, final double[] out, final int base) {
+            final double p = (c.t - c.landAt - late) / seconds;
+            if (p <= 0 || p >= 1 || Double.isNaN(c.slotX) || c.slotH <= 0) {
+                SignatureMotion.hide(out, base);
+                return;
+            }
+            final double l = c.slotH * size * (0.18 + 0.82 * SignatureMotion.easeOutCubic(p)) * squash;
+            SignatureMotion.putCentered(out, base, c.slotX, c.slotY, spinDeg * p, l, 1 / squash,
+                    SignatureMotion.clamp01(p / 0.06) * (1 - p) * (1 - p * 0.35) * c.endFade());
         }
     }
 
@@ -1400,7 +1624,7 @@ public final class LayeredSignature implements SignatureMotion {
     /** Gishath, Sun's Avatar: el sol de Ixalan detras, rocas y hojas que saltan y llamas que suben. */
     static LayeredSignature gishath(final double w, final double h) {
         return new LayeredSignature(w, h,
-                new Halo(SignatureSprite.SUN, false, 0.1, 1.3, 20, 0, 0, 0),
+                new Halo(SignatureSprite.SUN, false, 0.1, 2.1, 20, 0, 0, 0),
                 new Rise(12, 0.18, 0.8, 0.3, 0x6154L, SignatureSprite.FLAME, SignatureSprite.FLAME_GOLD),
                 new Burst(16, 360, 0.3, 0.6, true, 0x6155L,
                         SignatureSprite.ROCK, SignatureSprite.LEAF_GREEN, SignatureSprite.SPARK_GOLD));
@@ -1717,7 +1941,7 @@ public final class LayeredSignature implements SignatureMotion {
     /** Kuja, Genome Sorcerer: la estrella fulgurante (Flare Star) detras, llamas moradas y un estallido. */
     static LayeredSignature kuja(final double w, final double h) {
         return new LayeredSignature(w, h,
-                new Halo(SignatureSprite.SUN, false, 0.1, 1.5, 40, 0, 0, 0),
+                new Halo(SignatureSprite.SUN, false, 0.1, 2.3, 40, 0, 0, 0),
                 new Rise(14, 0.22, 0.9, 0.35, 0x6B71L, SignatureSprite.FLAME_PURPLE, SignatureSprite.FLAME),
                 new Burst(16, 360, 0.3, 0.1, false, 0x6B72L, SignatureSprite.SPARK_PURPLE, SignatureSprite.SPARK_RED));
     }
@@ -2282,7 +2506,7 @@ public final class LayeredSignature implements SignatureMotion {
     /** Kynaios and Tiro of Meletis: el sol de Theros detras, cartas que caen para todos y sus cuatro colores. */
     static LayeredSignature kynaios(final double w, final double h) {
         return new LayeredSignature(w, h,
-                new Halo(SignatureSprite.SUN, false, 0.1, 1.3, 20, 0, 0, 0),
+                new Halo(SignatureSprite.SUN, false, 0.1, 2.1, 20, 0, 0, 0),
                 new Drift(12, Flow.FALL, 0.06, 0.45, true, false, 0x7105L, SignatureSprite.CARD_BACK),
                 new Burst(16, 360, 0.28, 0.2, false, 0x7106L,
                         SignatureSprite.EMBER_R, SignatureSprite.EMBER_G, SignatureSprite.EMBER_W,
@@ -2353,7 +2577,7 @@ public final class LayeredSignature implements SignatureMotion {
     /** Iroh, Grand Lotus: el sol detras, llamas doradas, petalos de loto y sus tres colores. */
     static LayeredSignature iroh(final double w, final double h) {
         return new LayeredSignature(w, h,
-                new Halo(SignatureSprite.SUN, false, 0.1, 1.2, 15, 0, 0, 0),
+                new Halo(SignatureSprite.SUN, false, 0.1, 2.0, 15, 0, 0, 0),
                 new Rise(12, 0.2, 0.85, 0.35, 0x1201L, SignatureSprite.FLAME_GOLD),
                 new Drift(12, Flow.FALL, 0.06, 0.45, true, false, 0x1202L, SignatureSprite.PETAL_PINK),
                 new Burst(15, 360, 0.26, 0.2, false, 0x1203L,
@@ -2565,7 +2789,7 @@ public final class LayeredSignature implements SignatureMotion {
     /** Temmet, Naktamun's Will: el sol de Amonkhet detras, almas que se alzan y un estallido de sus tres colores. */
     static LayeredSignature temmet(final double w, final double h) {
         return new LayeredSignature(w, h,
-                new Halo(SignatureSprite.SUN, false, 0.1, 1.3, 20, 0, 0, 0),
+                new Halo(SignatureSprite.SUN, false, 0.1, 2.1, 20, 0, 0, 0),
                 new Rise(12, 0.2, 0.85, 0.35, 0x7E33L, SignatureSprite.SOUL),
                 new Burst(15, 360, 0.26, 0.2, false, 0x7E34L,
                         SignatureSprite.EMBER_W, SignatureSprite.EMBER_U, SignatureSprite.EMBER_B));

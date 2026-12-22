@@ -584,6 +584,7 @@ public final class NeoDraft implements PackSource {
         // solo" del editor). Ver LimitedAutoBuild.
         DraftRun.markSplit(name, DraftRun.Kind.DRAFT);
         DraftRun.saveSeats(name, seats);
+        DraftRun.saveProduct(name, DraftRun.Kind.DRAFT, productName());
         FModel.getDecks().getDraft().add(group);
         return group;
     }

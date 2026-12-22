@@ -73,6 +73,21 @@ public final class Anim {
      *               animaciones apagadas
      */
     public static void leave(final Node node, final Runnable onDone) {
+        leave(node, null, null, false, onDone);
+    }
+
+    /**
+     * Y segun ADONDE se va (22-12-2026), en el mismo cuarto de segundo: la que
+     * muere se quema a negro, la que se exilia se deshace en un hilo de luz, y
+     * la que vuelve a la mano sube hacia su duenyo. Hasta ahora las tres se
+     * veian igual, y para el que la pierde son tres cosas muy distintas.
+     *
+     * @param face la carta que se tinye por dentro (su recorte es el de la carta), o null
+     * @param exit como se va, o null si no se sabe: encoge y se apaga
+     * @param up   si su duenyo esta arriba (un rival)
+     */
+    static void leave(final Node node, final CardNode face, final forge.neo.match.ImpactMotion.Exit exit,
+                      final boolean up, final Runnable onDone) {
         // Un fantasma no se puede clicar: la carta ya no esta en la partida.
         node.setMouseTransparent(true);
         if (!CardNode.areAnimationsEnabled()) {
@@ -86,22 +101,72 @@ public final class Anim {
         sc.setToY(0.82);
         sc.setInterpolator(Interpolator.EASE_IN);
         final ParallelTransition p = new ParallelTransition(f, sc);
+        if (exit == forge.neo.match.ImpactMotion.Exit.RETURNS) {
+            final TranslateTransition go = new TranslateTransition(LEAVE, node);
+            go.setToY(node.getTranslateY() + (up ? -0.55 : 0.55) * node.getBoundsInLocal().getHeight());
+            go.setInterpolator(Interpolator.EASE_IN);
+            sc.setToX(0.6);
+            sc.setToY(0.6);
+            p.getChildren().add(go);
+        } else if (exit != null) {
+            final boolean dies = exit == forge.neo.match.ImpactMotion.Exit.DIES;
+            // Se quema antes de irse: la opacidad espera a que este negra (o blanca).
+            f.setInterpolator(Interpolator.SPLINE(0.7, 0, 0.9, 0.5));
+            if (!dies) {
+                sc.setToX(0.06);
+                sc.setToY(1.12);
+            }
+            if (face != null) {
+                final javafx.scene.shape.Rectangle burn = new javafx.scene.shape.Rectangle(
+                        face.getCardWidth(), face.getCardHeight());
+                burn.setFill(javafx.scene.paint.Color.web(dies ? "#0B0608" : "#FFFBEA"));
+                burn.setOpacity(0);
+                burn.setMouseTransparent(true);
+                face.getChildren().add(burn);
+                node.getProperties().put(BURN_KEY, burn);
+                final FadeTransition b = new FadeTransition(LEAVE.multiply(0.6), burn);
+                b.setToValue(dies ? 0.82 : 0.92);
+                p.getChildren().add(b);
+            }
+        }
         p.setOnFinished(e -> {
             node.getProperties().remove(LEAVE_KEY);
+            unburn(node, face);
             onDone.run();
         });
         node.getProperties().put(LEAVE_KEY, p);
         p.play();
+        if (ImpactLayer.FREEZE_AT < 60) {
+            p.jumpTo(Duration.seconds(ImpactLayer.FREEZE_AT));
+            p.pause();
+        }
+    }
+
+    private static final String BURN_KEY = "neo.anim.burn";
+
+    private static void unburn(final Node node, final CardNode face) {
+        final Object burn = node.getProperties().remove(BURN_KEY);
+        if (burn != null && face != null) {
+            face.getChildren().remove(burn);
+        }
     }
 
     /** La salida en marcha de un nodo, para poder pararla (ver {@link GhostHold}). */
     static final String LEAVE_KEY = "neo.anim.leave";
 
+    /** Si acaba de empezar a irse: hasta aqui se puede volver a empezar sin que se note. */
+    static boolean leavingJustNow(final Node node) {
+        return node.getProperties().get(LEAVE_KEY) instanceof ParallelTransition p
+                && p.getCurrentTime().lessThan(LEAVE.multiply(0.6));
+    }
+
     /**
      * Para la salida de un fantasma y lo deja entero otra vez. Devuelve si
      * habia una en marcha.
      */
-    static boolean holdLeave(final Node node) {
+    static boolean holdLeave(final Node node, final CardNode face) {
+        unburn(node, face);
+        node.setTranslateY(0);
         final Object running = node.getProperties().remove(LEAVE_KEY);
         if (running instanceof ParallelTransition p) {
             p.setOnFinished(null);

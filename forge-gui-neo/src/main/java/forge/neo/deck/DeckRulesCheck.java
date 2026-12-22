@@ -409,6 +409,19 @@ public final class DeckRulesCheck {
         check("Estadisticas: coste medio 1 (sin contar tierras)",
                 Math.abs(editor.averageCmc() - 1.0) < 0.001);
 
+        // Que colores DAN las tierras (LandColours).
+        check("Tierras: diez montanyas dan 10 de rojo y nada mas",
+                java.util.Arrays.equals(editor.landColours(), new int[] {0, 0, 0, 10, 0}));
+        editor.add(card("Steam Vents"), 1);
+        editor.add(card("City of Brass"), 1);
+        editor.add(card("Karplusan Forest"), 1);
+        editor.add(card("Evolving Wilds"), 1);
+        // Doble por tipos (UR), dolorosa (RG) y la que da cualquiera, que en un
+        // mazo solo rojo cuenta como roja. La que busca tierras, nada.
+        check("Tierras: dobles en sus dos colores, 'cualquiera' en los del mazo: "
+                        + java.util.Arrays.toString(editor.landColours()),
+                java.util.Arrays.equals(editor.landColours(), new int[] {0, 1, 0, 13, 1}));
+
         // Una carta con DOS simbolos del mismo color cuenta dos veces: es todo
         // el sentido de contar simbolos en vez de cartas.
         final PaperCard twoRed = card("Goblin Chainwhirler");

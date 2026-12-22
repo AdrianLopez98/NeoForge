@@ -100,6 +100,8 @@ public final class SeasonCheck {
             }
             check(seven, "cada jugador ha jugado siete partidas, una contra cada uno");
             checkStrongest(season);
+            check(plan.equals(versus(season.standings("Tester"))),
+                    "y dice a quien le has ganado en este draft: " + versus(season.standings("Tester")));
             check(sameTable(season, DraftSeason.byId(season.id())),
                     "la clasificacion se lee igual al volver a abrirla (resultados fijos)");
 
@@ -129,6 +131,8 @@ public final class SeasonCheck {
             for (final DraftSeason.Standing s : season.standings("Tester")) {
                 draftCols &= s.draftWins + s.draftLosses == 1;
             }
+            check("W......".equals(versus(season.standings("Tester"))),
+                    "el que ganaste en el draft anterior vuelve a cero: " + versus(season.standings("Tester")));
             check(draftCols, "y la columna del draft en curso cuenta solo ese draft");
             if (KEEP) {
                 // Para capturar las pantallas: la temporada se queda a medias.
@@ -161,7 +165,9 @@ public final class SeasonCheck {
                 season.delete();
                 check(DraftSeason.byId(id) == null && DraftSeason.ofEvent(ONE) == null,
                         "borrar la temporada la quita del todo");
-                check(DraftRun.of(ONE).getDeck() != null, "y el draft se queda, como draft normal");
+                final DraftRun alone = DraftRun.of(ONE);
+                check(alone.getDeck() != null, "y el draft se queda, como draft normal");
+                checkAlone(alone);
             }
             borrar(ONE);
             borrar(TWO);
@@ -231,6 +237,47 @@ public final class SeasonCheck {
                 + ", " + bestPower + ") gana a los otros " + beaten);
     }
 
+    /** Un draft SUELTO tiene su clasificacion, y se va con lo suyo. */
+    private static void checkAlone(final DraftRun run) {
+        check(!run.product().isBlank(), "sabe de que eran los sobres: " + run.product());
+        final List<DraftSeason.Standing> table = run.standings("Tester");
+        int w = 0;
+        int l = 0;
+        for (final DraftSeason.Standing s : table) {
+            w += s.draftWins;
+            l += s.draftLosses;
+        }
+        check(table.size() == 8 && w == 28 && l == 28, "un draft suelto tiene su clasificacion: " + w + "-" + l);
+        check("WLWWLLW".equals(versus(table)), "con a quien le ganaste: " + versus(table));
+        run.restart();
+        run.record(false);
+        final List<DraftSeason.Standing> again = run.standings("Tester");
+        check("L......".equals(versus(again)), "repetir la tanda la empieza de cero: " + versus(again));
+        run.restart();
+        run.setArena(true);
+        check(run.standings("Tester").isEmpty(), "en modo Arena no hay clasificacion");
+        run.setArena(false);
+        // Uno de antes de apuntar los resultados, con victorias y derrotas: no se inventa.
+        run.record(true);
+        run.record(false);
+        NeoSettings.set("draft." + ONE + ".results", null);
+        check(run.standings("Tester").isEmpty(), "si no se sabe el orden de lo jugado, no se ensenya");
+        run.discard();
+        check(NeoSettings.get("draft." + ONE + ".power", null) == null
+                && NeoSettings.get("draft." + ONE + ".product", null) == null, "borrado, no deja nada apuntado");
+    }
+
+    /** "WL....." por asiento: lo que te paso con cada rival en el draft en curso. */
+    private static String versus(final List<DraftSeason.Standing> table) {
+        final char[] out = new char[7];
+        for (final DraftSeason.Standing s : table) {
+            if (!s.isYou()) {
+                out[s.bot] = s.versusYou > 0 ? 'W' : s.versusYou < 0 ? 'L' : '.';
+            }
+        }
+        return new String(out);
+    }
+
     private static boolean sameTable(final DraftSeason a, final DraftSeason b) {
         if (b == null) {
             return false;
@@ -273,7 +320,7 @@ public final class SeasonCheck {
         if (DraftRun.of(name).getDeck() != null) {
             DraftRun.of(name).discard();
         }
-        for (final String field : new String[] {"split", "arena", "wins", "losses", "seats", "season", "pods", "label"}) {
+        for (final String field : new String[] {"split", "arena", "wins", "losses", "seats", "season", "pods", "label", "product", "results", "power"}) {
             NeoSettings.set("draft." + name + "." + field, null);
         }
         NeoSettings.save();

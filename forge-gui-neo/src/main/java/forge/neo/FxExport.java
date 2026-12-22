@@ -1,0 +1,172 @@
+package forge.neo;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+import javax.imageio.ImageIO;
+
+import forge.item.PaperCard;
+import forge.neo.ascent.AscentNode;
+import forge.neo.ascent.AscentRelic;
+import forge.neo.ascent.AscentRelics;
+import forge.neo.ascent.AscentRun;
+import forge.neo.card.RelicEmblem;
+import forge.neo.fx.MapNodes;
+import forge.neo.fx.Relief;
+import forge.neo.fx.SpriteBaker;
+import forge.neo.horde.HordeFace;
+import forge.neo.match.FxScenes;
+import forge.neo.match.SignatureMotion;
+import forge.neo.match.SignatureSprite;
+import forge.neo.rogue.RogueEmblems;
+
+/**
+ * <b>Todos los dibujos, a PNG</b> ({@code run.cmd fxexport <carpeta>}): lo que
+ * lleva NeoForge Android en {@code assets/}. Alli no hay que pintarlos (en un
+ * movil modesto costaria medio segundo cada uno): se leen ya hechos, y son los
+ * mismos que los del escritorio, punto por punto.
+ *
+ * <p>No se copian a mano: {@code python tools/dibujos-android.py} llama a esto,
+ * los pasa a WebP y los deja en su sitio. Hay que hacerlo cada vez que se anyade
+ * o se retoca uno.
+ */
+public final class FxExport {
+
+    private FxExport() {
+    }
+
+    /** A cuanto van: un emblema llena como mucho media carta ampliada. */
+    private static final int EMBLEM = 320;
+    private static final int NODE = 160;
+    /** Pixeles por unidad de las piezas de los efectos (miden 100), como mucho: las luces son todo degradado. */
+    private static final double SPRITE = 4.2;
+    private static final double LIGHT = 1.6;
+
+    private interface Job {
+        void add(String name, Supplier<Relief.Baked> bake);
+    }
+
+    public static void run(final File dir) {
+        final ExecutorService pool = Executors.newFixedThreadPool(Math.max(2, Runtime.getRuntime().availableProcessors() / 2));
+        final AtomicInteger done = new AtomicInteger();
+        final AtomicInteger bad = new AtomicInteger();
+        final Job job = (name, bake) -> pool.execute(() -> {
+            try {
+                write(new File(dir, name + ".png"), bake.get());
+                done.incrementAndGet();
+            } catch (final IOException | RuntimeException e) {
+                bad.incrementAndGet();
+                System.out.println("  FALLO  " + name + ": " + e);
+            }
+        });
+        for (final AscentRelic r : relics()) {
+            job.add("relics/" + r.getId(), () -> RelicEmblem.bake(r, EMBLEM));
+        }
+        for (final RogueEmblems.Emblem e : RogueEmblems.all()) {
+            job.add("rogue/" + e.key(), () -> RelicEmblem.bake(e, EMBLEM));
+        }
+        for (final HordeFace f : HordeFace.all()) {
+            job.add("horde/" + f.id, () -> RelicEmblem.bake(f, EMBLEM));
+        }
+        for (final AscentNode.Kind k : AscentNode.Kind.values()) {
+            job.add("nodes/" + k.name().toLowerCase(Locale.ROOT), () -> MapNodes.of(k.name()).bake(NODE, 0));
+        }
+        final Map<String, SignatureSprite> sprites = new TreeMap<>();
+        final Map<String, Double> longest = longest(sprites);
+        final Map<String, String> index = new ConcurrentSkipListMap<>();
+        for (final Map.Entry<String, SignatureSprite> e : sprites.entrySet()) {
+            pool.execute(() -> {
+                try {
+                    final boolean light = SpriteBaker.isLight(e.getValue());
+                    final double scale = Math.max(0.8, Math.min(light ? LIGHT : SPRITE, longest.get(e.getKey()) / SignatureSprite.UNIT));
+                    final SpriteBaker.Baked b = SpriteBaker.bake(light ? e.getValue().in(0) : e.getValue(), scale);
+                    write(new File(dir, "sprites/" + e.getKey() + ".png"), b.width, b.height, b.argb);
+                    index.put(e.getKey(), String.format(Locale.ROOT, "%s %.2f %.2f %.4f %s", e.getKey(), b.baseX, b.baseY, b.pxPerUnit,
+                            light ? "luz" : "-"));
+                    done.incrementAndGet();
+                } catch (final IOException | RuntimeException x) {
+                    bad.incrementAndGet();
+                    System.out.println("  FALLO  sprites/" + e.getKey() + ": " + x);
+                }
+            });
+        }
+        pool.shutdown();
+        try {
+            pool.awaitTermination(5, TimeUnit.MINUTES);
+            java.nio.file.Files.write(new File(dir, "sprites/indice.txt").toPath(), index.values(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (final IOException e) {
+            bad.incrementAndGet();
+            System.out.println("  FALLO  el indice: " + e);
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        System.out.println("  " + done + " dibujos en " + dir + (bad.get() == 0 ? "" : ", " + bad + " FALLOS"));
+    }
+
+    /**
+     * Todas las piezas de los efectos y lo mas larga que llega a verse cada una en
+     * un movil de 1080: a eso se pinta. Salen de recorrer las coreografias, no de
+     * una lista que se quede corta.
+     */
+    private static Map<String, Double> longest(final Map<String, SignatureSprite> sprites) {
+        final Map<String, Double> out = new TreeMap<>();
+        for (final FxScenes.Scene s : FxScenes.all(2400, 1080)) {
+            final double[] pose = new double[s.motion.count() * SignatureMotion.STRIDE];
+            for (int k = 0; k <= 40; k++) {
+                s.moment.at(s.seconds * k / 40, pose);
+                for (int i = 0; i < s.motion.count(); i++) {
+                    final String n = s.motion.sprite(i).base();
+                    sprites.putIfAbsent(n, s.motion.sprite(i));
+                    if (pose[i * SignatureMotion.STRIDE + SignatureMotion.ALPHA] > 0.02) {
+                        out.merge(n, pose[i * SignatureMotion.STRIDE + SignatureMotion.LEN], Math::max);
+                    } else {
+                        out.putIfAbsent(n, 0.0);
+                    }
+                }
+            }
+        }
+        // La de las flechas no sale en ninguna coreografia.
+        sprites.put(SignatureSprite.BEAD.base(), SignatureSprite.BEAD);
+        out.put(SignatureSprite.BEAD.base(), 90.0);
+        return out;
+    }
+
+    /** Las del catalogo y las dos del jefe del acto 3, que tambien se ven en la mesa. */
+    static List<AscentRelic> relics() {
+        AscentRelics.install();
+        final List<AscentRelic> all = new ArrayList<>(AscentRelics.all());
+        for (final AscentRun.Mode mode : AscentRun.Mode.values()) {
+            final PaperCard boss = AscentRelics.bossPhaseCard(mode);
+            final AscentRelic r = boss == null ? null : AscentRelics.byCardName(boss.getName());
+            if (r != null) {
+                all.add(r);
+            }
+        }
+        return all;
+    }
+
+    private static void write(final File f, final Relief.Baked b) throws IOException {
+        write(f, b.width, b.height, b.argb);
+    }
+
+    private static void write(final File f, final int w, final int h, final int[] argb) throws IOException {
+        if (!f.getParentFile().isDirectory() && !f.getParentFile().mkdirs() && !f.getParentFile().isDirectory()) {
+            throw new IOException("no se puede crear " + f.getParentFile());
+        }
+        final BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        out.setRGB(0, 0, w, h, argb, 0, w);
+        ImageIO.write(out, "png", f);
+    }
+}

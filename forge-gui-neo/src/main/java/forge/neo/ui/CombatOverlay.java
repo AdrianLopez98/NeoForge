@@ -3,17 +3,22 @@ package forge.neo.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import forge.neo.card.CardNode;
+import forge.neo.match.ArrowShape;
+import forge.neo.match.SignatureSprite;
 import javafx.animation.AnimationTimer;
+import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
-import javafx.scene.canvas.Canvas;
-import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.effect.DropShadow;
+import javafx.scene.Group;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.CycleMethod;
 import javafx.scene.paint.LinearGradient;
 import javafx.scene.paint.Stop;
-import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.Polygon;
+import javafx.scene.shape.StrokeLineJoin;
+import javafx.scene.transform.Affine;
 
 /**
  * Las flechas de combate y de objetivo, como en Arena.
@@ -35,9 +40,13 @@ import javafx.scene.shape.StrokeLineCap;
  *       quien apunta aunque las cartas esten solapadas.</li>
  * </ol>
  *
- * <p>Se repinta en cada pulso mientras haya algo que dibujar. Las cartas se
- * mueven con animaciones (avance del atacante, hover, tapado) y una flecha que
- * no sigue a su carta se ve peor que no tener flecha.
+ * <p>En cada pulso se mira donde esta cada carta: se mueven con animaciones
+ * (avance del atacante, hover, tapado) y una flecha que no sigue a su carta se
+ * ve peor que no tener flecha. Pero solo se vuelve a dibujar <b>la que se ha
+ * movido</b> ({@link ArrowShape}). Hasta el 22-12-2026 esto era un lienzo del
+ * tamanyo de la mesa, con una sombra calculada, que se borraba y se pintaba
+ * entero en cada fotograma mientras durase el combate, aunque nadie moviera
+ * nada: 24 MB en una pantalla 4K y otro tanto para la sombra.
  */
 public class CombatOverlay extends Pane {
 
@@ -63,6 +72,11 @@ public class CombatOverlay extends Pane {
         private final Object from;
         private final Object to;
         private final Kind kind;
+        /** Este atacante lo para alguien: su flecha al jugador se queda en un hilo (ya no llega). */
+        private boolean stopped;
+        /** La carta que se esta mirando es de otra pareja: esta se apaga. */
+        private boolean dimmed;
+        private Arrow arrow;
 
         Link(final Object from, final Object to, final Kind kind) {
             this.from = from;
@@ -71,8 +85,12 @@ public class CombatOverlay extends Pane {
         }
     }
 
-    private final Canvas canvas = new Canvas();
+    /** Las flechas; los bloqueos, encima de los ataques; y la que sigue al raton, encima de todo. */
+    private final Group low = new Group();
+    private final Group high = new Group();
+    private final Group top = new Group();
     private final List<Link> links = new ArrayList<>();
+    private Arrow dragArrow;
     private Locator locator;
 
     /** Arrastre en curso: origen real y punta pegada al raton. */
@@ -92,7 +110,7 @@ public class CombatOverlay extends Pane {
     private final AnimationTimer pulse = new AnimationTimer() {
         @Override
         public void handle(final long now) {
-            draw();
+            draw(now, false);
         }
     };
     private boolean running;
@@ -101,21 +119,16 @@ public class CombatOverlay extends Pane {
         getStyleClass().add("combat-overlay");
         // Informacion, no controles: los clicks pasan de largo hasta la mesa.
         setMouseTransparent(true);
-        getChildren().add(canvas);
-        canvas.setEffect(new DropShadow(6, Color.rgb(0, 0, 0, 0.85)));
+        for (final Group g : new Group[] {low, high, top}) {
+            g.setManaged(false);
+            getChildren().add(g);
+        }
         // Fuera de la pantalla no se pinta: ver sync().
         sceneProperty().addListener((o, was, is) -> sync());
     }
 
     public void setLocator(final Locator locator) {
         this.locator = locator;
-    }
-
-    @Override
-    protected void layoutChildren() {
-        canvas.setWidth(getWidth());
-        canvas.setHeight(getHeight());
-        draw();
     }
 
     // ---------------------------------------------------------------
@@ -128,6 +141,7 @@ public class CombatOverlay extends Pane {
      * @param triples cada elemento es {origen, destino, Kind}
      */
     public void setLinks(final List<Object[]> triples) {
+        final List<Link> old = new ArrayList<>(links);
         links.clear();
         if (triples != null) {
             for (final Object[] t : triples) {
@@ -136,12 +150,53 @@ public class CombatOverlay extends Pane {
                 }
             }
         }
+        // La que ya estaba sigue siendo la misma: esto llega en cada refresco de
+        // la mesa y no puede volver a salir disparada cada vez.
+        for (final Link l : links) {
+            for (final Link was : old) {
+                if (was.arrow != null && was.kind == l.kind && same(was.from, l.from) && same(was.to, l.to)) {
+                    l.arrow = was.arrow;
+                    was.arrow = null;
+                    break;
+                }
+            }
+        }
+        for (final Link was : old) {
+            if (was.arrow != null) {
+                was.arrow.remove();
+            }
+        }
+        for (final Link l : links) {
+            l.stopped = false;
+            if (l.arrow == null) {
+                l.arrow = new Arrow(l.kind == Kind.BLOCK ? high : low);
+            }
+            if (l.kind == Kind.ATTACK) {
+                for (final Link b : links) {
+                    l.stopped |= b.kind == Kind.BLOCK && same(b.to, l.from);
+                }
+            }
+        }
+        attackColor = colorOf(Kind.ATTACK);
+        blockColor = colorOf(Kind.BLOCK);
+        applyFocus();
         sync();
+    }
+
+    private Color attackColor = colorOf(Kind.ATTACK);
+    private Color blockColor = colorOf(Kind.BLOCK);
+
+    /** Que flechas se ven enteras con la carta que hay bajo el raton. */
+    private void applyFocus() {
+        final List<Link> lit = litBy(focus);
+        for (final Link l : links) {
+            l.dimmed = lit != null && !lit.contains(l);
+        }
     }
 
     /** Fuerza un repintado inmediato. Lo usa la captura disparada por combate. */
     public void redrawNow() {
-        draw();
+        draw(System.nanoTime(), true);
     }
 
     /** Cuantas flechas hay pintadas. Lo usa la captura disparada por combate. */
@@ -161,14 +216,15 @@ public class CombatOverlay extends Pane {
     }
 
     public void clearLinks() {
-        links.clear();
-        sync();
+        setLinks(null);
     }
 
     /** Empieza a pintar la flecha que sigue al raton. */
     public void startDrag(final Object source) {
         this.dragSource = source;
         this.dragValid = false;
+        // Hasta que se mueva el raton no se sabe adonde apunta.
+        this.dragX = Double.NaN;
         sync();
     }
 
@@ -193,13 +249,15 @@ public class CombatOverlay extends Pane {
             System.out.println("[flecha] foco " + entity);
         }
         this.focus = entity;
-        if (running) {
-            draw();
-        }
+        applyFocus();
     }
 
     public void endDrag() {
         this.dragSource = null;
+        if (dragArrow != null) {
+            dragArrow.remove();
+            dragArrow = null;
+        }
         sync();
     }
 
@@ -227,74 +285,221 @@ public class CombatOverlay extends Pane {
         } else if (!want && running) {
             running = false;
             pulse.stop();
-            clearCanvas();
         }
-    }
-
-    private void clearCanvas() {
-        canvas.getGraphicsContext2D().clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
     }
 
     // ---------------------------------------------------------------
     // Dibujo
     // ---------------------------------------------------------------
 
-    private void draw() {
-        final GraphicsContext g = canvas.getGraphicsContext2D();
-        g.clearRect(0, 0, canvas.getWidth(), canvas.getHeight());
+    /** Lo que tarda en llegar a su destino la que acaba de salir. */
+    private static final double GROW = 0.2;
+    /** Cuanto tarda una chispa en recorrerla. */
+    private static final double FLOW = 1.15;
+    /** Chispas a la vez en toda la mesa, como mucho. */
+    private static final int MAX_BEADS = 16;
+
+    /** @param whole las que acaban de salir, ya enteras (para una captura) */
+    private void draw(final long now, final boolean whole) {
         if (locator == null) {
             return;
         }
-
-        // Los atacantes que alguien bloquea: su flecha al jugador se apaga (ya
-        // no llega) y deja que se lea la del bloqueo, que es la que importa.
-        final List<Object> blocked = new ArrayList<>();
+        final boolean moving = CardNode.areAnimationsEnabled();
+        // En una pantalla alta, algo mas gruesas: a 2160 de alto una de 4 no se ve.
+        final double size = Math.max(1, Math.min(2, getHeight() / 900));
+        // La luz que las recorre es la de lo que VA A LLEGAR: el ataque que nadie
+        // para y el hechizo a su objetivo. Un bloqueo es un muro, y esta quieto.
+        int flowing = 0;
+        int arriving = 0;
+        for (final Link l : links) {
+            flowing += flows(l) ? 1 : 0;
+            arriving += l.kind == Kind.ATTACK && !l.stopped ? 1 : 0;
+        }
+        final double attack = ArrowShape.attack(arriving);
+        final int beads = !moving || flowing == 0 ? 0 : Math.min(2, MAX_BEADS / flowing);
         for (final Link link : links) {
-            if (link.kind == Kind.BLOCK) {
-                blocked.add(link.to);
+            final Bounds a = locator.boundsOf(link.from);
+            final Bounds b = locator.boundsOf(link.to);
+            if (a == null || b == null) {
+                link.arrow.hide();
+                continue;
             }
-        }
-        final List<Link> lit = litBy(focus);
-        // El latido de lo que entra sin bloquear, como Android (decision 646).
-        final double pulse = 0.5 + 0.5 * Math.sin(System.nanoTime() / 1.0e9 * Math.PI / 1.1);
-        final Color attack = colorOf(Kind.ATTACK);
-        final Color block = colorOf(Kind.BLOCK);
-
-        // Primero objetivos y ataques; los bloqueos los ultimos, por encima.
-        for (int pass = 0; pass < 2; pass++) {
-            for (final Link link : links) {
-                if ((link.kind == Kind.BLOCK) != (pass == 1)) {
-                    continue;
-                }
-                final Bounds a = locator.boundsOf(link.from);
-                final Bounds b = locator.boundsOf(link.to);
-                if (a == null || b == null) {
-                    continue;
-                }
-                if (DEBUG) {
-                    System.out.printf("[flecha] %s  %s -> %s   %s => %s%n", link.kind,
-                            link.from, link.to, fmt(a), fmt(b));
-                }
-                final double dim = lit == null || lit.contains(link) ? 1 : 0.18;
-                switch (link.kind) {
-                    case ATTACK -> {
-                        if (containsSame(blocked, link.from)) {
-                            arrow(g, a, b, attack.deriveColor(0, 1, 1, 0.40 * dim), 2.2, true);
-                        } else {
-                            arrow(g, a, b, attack.deriveColor(0, 1, 1, (0.72 + 0.28 * pulse) * dim), 4.5, true);
-                        }
-                    }
-                    case BLOCK -> blockArrow(g, a, b, block.deriveColor(0, 1, 1, dim));
-                    default -> arrow(g, a, b, colorOf(link.kind).deriveColor(0, 1, 1, dim), widthOf(link.kind), true);
-                }
+            final boolean block = link.kind == Kind.BLOCK;
+            final Color c = block ? blockColor : link.kind == Kind.ATTACK ? attackColor : colorOf(link.kind);
+            final double alpha = (link.dimmed ? 0.18 : 1) * (link.stopped ? 0.45 : 1);
+            final double thick = size * (block ? ArrowShape.BLOCK : link.stopped ? ArrowShape.STOPPED
+                    : link.kind == Kind.ATTACK ? attack : ArrowShape.TARGET);
+            if (link.arrow.show(a, b, block, link.kind == Kind.ATTACK, thick, c, alpha, whole || !moving, now) && DEBUG) {
+                System.out.printf("[flecha] %s  %s -> %s   %s => %s%n", link.kind, link.from, link.to, fmt(a), fmt(b));
             }
+            link.arrow.flow(flows(link) ? beads : 0, now, thick, c);
         }
 
-        if (dragSource != null) {
-            final Color c = dragValid ? Color.web("#4FB477") : Color.web("#4A9BE0");
+        if (dragSource != null && !Double.isNaN(dragX)) {
             final Bounds a = locator.boundsOf(dragSource);
             if (a != null) {
-                arrowTo(g, centerX(a), centerY(a), dragX, dragY, c, 4.5, true);
+                if (dragArrow == null) {
+                    dragArrow = new Arrow(top);
+                }
+                final Bounds tip = new BoundingBox(dragX, dragY, 0, 0);
+                final double cx = a.getMinX() + a.getWidth() / 2;
+                final double cy = a.getMinY() + a.getHeight() / 2;
+                // Desde el centro de la carta que llevas, no desde su borde: la llevas en la mano.
+                dragArrow.show(new BoundingBox(cx, cy, 0, 0), tip, false, false, size * ArrowShape.attack(1), dragValid ? DRAG_VALID : DRAG_FREE, 1, true, now);
+            }
+        }
+    }
+
+    private static final Color DRAG_VALID = Color.web("#4FB477");
+    private static final Color DRAG_FREE = Color.web("#4A9BE0");
+
+    private static boolean flows(final Link l) {
+        return l.kind != Kind.BLOCK && !l.stopped && !l.dimmed;
+    }
+
+    /** Una flecha en pantalla: cuatro figuras y, si algo la recorre, sus chispas. */
+    private static final class Arrow {
+        private final Group group = new Group();
+        private final ArrowShape shape = new ArrowShape();
+        /** El contorno oscuro: lo que la separa de cualquier ilustracion. Hace de sombra, sin calcular ninguna. */
+        private final Polygon under = new Polygon();
+        private final Polygon body = new Polygon();
+        private final Polygon light = new Polygon();
+        private final Polygon shade = new Polygon();
+        private final ImageView[] beads = new ImageView[2];
+        private final Affine[] places = new Affine[2];
+        private SpriteImages.Piece spark;
+        private Color sparkColor;
+        private final double[] at = new double[2];
+        private long bornNs = -1;
+        private Color color;
+
+        Arrow(final Group parent) {
+            for (final Polygon p : new Polygon[] {under, body, shade, light}) {
+                p.setManaged(false);
+                group.getChildren().add(p);
+            }
+            under.setFill(Color.rgb(9, 11, 16));
+            under.setStroke(Color.rgb(9, 11, 16));
+            under.setStrokeLineJoin(StrokeLineJoin.ROUND);
+            shade.setFill(Color.rgb(0, 0, 0, 0.30));
+            group.setManaged(false);
+            group.setVisible(false);
+            parent.getChildren().add(group);
+        }
+
+        void remove() {
+            if (group.getParent() instanceof Group g) {
+                g.getChildren().remove(group);
+            }
+        }
+
+        void hide() {
+            group.setVisible(false);
+            bornNs = -1;
+        }
+
+        /** @return si ha habido que volver a dibujarla */
+        boolean show(final Bounds a, final Bounds b, final boolean block, final boolean rise, final double thick, final Color c,
+                final double alpha, final boolean whole, final long now) {
+            if (bornNs < 0) {
+                bornNs = now;
+            }
+            final double u = whole ? 1 : Math.min(1, (now - bornNs) / 1e9 / GROW);
+            // Sale disparada y frena al llegar: dice de quien sale sin buscar la punta.
+            final double grow = u >= 1 ? 1 : Math.max(0.08, 1 - (1 - u) * (1 - u) * (1 - u));
+            final boolean moved = shape.aim(a.getMinX(), a.getMinY(), a.getWidth(), a.getHeight(),
+                    b.getMinX(), b.getMinY(), b.getWidth(), b.getHeight(), block, rise, thick, grow);
+            group.setVisible(!shape.isEmpty());
+            if (moved || !c.equals(color)) {
+                color = c;
+                trace(block, thick);
+            }
+            // La opacidad, en cada figura: en el grupo obligaria a pintarlo aparte.
+            under.setOpacity(0.72 * alpha);
+            body.setOpacity(alpha);
+            light.setOpacity(alpha);
+            shade.setOpacity(alpha);
+            return moved;
+        }
+
+        private void trace(final boolean block, final double thick) {
+            points(under, shape.body);
+            points(body, shape.body);
+            points(light, shape.light);
+            points(shade, shape.shade);
+            under.setStrokeWidth(Math.max(2.4, thick * 0.55));
+            shape.point(0, at);
+            final double x = at[0];
+            final double y = at[1];
+            shape.point(1, at);
+            final Color deep = color.interpolate(Color.BLACK, 0.45);
+            final Color hot = color.interpolate(Color.WHITE, 0.28);
+            // La del bloqueo, solida de punta a punta: con el bloqueador justo
+            // debajo de su atacante, una que nace transparente es un trazo de un
+            // dedo que no se ve (Discord, 25-11-2026).
+            body.setFill(new LinearGradient(x, y, at[0], at[1], false, CycleMethod.NO_CYCLE,
+                    new Stop(0, block ? deep : deep.deriveColor(0, 1, 1, 0.45)),
+                    new Stop(0.45, color),
+                    new Stop(1, hot)));
+            light.setFill(new LinearGradient(x, y, at[0], at[1], false, CycleMethod.NO_CYCLE,
+                    new Stop(0, Color.rgb(255, 255, 255, block ? 0.30 : 0)),
+                    new Stop(0.5, Color.rgb(255, 255, 255, 0.42)),
+                    new Stop(1, Color.rgb(255, 255, 255, 0.80))));
+        }
+
+        private static void points(final Polygon p, final double[] xy) {
+            final Double[] all = new Double[xy.length];
+            for (int i = 0; i < all.length; i++) {
+                all[i] = xy[i];
+            }
+            p.getPoints().setAll(all);
+        }
+
+        /** La luz que la recorre: {@code n} chispas de su color, del que ataca al que recibe. */
+        void flow(final int n, final long now, final double thick, final Color c) {
+            if (n > 0 && !c.equals(sparkColor)) {
+                sparkColor = c;
+                final int rgb = (int) (c.getRed() * 255) << 16 | (int) (c.getGreen() * 255) << 8 | (int) (c.getBlue() * 255);
+                spark = SpriteImages.get(SignatureSprite.BEAD.in(rgb), thick * 7 * MotionPainter.outputScale() / SignatureSprite.UNIT,
+                        true);
+                for (final ImageView v : beads) {
+                    if (v != null) {
+                        v.setImage(null);
+                    }
+                }
+            }
+            for (int i = 0; i < beads.length; i++) {
+                if (i >= n || spark == null || spark.image == null) {
+                    if (beads[i] != null) {
+                        beads[i].setVisible(false);
+                    }
+                    continue;
+                }
+                if (beads[i] == null) {
+                    beads[i] = new ImageView();
+                    beads[i].setSmooth(true);
+                    beads[i].setManaged(false);
+                    places[i] = new Affine();
+                    beads[i].getTransforms().add(places[i]);
+                    group.getChildren().add(beads[i]);
+                }
+                if (beads[i].getImage() == null) {
+                    beads[i].setImage(spark.image);
+                }
+                final double t = ((now - bornNs) / 1e9 / FLOW + (double) i / n) % 1;
+                // Se enciende al salir y se apaga justo en la punta.
+                final double lit = Math.min(1, Math.min(t / 0.18, (1 - t) / 0.10));
+                shape.point(t * 0.97, at);
+                final double rad = Math.toRadians(shape.heading(t * 0.97));
+                final double k = thick * 7 * (0.65 + 0.35 * t) / (SignatureSprite.UNIT * spark.pxPerUnit);
+                final double cos = Math.cos(rad) * k;
+                final double sin = Math.sin(rad) * k;
+                // Centrada en su cabeza, con la cola por detras.
+                final double py = spark.baseY - 84 * spark.pxPerUnit;
+                places[i].setToTransform(cos, -sin, at[0] - cos * spark.baseX + sin * py, sin, cos, at[1] - sin * spark.baseX - cos * py);
+                beads[i].setOpacity(lit);
+                beads[i].setVisible(true);
             }
         }
     }
@@ -342,7 +547,8 @@ public class CombatOverlay extends Pane {
             return true;
         }
         if (a instanceof forge.game.card.CardView ca && b instanceof forge.game.card.CardView cb) {
-            return ca.getId() == cb.getId();
+            // Las de una maqueta no son de ninguna partida y llevan todas el mismo.
+            return ca.getId() == cb.getId() && ca.getId() >= 0;
         }
         return a != null && a.equals(b);
     }
@@ -383,181 +589,5 @@ public class CombatOverlay extends Pane {
         } catch (final RuntimeException e) {
             return Color.web(fallback);
         }
-    }
-
-    private static double widthOf(final Kind kind) {
-        return kind == Kind.TARGET ? 3.0 : 4.5;
-    }
-
-    private static double centerX(final Bounds b) {
-        return b.getMinX() + b.getWidth() / 2;
-    }
-
-    private static double centerY(final Bounds b) {
-        return b.getMinY() + b.getHeight() / 2;
-    }
-
-    /**
-     * Flecha entre dos rectangulos. Se recorta contra los bordes para que ni
-     * salga del centro de la carta ni la punta se meta dentro del destino.
-     */
-    private void arrow(final GraphicsContext g, final Bounds from, final Bounds to,
-                       final Color color, final double width, final boolean fade) {
-        final double x1 = centerX(from);
-        final double y1 = centerY(from);
-        final double x2 = centerX(to);
-        final double y2 = centerY(to);
-        final double[] start = edgePoint(from, x2, y2);
-        final double[] end = edgePoint(to, x1, y1);
-        arrowTo(g, start[0], start[1], end[0], end[1], color, width, fade);
-    }
-
-    /**
-     * LA FLECHA DEL BLOQUEO, como la de Android (sus decisiones 214 y 646):
-     * solida de punta a punta, mas gruesa, con un halo de su color y un
-     * contorno oscuro, y en S por el hueco entre las dos filas, entrando de
-     * frente en su atacante. Antes era azul y nacia casi transparente: con el
-     * bloqueador justo debajo de su atacante quedaba un trazo de un dedo que
-     * no se veia (Discord, 25-11-2026, con capturas).
-     */
-    private void blockArrow(final GraphicsContext g, final Bounds from, final Bounds to, final Color color) {
-        final double sy;
-        final double ey;
-        if (from.getMinY() >= to.getMaxY() + 4) {
-            sy = from.getMinY();
-            ey = to.getMaxY();
-        } else if (from.getMaxY() + 4 <= to.getMinY()) {
-            sy = from.getMaxY();
-            ey = to.getMinY();
-        } else {
-            // Sin hueco entre las dos (misma fila): la curva de siempre.
-            final double[] start = edgePoint(from, centerX(to), centerY(to));
-            strokeArrow(g, start[0], start[1], centerX(to), centerY(to), null, color, 5.5, false, true);
-            return;
-        }
-        // La punta, en el CENTRO del atacante y no en su borde (Ana,
-        // 25-11-2026): con el bloqueador justo debajo de su atacante la flecha
-        // hasta el borde medía un dedo; hasta el centro recorre media carta y
-        // se ve sin duda a cual para. El codo sigue en el hueco entre las filas.
-        final double sx = centerX(from);
-        final double ex = centerX(to);
-        final double mid = (sy + ey) / 2;
-        strokeArrow(g, sx, sy, ex, centerY(to), new double[] {sx, mid, ex, mid},
-                color, 5.5, false, true);
-    }
-
-    /**
-     * Punto donde la recta hacia (tx,ty) sale del rectangulo.
-     *
-     * <p>Sin esto la flecha nace en el centro de la carta y tapa el arte;
-     * naciendo en el borde parece que sale de la criatura.
-     */
-    private static double[] edgePoint(final Bounds box, final double tx, final double ty) {
-        final double cx = centerX(box);
-        final double cy = centerY(box);
-        final double dx = tx - cx;
-        final double dy = ty - cy;
-        if (dx == 0 && dy == 0) {
-            return new double[] {cx, cy};
-        }
-        final double hw = box.getWidth() / 2 * 0.92;
-        final double hh = box.getHeight() / 2 * 0.92;
-        // Escala minima que lleva el punto hasta uno de los dos bordes.
-        final double sx = dx == 0 ? Double.MAX_VALUE : hw / Math.abs(dx);
-        final double sy = dy == 0 ? Double.MAX_VALUE : hh / Math.abs(dy);
-        final double s = Math.min(sx, sy);
-        return new double[] {cx + dx * s, cy + dy * s};
-    }
-
-    /** Curva Bezier con punta. La panza hace legibles varias flechas juntas. */
-    private void arrowTo(final GraphicsContext g, final double x1, final double y1,
-                         final double x2, final double y2,
-                         final Color color, final double width, final boolean fade) {
-        strokeArrow(g, x1, y1, x2, y2, null, color, width, fade, false);
-    }
-
-    /**
-     * Pinta la flecha. Sin {@code elbow}, una cuadratica con la panza hacia
-     * fuera; con el, una cubica por esos dos puntos de control. {@code fade}:
-     * casi transparente en el origen y solida en la punta (dice el sentido sin
-     * buscar la cabeza). {@code halo}: resplandor ancho de su color y contorno
-     * oscuro debajo, para que se lea encima del arte.
-     */
-    private void strokeArrow(final GraphicsContext g, final double x1, final double y1,
-                             final double x2, final double y2, final double[] elbow,
-                             final Color color, final double width, final boolean fade,
-                             final boolean halo) {
-        final double dx = x2 - x1;
-        final double dy = y2 - y1;
-        final double len = Math.hypot(dx, dy);
-        if (len < 4) {
-            return;
-        }
-        // El punto desde el que llega la curva a la punta (orienta la cabeza).
-        final double hx;
-        final double hy;
-        g.beginPath();
-        g.moveTo(x1, y1);
-        if (elbow != null) {
-            g.bezierCurveTo(elbow[0], elbow[1], elbow[2], elbow[3], x2, y2);
-            hx = elbow[2];
-            hy = elbow[3];
-        } else {
-            // Control desplazado en perpendicular: curva suave y constante.
-            final double bulge = Math.min(70, len * 0.22);
-            final double cx = (x1 + x2) / 2 + -dy / len * bulge;
-            final double cy = (y1 + y2) / 2 + dx / len * bulge;
-            g.quadraticCurveTo(cx, cy, x2, y2);
-            hx = cx;
-            hy = cy;
-        }
-        g.setLineCap(StrokeLineCap.ROUND);
-        if (halo) {
-            g.setStroke(color.deriveColor(0, 1, 1, 0.20));
-            g.setLineWidth(width * 3.6);
-            g.stroke();
-            g.setStroke(Color.rgb(12, 15, 20, 0.80 * color.getOpacity()));
-            g.setLineWidth(width + 3.5);
-            g.stroke();
-        }
-        if (fade) {
-            g.setStroke(new LinearGradient(x1, y1, x2, y2, false, CycleMethod.NO_CYCLE,
-                    new Stop(0, color.deriveColor(0, 1, 1, 0.25)),
-                    new Stop(1, color)));
-        } else {
-            g.setStroke(color);
-        }
-        g.setLineWidth(width);
-        g.stroke();
-
-        // La punta se orienta con la tangente de la curva en el final, que es
-        // la direccion desde el ultimo punto de control.
-        double tx = x2 - hx;
-        double ty = y2 - hy;
-        double tl = Math.hypot(tx, ty);
-        if (tl < 0.01) {
-            tx = dx;
-            ty = dy;
-            tl = len;
-        }
-        final double ux = tx / tl;
-        final double uy = ty / tl;
-        final double head = width * (halo ? 2.6 : 3.2);
-        final double px = -uy;
-        final double py = ux;
-
-        g.beginPath();
-        g.moveTo(x2, y2);
-        g.lineTo(x2 - ux * head + px * head * 0.55, y2 - uy * head + py * head * 0.55);
-        g.lineTo(x2 - ux * head * 0.62, y2 - uy * head * 0.62);
-        g.lineTo(x2 - ux * head - px * head * 0.55, y2 - uy * head - py * head * 0.55);
-        g.closePath();
-        if (halo) {
-            g.setStroke(Color.rgb(12, 15, 20, 0.80 * color.getOpacity()));
-            g.setLineWidth(3);
-            g.stroke();
-        }
-        g.setFill(color);
-        g.fill();
     }
 }

@@ -227,6 +227,12 @@ public final class DraftSeason {
         public final int draftLosses;
         /** 1 el primero; los empatados comparten puesto. */
         public int position;
+        /**
+         * Como te fue contra el EN EL DRAFT EN CURSO: 1 le ganaste, -1 te gano, 0
+         * todavia no habeis jugado (Discord, 22-12-2026: <i>"I cannot remember who i
+         * played already in a draft and whether i beat or lost to their deck"</i>).
+         */
+        public int versusYou;
 
         Standing(final DraftSeats.Seat seat, final int bot, final String name, final int wins,
                  final int losses, final int draftWins, final int draftLosses) {
@@ -277,18 +283,12 @@ public final class DraftSeason {
     public List<Standing> standings(final String you) {
         final List<DraftSeats.Seat> seats = seats();
         final int n = seats.size();
-        final int[] w = new int[n + 1];
-        final int[] l = new int[n + 1];
-        final int[] dw = new int[n + 1];
-        final int[] dl = new int[n + 1];
+        final List<Played> drafts = new ArrayList<>();
         final List<String> events = events();
         for (int k = 0; k < events.size(); k++) {
-            final boolean current = k == events.size() - 1;
             final int bots = Math.min(n, bots(k));
-            if (bots <= 0) {
-                continue;
-            }
-            String mine = youResults(k);
+            final String real = youResults(k);
+            String mine = real;
             if (!eventExists(events.get(k))) {
                 // Un draft borrado a medias: lo que no jugaste, perdido.
                 final StringBuilder sb = new StringBuilder(mine);
@@ -297,12 +297,57 @@ public final class DraftSeason {
                 }
                 mine = sb.toString();
             }
+            drafts.add(new Played(id + "/" + k, powers(k), mine, real));
+        }
+        return table(seats, drafts, you);
+    }
+
+    /** Un draft jugado: la semilla de sus empates, la fuerza de cada rival y tus resultados. */
+    private static final class Played {
+        private final String seed;
+        private final double[] power;
+        /** Los que cuentan, y los que jugaste de verdad. */
+        private final String mine;
+        private final String real;
+
+        Played(final String seed, final double[] power, final String mine, final String real) {
+            this.seed = seed;
+            this.power = power;
+            this.mine = mine;
+            this.real = real;
+        }
+    }
+
+    /**
+     * La clasificacion de UN draft sin temporada, con las mismas cuentas: ver
+     * {@link DraftRun#standings}.
+     */
+    static List<Standing> single(final String eventName, final List<DraftSeats.Seat> seats, final String power,
+                                 final String mine, final String you) {
+        return table(seats, Collections.singletonList(
+                new Played("draft/" + eventName, parsePowers(power), mine, mine)), you);
+    }
+
+    private static List<Standing> table(final List<DraftSeats.Seat> seats, final List<Played> drafts, final String you) {
+        final int n = seats.size();
+        final int[] w = new int[n + 1];
+        final int[] l = new int[n + 1];
+        final int[] dw = new int[n + 1];
+        final int[] dl = new int[n + 1];
+        for (int k = 0; k < drafts.size(); k++) {
+            final boolean current = k == drafts.size() - 1;
+            final Played played = drafts.get(k);
+            final int bots = Math.min(n, played.power.length);
+            if (bots <= 0) {
+                continue;
+            }
+            final String mine = played.mine;
             final int rounds = Math.min(bots, mine.length());
             for (int r = 0; r < rounds; r++) {
                 final boolean won = mine.charAt(r) == 'W';
                 tally(w, l, dw, dl, n, won ? n : r, won ? r : n, current);
                 for (final int[] p : botPairs(r, bots)) {
-                    final int winner = botWinner(k, p[0], p[1]);
+                    final int winner = winnerOf(played.seed, played.power, p[0], p[1]);
                     tally(w, l, dw, dl, n, winner, winner == p[0] ? p[1] : p[0], current);
                 }
             }
@@ -311,7 +356,7 @@ public final class DraftSeason {
                 // cruces entre ellos se destapan todos al acabar el draft.
                 for (int a = 0; a < bots; a++) {
                     for (int b = a + 1; b < bots; b++) {
-                        final int winner = botWinner(k, a, b);
+                        final int winner = winnerOf(played.seed, played.power, a, b);
                         tally(w, l, dw, dl, n, winner, winner == a ? b : a, current);
                     }
                 }
@@ -321,7 +366,10 @@ public final class DraftSeason {
         out.add(new Standing(null, -1, you == null || you.isBlank() ? "" : you,
                 w[n], l[n], dw[n], dl[n]));
         for (int i = 0; i < n; i++) {
-            out.add(new Standing(seats.get(i), i, seats.get(i).name, w[i], l[i], dw[i], dl[i]));
+            final Standing s = new Standing(seats.get(i), i, seats.get(i).name, w[i], l[i], dw[i], dl[i]);
+            final String real = drafts.isEmpty() ? "" : drafts.get(drafts.size() - 1).real;
+            s.versusYou = i >= real.length() ? 0 : real.charAt(i) == 'W' ? 1 : -1;
+            out.add(s);
         }
         // Mas victorias arriba; con las mismas, menos derrotas (un draft
         // borrado deja huecos). Empate: mismo puesto, y tu primero de los
@@ -397,7 +445,10 @@ public final class DraftSeason {
      * que se mira: si no, la clasificacion cambiaria al repintarla.
      */
     int botWinner(final int k, final int a, final int b) {
-        final double[] power = powers(k);
+        return winnerOf(id + "/" + k, powers(k), a, b);
+    }
+
+    private static int winnerOf(final String seed, final double[] power, final int a, final int b) {
         final double pa = a < power.length ? power[a] : 0;
         final double pb = b < power.length ? power[b] : 0;
         if (Math.abs(pa - pb) > 1e-9) {
@@ -405,7 +456,7 @@ public final class DraftSeason {
         }
         final int lo = Math.min(a, b);
         final int hi = Math.max(a, b);
-        return ((id + "/" + k + "/" + lo + "/" + hi).hashCode() & 1) == 0 ? lo : hi;
+        return ((seed + "/" + lo + "/" + hi).hashCode() & 1) == 0 ? lo : hi;
     }
 
     /** Cuantos rivales tiene el draft {@code k}. */
@@ -414,7 +465,11 @@ public final class DraftSeason {
     }
 
     private double[] powers(final int k) {
-        final List<String> raw = split(NeoSettings.get(key("d" + k + ".power"), null));
+        return parsePowers(NeoSettings.get(key("d" + k + ".power"), null));
+    }
+
+    private static double[] parsePowers(final String saved) {
+        final List<String> raw = split(saved);
         final double[] out = new double[raw.size()];
         for (int i = 0; i < out.length; i++) {
             try {

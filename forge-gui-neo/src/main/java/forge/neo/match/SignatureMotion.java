@@ -71,6 +71,51 @@ public interface SignatureMotion {
         put(out, i, cx - Math.sin(rad) * len / 2, cy + Math.cos(rad) * len / 2, rot, len, flip, alpha);
     }
 
+    /**
+     * UN TAJO: su resplandor (dibujo {@code i}) y su filo (el siguiente). Barre
+     * girando unos grados, como un brazo que pega, y al irse el filo se afina
+     * antes de que se apague el resplandor.
+     *
+     * @param u lo que hace que empezo
+     * @param hold cuanto se queda entero antes de apagarse
+     */
+    static void slash(final double[] out, final int i, final double midX, final double midY, final double angle,
+            final double len, final double u, final double hold) {
+        final double gone = (u - hold) / 0.26;
+        if (u <= 0 || gone >= 1) {
+            hide(out, i);
+            hide(out, i + 1);
+            return;
+        }
+        final double g = easeOutCubic(clamp01(u / 0.08));
+        final double rot = angle - 20 * (1 - easeOutCubic(clamp01(u / 0.13)));
+        final double left = 1 - clamp01(gone);
+        final double rad = Math.toRadians(rot);
+        // Se va un poco hacia donde corta.
+        final double push = len * 0.05 * easeOutCubic(clamp01(u / 0.3));
+        final double bx = midX - Math.sin(rad) * len / 2 + Math.cos(rad) * push;
+        final double by = midY + Math.cos(rad) * len / 2 + Math.sin(rad) * push;
+        put(out, i, bx, by, rot, len * g, 0.75 + 0.35 * left, 0.95 * left);
+        put(out, i + 1, bx, by, rot, len * g, 1.25 * (0.25 + 0.75 * left), Math.min(1, 1.6 * left));
+    }
+
+    /** UN RAYO: cae entero, parpadea una vez (del otro lado, que parece otro) y se apaga. */
+    static void strike(final double[] out, final int i, final double midX, final double midY, final double angle,
+            final double len, final double u) {
+        if (u <= 0 || u >= 0.36) {
+            hide(out, i);
+            hide(out, i + 1);
+            return;
+        }
+        final double on = u < 0.05 ? 1 : u < 0.08 ? 0.25 : clamp01(1 - (u - 0.13) / 0.23);
+        final double side = u < 0.065 ? 1 : -1;
+        final double rad = Math.toRadians(angle);
+        final double bx = midX - Math.sin(rad) * len / 2;
+        final double by = midY + Math.cos(rad) * len / 2;
+        put(out, i, bx, by, angle, len, 1.15 * side, 0.9 * on);
+        put(out, i + 1, bx, by, angle, len, side, on);
+    }
+
     static void hide(final double[] out, final int i) {
         put(out, i, 0, 0, 0, 0, 1, 0);
     }

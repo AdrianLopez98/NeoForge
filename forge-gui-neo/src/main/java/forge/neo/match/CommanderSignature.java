@@ -749,6 +749,23 @@ public enum CommanderSignature {
         return this == ISSHIN_INK ? 1.3 : 1;
     }
 
+    /**
+     * Las que son casi todo chispas, estrellas o motas: sobre la escena se
+     * quedaban en poca cosa, asi que llevan tambien la corona de sus colores
+     * ({@link EntranceStage}). Las que tienen algo grande que mirar (un ala, un
+     * tajo, engranajes), no: seria taparlo.
+     */
+    private static final java.util.Set<CommanderSignature> CROWNED = java.util.EnumSet.of(KRENKO_SWARM, TEVAL_BALANCE,
+            JODAH_PRISM, SLIVER_HIVE, KENRITH_CROWN, WILHELT_ROT, CHULANE_TALES, ZUR_STARS, ESIKA_PRISM, HAKBAL_TIDE,
+            MARALEN_FAE, OLORO_LIFE, ULALEK_VOID, SHINTAI_SHRINE, SISAY_WEATHERLIGHT, FIRST_SLIVER_CASCADE, OBEKA_CLOCK,
+            MENDICANT_SPEED, GALADRIEL_LIGHT, MOROPHON_ALL, BRAGO_BLINK, AMINATOU_VEIL, SATYA_AETHER, SPIDER_COSMIC,
+            ELUGE_FLOOD, JESSICA_WATER, OMNATH_ALL, GHYRSON_SHOTS, SIDAR_KNIGHT, WITHERBLOOM_DRAIN);
+
+    /** Si detras de la carta se abre ademas la corona de sus colores. Sin firma, siempre. */
+    public boolean crowned() {
+        return this == NONE || CROWNED.contains(this);
+    }
+
     private static final Map<String, CommanderSignature> BY_NAME = new HashMap<>();
     /** Las que solo llevan firma si el comandante es tuyo. */
     private static final Map<String, CommanderSignature> MINE_ONLY = new HashMap<>();

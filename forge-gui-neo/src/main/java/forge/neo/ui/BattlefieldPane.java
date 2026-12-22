@@ -111,6 +111,8 @@ public class BattlefieldPane extends Pane {
         // corta aqui en vez de pintarse encima de la barra o de la mano.
         setClip(clip);
         updateClip();
+        layoutXProperty().addListener((o, was, is) -> holdGhosts(is.doubleValue() - was.doubleValue(), 0));
+        layoutYProperty().addListener((o, was, is) -> holdGhosts(0, is.doubleValue() - was.doubleValue()));
         setOnScroll(e -> {
             if (!forge.neo.platform.NeoOs.ctrl(e) && scrollMax > .5) {
                 double delta = Math.abs(e.getDeltaX()) > Math.abs(e.getDeltaY()) ? e.getDeltaX() : e.getDeltaY();
@@ -157,12 +159,39 @@ public class BattlefieldPane extends Pane {
         final double liftUp = CardNode.hoverLiftFor(zoom, maxCardWidth);
         final double growH = (zoom - 1) * cardH / 2 + 6;
         final double growW = (zoom - 1) * maxCardWidth / 2 + 6;
-        final double top = overflowTop + liftUp + growH;
-        final double bottom = overflowBottom + growH + attachOverhang;
-        clip.setX(-growW);
-        clip.setY(-top);
-        clip.setWidth(getWidth() + growW * 2);
-        clip.setHeight(getHeight() + top + bottom);
+        double x0 = -growW;
+        double x1 = getWidth() + growW;
+        double y0 = -(overflowTop + liftUp + growH);
+        double y1 = getHeight() + overflowBottom + growH + attachOverhang;
+        // La que se esta yendo puede haberse quedado fuera (su fila, al vaciarse,
+        // mide cero de alto), y la que vuelve a la mano sube media carta.
+        for (final CardStackNode g : ghosts) {
+            final double gw = g.getFront().getCardWidth();
+            final double gh = g.getFront().getCardHeight();
+            x0 = Math.min(x0, g.getLayoutX() - gw * 0.3);
+            x1 = Math.max(x1, g.getLayoutX() + gw * 1.3);
+            y0 = Math.min(y0, g.getLayoutY() - gh * 0.6);
+            y1 = Math.max(y1, g.getLayoutY() + gh * 1.6);
+        }
+        clip.setX(x0);
+        clip.setY(y0);
+        clip.setWidth(x1 - x0);
+        clip.setHeight(y1 - y0);
+    }
+
+    /**
+     * La fila se ha movido (se ha vaciado, o ha entrado otra debajo): la que se
+     * esta yendo se queda en la mesa donde estaba, sin saltar con ella.
+     */
+    private void holdGhosts(final double dx, final double dy) {
+        if (ghosts.isEmpty()) {
+            return;
+        }
+        for (final CardStackNode g : ghosts) {
+            g.setLayoutX(g.getLayoutX() - dx);
+            g.setLayoutY(g.getLayoutY() - dy);
+        }
+        updateClip();
     }
 
     /**
@@ -174,6 +203,13 @@ public class BattlefieldPane extends Pane {
      * se podia clicar, asi que un equipo de la mesa no habia forma de activarlo.
      */
     private double attachOverhang;
+
+    /** Si su duenyo esta arriba (un rival): hacia alli sube lo que vuelve a la mano. */
+    private boolean ownerAbove;
+
+    void setOwnerAbove(final boolean above) {
+        ownerAbove = above;
+    }
 
     /** Hacia donde avanzan las criaturas de esta fila al combatir. */
     public void setCombatDirection(final int dir) {
@@ -212,8 +248,35 @@ public class BattlefieldPane extends Pane {
      * Numero de huecos que ocupa la fila (las fichas agrupadas cuentan como uno).
      */
     public int slotCount() {
-        return entries.size();
+        // Vacia, pero con las ultimas yendose todavia: su sitio sigue siendo suyo. Si no, en
+        // una limpieza las tierras saltaban al centro en el acto, encima de las criaturas
+        // que aun esperaban el golpe. Con los efectos apagados, al momento como siempre.
+        if (!entries.isEmpty() || !ImpactLayer.isEnabled()) {
+            return entries.size();
+        }
+        if (keepsPlace) {
+            return ghosts.size();
+        }
+        int waiting = 0;
+        for (final CardStackNode g : ghosts) {
+            if (g.getProperties().containsKey(WAITED_KEY)) {
+                waiting++;
+            }
+        }
+        return waiting;
     }
+
+    /**
+     * Las que se van guardan su sitio hasta irse del todo: solo la fila de
+     * criaturas. En la de atras, unicamente las que esperan a un golpe: al gastar
+     * el ultimo Tesoro para pagar, las tierras se recolocaban un cuarto de segundo
+     * mas tarde, justo cuando vas a pulsar la siguiente.
+     */
+    public void setKeepsPlace(final boolean on) {
+        this.keepsPlace = on;
+    }
+
+    private boolean keepsPlace;
 
     /**
      * Tamano de carta que le vendria bien a esta fila con el ancho dado, sin
@@ -222,7 +285,7 @@ public class BattlefieldPane extends Pane {
      * cuenta, salen tres tamanos distintos y la mesa parece una piramide.
      */
     public double desiredCardWidth(final double availW) {
-        final int n = entries.size();
+        final int n = slotCount();
         if (n == 0) {
             return 0;
         }
@@ -523,6 +586,20 @@ public class BattlefieldPane extends Pane {
      */
     public void skipRemovalAnimation() {
         this.skipRemovals = true;
+        // Y las que se estaban yendo eran de la mesa de antes: sobre la nueva no pintan nada.
+        for (final CardStackNode g : ghosts) {
+            if (g.getProperties().remove(HOLD_KEY) instanceof javafx.animation.PauseTransition p) {
+                p.stop();
+            }
+            Anim.holdLeave(g, g.getFront());
+            getChildren().remove(g);
+        }
+        ghosts.clear();
+    }
+
+    /** Si esa carta esta en esta fila. */
+    boolean shows(final int cardId) {
+        return lastIds.contains(cardId);
     }
 
     /**
@@ -578,13 +655,31 @@ public class BattlefieldPane extends Pane {
         if (node.getProperties().remove(HOLD_KEY) != null && Boolean.getBoolean("neo.impact.log")) {
             System.out.printf("[fantasma] %d se va tras esperar%n", System.nanoTime() / 1_000_000L);
         }
-        Anim.leave(node, () -> {
+        final forge.game.card.CardView cv = node.getFront().getCard();
+        final forge.neo.match.ImpactMotion.Exit exit =
+                cv == null || !ImpactLayer.isEnabled() ? null : GhostHold.exitOf(cv.getId());
+        trace(exit == null ? "se va sin saber adonde" : "se va: " + exit, cv);
+        Anim.leave(node, node.getFront(), exit, ownerAbove, () -> {
+            if (exit != null) {
+                GhostHold.left(cv.getId());
+                leftKnowing++;
+            } else if (!(getParent() instanceof PlayerField f && f.shows(cv))) {
+                // La que solo cambia de fila (una tierra que se anima) no se va a ningun sitio.
+                leftBlind++;
+            }
             ghosts.remove(node);
             getChildren().remove(node);
+            updateClip();
+            if (entries.isEmpty() && ghosts.isEmpty()) {
+                requestLayout();
+            }
         });
+        updateClip();
     }
 
     private static final String HOLD_KEY = "neo.ghost.hold";
+    /** Ha esperado (o espera) a un golpe: ver {@link #slotCount}. */
+    private static final String WAITED_KEY = "neo.ghost.waited";
 
     private void leaveLater(final CardStackNode node, final long ms) {
         if (Boolean.getBoolean("neo.impact.log")) {
@@ -592,6 +687,7 @@ public class BattlefieldPane extends Pane {
                     node.getFront().getCard());
         }
         node.setMouseTransparent(true);
+        node.getProperties().put(WAITED_KEY, Boolean.TRUE);
         final Object old = node.getProperties().remove(HOLD_KEY);
         if (old instanceof javafx.animation.PauseTransition p) {
             p.stop();
@@ -615,11 +711,63 @@ public class BattlefieldPane extends Pane {
         for (final CardStackNode g : ghosts) {
             final forge.game.card.CardView cv = g.getFront().getCard();
             if (cv != null && cv.getId() == card.getId()) {
-                Anim.holdLeave(g);
+                Anim.holdLeave(g, g.getFront());
                 leaveLater(g, GhostHold.remainingMs(card.getId()));
+                slideLater();
                 return;
             }
         }
+    }
+
+    private static int leftKnowing;
+    private static int leftBlind;
+
+    /** Cuantas se han ido sabiendo como (0) y cuantas a secas (1), desde que arranco. Para las pruebas. */
+    public static int[] left() {
+        return new int[] {leftKnowing, leftBlind};
+    }
+
+    /**
+     * Ya se sabe como se va esa carta ({@link GhostHold#leaving}). Su fantasma
+     * puede haber empezado antes: el motor la quita de la zona y luego lo cuenta,
+     * y en medio la mesa se ha podido repintar por otra cosa. Entonces vuelve a
+     * empezar, ahora bien.
+     */
+    public void exitKnown(final forge.game.card.CardView card) {
+        for (final CardStackNode g : ghosts) {
+            final forge.game.card.CardView cv = g.getFront().getCard();
+            if (cv != null && cv.getId() == card.getId() && Anim.leavingJustNow(g)) {
+                Anim.holdLeave(g, g.getFront());
+                leaveNow(g);
+                return;
+            }
+        }
+    }
+
+    /** Una limpieza de mesa acaba de resolverse: las que ya se iban esperan enteras a su golpe. */
+    public void holdAllGhosts() {
+        boolean held = false;
+        for (final CardStackNode g : ghosts) {
+            final forge.game.card.CardView cv = g.getFront().getCard();
+            final long wait = cv == null ? 0 : GhostHold.remainingMs(cv.getId());
+            if (wait > 0) {
+                Anim.holdLeave(g, g.getFront());
+                leaveLater(g, wait);
+                held = true;
+            }
+        }
+        if (held) {
+            slideLater();
+        }
+    }
+
+    /**
+     * Los fantasmas se han puesto a esperar cuando los que se quedan ya se estaban
+     * juntando: esperan tambien ellos, o pasarian por encima.
+     */
+    private void slideLater() {
+        slideNext = true;
+        requestLayout();
     }
 
     private void wire(final CardStackNode node) {

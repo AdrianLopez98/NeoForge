@@ -149,12 +149,12 @@ public final class RogueEmblems {
             return new Emblem("SHIELD", Tone.BLUE);
         }
         if (n.contains("sigil")) {
-            return new Emblem("SEAL", Tone.BLUE);
+            return new Emblem("SIGIL", Tone.BLUE);
         }
         if (n.contains("relic")) {
             return new Emblem("CHALICE", Tone.BLUE);
         }
-        return new Emblem("SIGIL", Tone.BLUE);
+        return new Emblem("SEAL", Tone.BLUE);
     }
 
     /** Por si algun dia el motor si deja pasar esos tipos. */

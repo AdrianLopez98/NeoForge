@@ -79,6 +79,13 @@ public class ActionBar extends VBox {
     private final Button yesToAll = new Button();
     private Runnable onYesToAll;
     private Runnable onResolveAll;
+    /**
+     * <b>"Ver la carta"</b> (Discord, 22-12-2026, Kotis: «¿Quieres jugar Finale
+     * of Revelation?» y la carta, en el exilio, sin verse). La amplia; no
+     * contesta nada, asi que no se quita al pulsarla. Ver
+     * {@code NeoMatchUI.showAffectedCards}.
+     */
+    private final Button seeCards = new Button();
 
     /** Un jugador elegible: su nombre, si ya esta elegido y que hacer al clicarlo. */
     public record PlayerChoice(String name, boolean picked, Runnable onPick) {
@@ -115,8 +122,9 @@ public class ActionBar extends VBox {
             // crecia y empujaba la mesa (19-12-2026). Ver foldedbarcheck.
             resolveAll.setMinWidth(Region.USE_PREF_SIZE);
             yesToAll.setMinWidth(Region.USE_PREF_SIZE);
+            seeCards.setMinWidth(Region.USE_PREF_SIZE);
             inlineRow.setAlignment(Pos.CENTER_LEFT);
-            inlineRow.getChildren().setAll(textColumn, resolveAll, yesToAll, buttons);
+            inlineRow.getChildren().setAll(textColumn, seeCards, resolveAll, yesToAll, buttons);
             getChildren().setAll(inlineRow);
         } else {
             inlineRow.getChildren().clear();
@@ -124,7 +132,8 @@ public class ActionBar extends VBox {
             buttons.setMinWidth(Region.USE_COMPUTED_SIZE);
             resolveAll.setMinWidth(Region.USE_COMPUTED_SIZE);
             yesToAll.setMinWidth(Region.USE_COMPUTED_SIZE);
-            getChildren().setAll(prompt, warning, players, resolveAll, yesToAll, buttons);
+            seeCards.setMinWidth(Region.USE_COMPUTED_SIZE);
+            getChildren().setAll(prompt, warning, players, seeCards, resolveAll, yesToAll, buttons);
         }
         requestLayout();
     }
@@ -193,7 +202,13 @@ public class ActionBar extends VBox {
             fire(action);
         });
 
-        getChildren().addAll(prompt, warning, players, resolveAll, yesToAll, buttons);
+        seeCards.getStyleClass().addAll("btn-secondary", "resolve-all");
+        seeCards.setId("action-see-cards");
+        seeCards.setMaxWidth(Double.MAX_VALUE);
+        seeCards.setVisible(false);
+        seeCards.setManaged(false);
+
+        getChildren().addAll(prompt, warning, players, seeCards, resolveAll, yesToAll, buttons);
         setButtons(NeoText.get("action.ok"), NeoText.get("common.cancel"), false, false);
     }
 
@@ -414,6 +429,29 @@ public class ActionBar extends VBox {
         onYesToAll = show ? onClick : null;
         yesToAll.setVisible(show);
         yesToAll.setManaged(show);
+    }
+
+    /** "Ver la carta", o null para quitarlo. Ver {@link #seeCards}. */
+    public void setSeeCards(final String label, final Runnable onClick) {
+        final boolean show = label != null && !label.isEmpty();
+        seeCards.setText(show ? label : "");
+        seeCards.setOnAction(show ? e -> fire(onClick) : null);
+        seeCards.setVisible(show);
+        seeCards.setManaged(show);
+    }
+
+    /** Solo pruebas: el texto de "Ver la carta", o null si no esta. */
+    public String seeCardsText() {
+        return seeCards.isVisible() ? seeCards.getText() : null;
+    }
+
+    /** Solo pruebas: pulsarlo, como el raton. */
+    public boolean clickSeeCards() {
+        if (!seeCards.isVisible()) {
+            return false;
+        }
+        seeCards.fire();
+        return true;
     }
 
     /** Solo pruebas: el texto de "Si a todo", o null si no esta. */

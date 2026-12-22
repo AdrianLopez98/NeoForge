@@ -1,11 +1,15 @@
-**NeoForge para macOS 1.0.77 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.78 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **La Horda con aliados IA**: hasta 3, cada uno con su mazo, en tu equipo.
-- **La Horda en red**: con tus amigos en una partida privada, de 2 a 4 supervivientes.
-- **La sala en red, ordenada**: primero el tipo de partida, luego el formato, y solo las opciones que van con eso.
-- **Repartir el ataque de una pila de fichas** entre varios rivales, viendo sus mesas antes de decidir.
-- Los diálogos con texto ya no se cierran al seleccionar arrastrando, y el «×N» de las pilas ya no sale cortado.
+- **Dibujos nuevos** en las reliquias, Rogue Commander y la Horda, con volumen y luz.
+- **Efectos de la mesa rehechos**: hechizos, daño, entradas de comandante y flechas de combate. Morir, exiliarse y volver a la mano ya no se ven igual.
+- **Drafts**: la lista dice el nombre del cubo, un draft suelto también tiene clasificación, y en ella se ve a quién has ganado y quién te ha ganado.
+- El **constructor de mazos** dice qué colores dan tus tierras.
+- **Mucho menos lag** con la mano enorme y la mesa llena.
+- **Menos preguntas de orden** al jugar tierras como Thriving Grove, y «usar siempre este orden» vale para todas.
+- Botón **«Ver la carta»** cuando te preguntan por una carta que no está en la mesa.
+- Los logros salen al acabar la partida en la que los ganas.
+- **Rogue Commander** ya no se cierra al perder un duelo con el revivir del Aether.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:

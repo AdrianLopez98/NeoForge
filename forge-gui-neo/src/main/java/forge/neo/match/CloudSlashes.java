@@ -80,20 +80,7 @@ public final class CloudSlashes implements SignatureMotion {
             final double max = cardH * (k == SLASHES - 1 ? 1.55 : 1.2 + 0.05 * k);
             final double midX = cardX + cardW * DX[k];
             final double midY = cardY + cardH * DY[k];
-            if (u <= 0) {
-                SignatureMotion.hide(out, 2 * k);
-                SignatureMotion.hide(out, 2 * k + 1);
-            } else {
-                // EL TAJO: barre de un extremo al otro (la base quieta y la
-                // punta avanzando), se queda un instante y se apaga.
-                final double g = SignatureMotion.easeOutCubic(SignatureMotion.clamp01(u / 0.07));
-                final double alpha = u < 0.12 ? 1 : SignatureMotion.clamp01(1 - (u - 0.12) / 0.22);
-                final double rad = Math.toRadians(ANGLE[k]);
-                final double bx = midX - Math.sin(rad) * max / 2;
-                final double by = midY + Math.cos(rad) * max / 2;
-                SignatureMotion.put(out, 2 * k, bx, by, ANGLE[k], max * g, 3.2, 0.9 * alpha);
-                SignatureMotion.put(out, 2 * k + 1, bx, by, ANGLE[k], max * g, 0.6 + 0.4 * alpha, alpha);
-            }
+            SignatureMotion.slash(out, 2 * k, midX, midY, ANGLE[k], max, u, k == SLASHES - 1 ? 0.18 : 0.10);
             // LAS CHISPAS, del centro del tajo hacia los lados.
             for (int j = 0; j < SPARKS_PER_SLASH; j++) {
                 final int i = k * SPARKS_PER_SLASH + j;

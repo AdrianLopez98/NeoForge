@@ -121,6 +121,112 @@ public final class DraftRun {
         return DraftSeats.parse(NeoSettings.get(key("seats"), null));
     }
 
+    /**
+     * De que son los sobres de este evento ("Bloomburrow (BLB)", el nombre del
+     * cubo), apuntado al guardarlo.
+     */
+    public static void saveProduct(final String eventName, final Kind kind, final String product) {
+        NeoSettings.set(kind.prefix() + "." + eventName + ".product",
+                product == null || product.isBlank() ? null : product.trim());
+        NeoSettings.save();
+    }
+
+    /**
+     * De que son los sobres, o vacio si no se sabe (Discord, 22-12-2026: <i>"after
+     * you draft a cube, the description in the Draft selection menu shows a set as
+     * opposed to the name of the cube"</i>). Android lo deducia de las cartas, y en
+     * un cubo ganaba una expansion cualquiera. Los de antes de apuntarlo se siguen
+     * deduciendo, pero solo si al menos la mitad del pool es de esa expansion.
+     */
+    public String product() {
+        final String saved = NeoSettings.get(key("product"), null);
+        if (saved != null && !saved.isBlank()) {
+            return saved;
+        }
+        final DraftSeason season = season();
+        if (season != null && !season.productName().isBlank()) {
+            return season.productName();
+        }
+        final Deck deck = getDeck();
+        if (deck == null) {
+            return "";
+        }
+        final java.util.Map<String, Integer> votes = new java.util.HashMap<>();
+        int total = 0;
+        for (final forge.deck.DeckSection section : new forge.deck.DeckSection[] {
+                forge.deck.DeckSection.Main, forge.deck.DeckSection.Sideboard}) {
+            final forge.deck.CardPool pool = deck.get(section);
+            if (pool == null) {
+                continue;
+            }
+            for (final java.util.Map.Entry<forge.item.PaperCard, Integer> e : pool) {
+                // Las basicas no votan: son las que no salieron del sobre.
+                if (!DraftDeckContext.isBasic(e.getKey())) {
+                    votes.merge(e.getKey().getEdition(), e.getValue(), Integer::sum);
+                    total += e.getValue();
+                }
+            }
+        }
+        String best = null;
+        for (final java.util.Map.Entry<String, Integer> e : votes.entrySet()) {
+            if (best == null || e.getValue() > votes.get(best)) {
+                best = e.getKey();
+            }
+        }
+        if (best == null || votes.get(best) * 2 < total) {
+            return "";
+        }
+        final forge.card.CardEdition edition = FModel.getMagicDb().getEditions().get(best);
+        return edition == null ? best : edition.getName() + " (" + best + ")";
+    }
+
+    // ---------------------------------------------------------------
+    // La clasificacion de un draft suelto (Discord, 22-12-2026: "add in the AI
+    // simulation and standings for a single draft (not part of a season)")
+    // ---------------------------------------------------------------
+
+    /**
+     * La clasificacion de este draft: tu y los rivales, con las partidas entre
+     * ellos simuladas igual que en una temporada ({@link DraftSeason#single}).
+     * Vacia si va en una temporada (ahi esta la suya), en un sellado, en modo Arena
+     * (no se juega contra todos) o a partidas de cuatro.
+     *
+     * @param you tu nombre, para tu fila
+     */
+    public List<DraftSeason.Standing> standings(final String you) {
+        if (kind != Kind.DRAFT || isArena() || season() != null || isPods()) {
+            return java.util.Collections.emptyList();
+        }
+        final List<DraftSeats.Seat> seats = seats();
+        final List<Deck> rivals = opponents();
+        final String mine = results();
+        if (seats.size() < 2 || seats.size() != rivals.size() || mine == null) {
+            return java.util.Collections.emptyList();
+        }
+        String power = NeoSettings.get(key("power"), null);
+        if (power == null) {
+            // Se mide una vez: que un cambio de valoraciones en una actualizacion
+            // de Forge no reescriba un draft a medias.
+            power = DraftSeason.measure(rivals);
+            NeoSettings.set(key("power"), power);
+            NeoSettings.save();
+        }
+        return DraftSeason.single(name, seats, power, mine, you);
+    }
+
+    /**
+     * Tus resultados en el orden de la tanda, "WLW". Se apuntan desde el
+     * 22-12-2026; de un draft de antes solo se saben si fueron todos iguales. Null
+     * si no se sabe.
+     */
+    private String results() {
+        final String saved = NeoSettings.get(key("results"), "");
+        if (saved.length() == wins + losses) {
+            return saved;
+        }
+        return losses == 0 ? "W".repeat(wins) : wins == 0 ? "L".repeat(losses) : null;
+    }
+
     public static void markSplit(final String eventName, final Kind kind) {
         NeoSettings.setBool(kind.prefix() + "." + eventName + ".split", true);
         NeoSettings.save();
@@ -478,6 +584,7 @@ public final class DraftRun {
         }
         wins = 0;
         losses = 0;
+        NeoSettings.set(key("results"), null);
         NeoSettings.setInt(key("wins"), 0);
         NeoSettings.setInt(key("losses"), 0);
         NeoSettings.save();
@@ -570,6 +677,10 @@ public final class DraftRun {
      * @return true si el evento sigue vivo
      */
     public boolean record(final boolean won) {
+        final String before = results();
+        if (before != null) {
+            NeoSettings.set(key("results"), before + (won ? 'W' : 'L'));
+        }
         if (won) {
             wins++;
         } else {
@@ -607,6 +718,9 @@ public final class DraftRun {
         NeoSettings.set(key("label"), null);
         NeoSettings.set(key("seats"), null);
         NeoSettings.set(key("season"), null);
+        NeoSettings.set(key("product"), null);
+        NeoSettings.set(key("results"), null);
+        NeoSettings.set(key("power"), null);
         if (name.equals(NeoSettings.get(currentKey(kind), null))) {
             NeoSettings.set(currentKey(kind), null);
         }

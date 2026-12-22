@@ -146,7 +146,8 @@ public final class RelicArt extends VBox {
     /** Que se esta pintando, para no rehacerlo en cada repintado. */
     private String shown;
     private Palette palette = COMMON;
-    private RelicEmblem.Motif motif = RelicEmblem.Motif.SIGIL;
+    /** El dibujo, a ese tamanyo. */
+    private java.util.function.DoubleFunction<javafx.scene.Node> emblem = size -> new javafx.scene.Group();
     /** La de las reglas de la Horda: cuatro frases en vez de una. */
     private boolean horde;
     private double width;
@@ -194,7 +195,7 @@ public final class RelicArt extends VBox {
         }
         shown = relic.getId();
         palette = paletteOf(relic.getRarity());
-        motif = RelicEmblem.motifOf(relic.getId());
+        emblem = size -> RelicEmblem.of(relic, size);
         horde = false;
         nameLabel.setText(relic.getCardName());
         textLabel.setText(relic.getText() == null ? "" : relic.getText());
@@ -214,13 +215,7 @@ public final class RelicArt extends VBox {
         }
         shown = key;
         palette = new Palette(face.back, face.frame, face.ink, face.hole);
-        RelicEmblem.Motif m;
-        try {
-            m = RelicEmblem.Motif.valueOf(face.motif);
-        } catch (final IllegalArgumentException e) {
-            m = RelicEmblem.Motif.SIGIL;
-        }
-        motif = m;
+        emblem = size -> RelicEmblem.of(face, size);
         horde = !face.first;
         nameLabel.setText(face.title());
         textLabel.setText(face.text());
@@ -335,9 +330,7 @@ public final class RelicArt extends VBox {
         // ocuparla. Si se quedara del mismo tamanyo, una reliquia pequenya se
         // veria como un dibujo diminuto en medio de un marco vacio — que es
         // justo lo que parecia un fallo antes de que hubiera dibujo.
-        final double emblem = width * (longText ? 0.36 : readable ? 0.52 : 0.66);
-        artPane.getChildren().setAll(
-                RelicEmblem.of(motif, emblem, p.ink, p.hole));
+        artPane.getChildren().setAll(emblem.apply(width * (longText ? 0.42 : readable ? 0.58 : 0.74)));
     }
 
     /** Lo que ocupa un texto, en letras latinas: las de japones, chino y coreano cuentan por casi dos. */

@@ -106,16 +106,22 @@ public final class FoldedBarCheck {
         final boolean fits = buttonsFit(bar);
         step(bar, "Use this ability?", "Yes", "No", null, "Yes to all (12)");
         final double yes = height(table);
+        // La pregunta de Kotis: "Ver la carta" y "Si a todo" a la vez.
+        step(bar, "Do you want to play Finale of Revelation?", "Yes", "No", null, "Yes to all (12)");
+        bar.setSeeCards("See the card", () -> { });
+        final double see = height(table);
+        final boolean seeFits = buttonsFit(bar);
+        bar.setSeeCards(null, null);
         step(bar, STACK, "Verrechnen", "R\u00fcckg\u00e4ngig", "Alles verrechnen (12)", null);
         final double german = height(table);
         final boolean germanFits = buttonsFit(bar);
         step(bar, TURN, "OK", "End turn", null, null);
         final double after = height(table);
-        check(same(quiet, turn, stack, yes, german, after), String.format(Locale.ROOT,
+        check(same(quiet, turn, stack, yes, see, german, after), String.format(Locale.ROOT,
                 "%s: la barra no cambia de alto (esperando %.1f, tu turno %.1f, \"Resolverlo todo\" %.1f, "
-                        + "\"Si a todo\" %.1f, en aleman %.1f, stack vacio %.1f)",
-                where, quiet, turn, stack, yes, german, after));
-        check(fits && germanFits, where + ": los botones salen enteros");
+                        + "\"Si a todo\" %.1f, con \"Ver la carta\" %.1f, en aleman %.1f, stack vacio %.1f)",
+                where, quiet, turn, stack, yes, see, german, after));
+        check(fits && seeFits && germanFits, where + ": los botones salen enteros");
 
         // Y lo raro crece solo mientras esta (30-11-2026).
         bar.setPrompt(String.join("\n", java.util.Collections.nCopies(12, "Each opponent reveals a card.")));

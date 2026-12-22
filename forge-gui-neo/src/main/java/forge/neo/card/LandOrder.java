@@ -201,7 +201,7 @@ public final class LandOrder {
             java.util.Set.of("AB", "Cost", "Produced", "Amount", "SpellDescription", "AILogic");
 
     /** "AB$ Mana | Cost$ T | Produced$ G" -> {AB=Mana, Cost=T, Produced=G}. */
-    private static Map<String, String> params(final String line) {
+    public static Map<String, String> params(final String line) {
         final Map<String, String> out = new HashMap<>();
         for (final String part : line.split("\\|")) {
             final int d = part.indexOf('$');

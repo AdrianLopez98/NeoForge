@@ -6,7 +6,6 @@ import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.effect.DescensionLevel;
 import forge.gamemodes.rogue.effect.EndlessMode;
 import forge.gamemodes.rogue.effect.RogueEffect;
-import forge.gamemodes.rogue.effect.RogueEffectComposite;
 import forge.gamemodes.rogue.path.NodeBazaar;
 import forge.gamemodes.rogue.path.NodeChest;
 import forge.gamemodes.rogue.path.NodeEvent;
@@ -232,20 +231,22 @@ public final class RogueMapScreen extends RogueScreen {
         // Lo que llevas puesto: rasgos, heridas, bendiciones... (menos la
         // Descension y el modo infinito, que ya tienen su pastilla).
         final FlowPane effects = new FlowPane(6, 6);
-        for (final RogueEffect effect : RogueEffectComposite.getAllEffects(run)) {
+        // Copia, no la lista viva: el hilo de la run la puede estar cambiando (RogueLive).
+        for (final RogueEffect effect : forge.neo.rogue.RogueLive.effects(run)) {
             if (effect instanceof DescensionLevel || effect instanceof EndlessMode) {
                 continue;
             }
             final Label p = pill(RogueDialogs.clean(effect.getUIDisplayText()), "rogue-pill-effect");
-            Tooltip.install(p, new Tooltip(RogueDialogs.clean(effect.getActiveDescription(run))));
+            Tooltip.install(p, new Tooltip(RogueDialogs.clean(forge.neo.rogue.RogueLive.describe(effect, run))));
             effects.getChildren().add(p);
         }
-        if (!run.getCarryCards().isEmpty()) {
+        final List<RogueRun.CarryCard> carried = forge.neo.rogue.RogueLive.carryCards(run);
+        if (!carried.isEmpty()) {
             final StringBuilder names = new StringBuilder();
-            for (final RogueRun.CarryCard c : run.getCarryCards()) {
+            for (final RogueRun.CarryCard c : carried) {
                 names.append(c.cardName()).append('\n');
             }
-            final Label carry = pill(NeoText.get("rogue.carry", run.getCarryCards().size()), "rogue-pill-carry");
+            final Label carry = pill(NeoText.get("rogue.carry", carried.size()), "rogue-pill-carry");
             Tooltip.install(carry, new Tooltip(names.toString().trim()));
             effects.getChildren().add(carry);
         }

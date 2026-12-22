@@ -5699,7 +5699,22 @@ public class TableScreen extends Pane {
         if (signature.atTarget && b == null) {
             return;
         }
-        impactLayer.spell(signature, b, () -> Anim.shake(viewport));
+        final long blow = Math.round(forge.neo.match.SpellSignature.IMPACT_AT * 1000) + 40;
+        final boolean shown = impactLayer.spell(signature, b, signature.atTarget ? null : () -> holdTable(blow),
+                () -> Anim.shake(viewport));
+        if (shown && !signature.atTarget) {
+            // Puede tardar un momento en arrancar (espera a sus piezas): entonces se vuelve a contar.
+            holdTable(blow + SpellBlast.PATIENCE_MS);
+        }
+    }
+
+    /** Las que se lleva una limpieza de mesa esperan a que caiga, tambien las que ya se estaban yendo. */
+    private void holdTable(final long ms) {
+        GhostHold.holdAll(ms);
+        selfField.holdAllGhosts();
+        for (final PlayerField f : oppFields) {
+            f.holdAllGhosts();
+        }
     }
 
     /**
@@ -5808,6 +5823,64 @@ public class TableScreen extends Pane {
         });
     }
 
+    /**
+     * Esa carta se va de la mesa, y de que manera: morir, exiliarse y volver a la
+     * mano se ven distinto ({@link ImpactLayer#leave}, {@link Anim#leave}). Solo
+     * en el hilo de interfaz.
+     */
+    public void cardLeaves(final CardView card, final forge.neo.match.ImpactMotion.Exit exit) {
+        GhostHold.leaving(card.getId(), exit);
+        selfField.exitKnown(card);
+        for (final PlayerField f : oppFields) {
+            f.exitKnown(card);
+        }
+        // Donde se ve AHORA: su fantasma, la pila que la lleva dentro o ella. Si ya
+        // no esta (el aviso ha llegado tarde, como al invitado de una partida en
+        // red), nada: en su hueco puede haber otra carta. Y en la mesa: la que vuelve
+        // a tu mano puede estar ya en ella, y no es ahi donde se ha ido.
+        final Bounds ghost = ghostBoundsOf(card);
+        final CardNode live = nodeOf(card);
+        final Bounds at = ghost != null ? ghost : onTable(live) ? boundsOfNode(live) : null;
+        if (at != null) {
+            impactLayer.leave(card, exit, at);
+        }
+    }
+
+    /**
+     * Pinta de antemano, en otro hilo, lo que va a hacer falta: la entrada de cada
+     * comandante de la mesa y los destellos. Asi la primera que salga no llega a
+     * medio dibujar. Solo en el hilo de interfaz.
+     *
+     * @param colors     los de cada comandante
+     * @param signatures y su firma, en el mismo orden
+     * @return false si la mesa aun no mide nada y hay que volver a pedirlo
+     */
+    public boolean warmEffects(final List<List<javafx.scene.paint.Color>> colors,
+            final List<forge.neo.match.CommanderSignature> signatures) {
+        if (!javafx.application.Platform.isFxApplicationThread()) {
+            // Una prueba con la mesa pero sin su hilo (LeakCheck): no hay nada que pintar.
+            return true;
+        }
+        if (impactLayer.getWidth() < 10 || impactLayer.getHeight() < 10 || cardWidth < 10) {
+            return false;
+        }
+        for (int i = 0; i < colors.size(); i++) {
+            impactLayer.warmCommander(colors.get(i), signatures.get(i));
+        }
+        // Los ultimos: son los que mas se usan, y si no cabe todo se sueltan los primeros.
+        impactLayer.warmImpacts(cardWidth);
+        return true;
+    }
+
+    /** Las de un hechizo famoso o un comandante que acaba de ir al stack: se pintan mientras espera a resolverse. */
+    public void warmSpell(final forge.neo.match.SpellSignature signature) {
+        impactLayer.warmSpell(signature, cardWidth);
+    }
+
+    public void warmCommander(final List<javafx.scene.paint.Color> colors, final forge.neo.match.CommanderSignature signature) {
+        impactLayer.warmCommander(colors, signature);
+    }
+
     /** El retrato de ese jugador en la mesa, o su pestanya si su mesa no se ve. */
     private Node portraitOf(final PlayerView pv) {
         final PlayerBar bar = barOf(pv);
@@ -5858,6 +5931,25 @@ public class TableScreen extends Pane {
             }
             return;
         }
+        // -Dneo.impact.leave=true: las cartas del rival se van, cada una de una
+        // manera. En el peor orden de una partida: primero se repinta la mesa y
+        // luego se sabe como se iban.
+        if (Boolean.getBoolean("neo.impact.leave")) {
+            final forge.neo.match.ImpactMotion.Exit[] exits = forge.neo.match.ImpactMotion.Exit.values();
+            for (final PlayerField f : oppFields) {
+                final List<CardView> going = new ArrayList<>();
+                for (final CardNode n : f.nodes()) {
+                    if (n.getCard() != null) {
+                        going.add(n.getCard());
+                    }
+                }
+                f.setCards(List.of());
+                for (final CardView c : going) {
+                    cardLeaves(c, exits[impactTick++ % exits.length]);
+                }
+            }
+            return;
+        }
         // -Dneo.impact.one=true: UNO cada vez, rotando carta y color (para grabar).
         if (Boolean.getBoolean("neo.impact.one")) {
             final List<CardNode> targets = new ArrayList<>();
@@ -5895,6 +5987,14 @@ public class TableScreen extends Pane {
      * no deben apuntar a algo que ya no esta en la partida.
      */
     private Bounds impactBoundsOf(final Object entity) {
+        // La que se va se ve donde estaba, aunque ya este en otra parte: el proyectil de
+        // un Unsummon volaba hasta tu mano, y la criatura lo esperaba en la mesa.
+        if (entity instanceof CardView leaving && !onTable(nodeOf(leaving))) {
+            final Bounds ghost = ghostBoundsOf(leaving);
+            if (ghost != null) {
+                return ghost;
+            }
+        }
         final Bounds live = boundsOf(entity);
         if (live != null) {
             return live;
@@ -5908,19 +6008,31 @@ public class TableScreen extends Pane {
         if (!(entity instanceof CardView cv)) {
             return null;
         }
-        CardNode ghost = selfField.ghostOf(cv);
-        for (int i = 0; ghost == null && i < oppFields.size(); i++) {
-            ghost = oppFields.get(i).ghostOf(cv);
-        }
-        if (ghost != null && ghost.getScene() != null) {
-            return boundsOfNode(ghost);
-        }
         // Ni fantasma: se fue mientras la partida estaba parada en un aviso.
         Bounds was = selfField.lastSceneBoundsOf(cv);
         for (int i = 0; was == null && i < oppFields.size(); i++) {
             was = oppFields.get(i).lastSceneBoundsOf(cv);
         }
         return was == null ? null : sceneToLocal(was);
+    }
+
+    /** Si ese nodo esta en el campo de batalla, y no en la mano o en otra zona. */
+    private static boolean onTable(final Node node) {
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (n instanceof PlayerField) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** La carta que se esta yendo, o la pila que la lleva dentro, si se ve alguna. */
+    private Bounds ghostBoundsOf(final CardView card) {
+        CardNode ghost = selfField.ghostOf(card);
+        for (int i = 0; ghost == null && i < oppFields.size(); i++) {
+            ghost = oppFields.get(i).ghostOf(card);
+        }
+        return ghost == null || ghost.getScene() == null ? null : boundsOfNode(ghost);
     }
 
     private Bounds boundsOf(final Object entity) {

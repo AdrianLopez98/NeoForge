@@ -146,7 +146,11 @@ public final class CubeOptionsCheck {
         final PickedPool pool = new PickedPool();
         pool.planInto(draft, draft.picked());
         forget();
-        return draft.save(NAME);
+        final DeckGroup saved = draft.save(NAME);
+        // La lista decia una expansion cualquiera del cubo (Discord, 22-12-2026).
+        check(draft.productName().equals(DraftRun.of(NAME).product()) && !draft.productName().isBlank(),
+                "el evento sabe que era el cubo " + DraftRun.of(NAME).product());
+        return saved;
     }
 
     private static int total(final Deck deck) {

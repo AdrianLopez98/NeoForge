@@ -309,6 +309,18 @@ public final class NeoMain {
                 banner("Reglas del deck builder");
                 forge.neo.deck.DeckRulesCheck.run();
                 break;
+            case "fxcheck":
+                // Los efectos y los dibujos: que ninguno se salga, se corte,
+                // acabe de golpe o lleve mas piezas de las que aguanta un movil.
+                banner("Efectos y dibujos: ninguno roto");
+                FxCheck.run();
+                break;
+            case "fxexport":
+                // Los dibujos (reliquias, Horda, Rogue, menu, mapa y efectos) a
+                // PNG, para Android. Lo llama tools/dibujos-android.py.
+                banner("Los dibujos, a PNG");
+                FxExport.run(new java.io.File(args.length > 1 ? args[1] : "dibujos"));
+                break;
             case "librarycheck":
                 // La enciclopedia: que cada filtro ensenye lo que dice y nada
                 // mas (una rara en Pauper, una reliquia de Ascenso...).
@@ -784,6 +796,12 @@ public final class NeoMain {
                 // 29-10-2026). Ver TapPreview.
                 banner("La prevision del pago, con la carta en la mano");
                 forge.neo.match.TapPreviewCheck.run();
+                break;
+            case "entryordercheck":
+                // El orden de lo que pasa al entrar una tierra (Discord,
+                // 22-12-2026). Ver EntryOrder.
+                banner("El orden de lo que pasa al entrar una tierra");
+                forge.neo.match.EntryOrderCheck.run();
                 break;
             case "moxchaincheck":
                 // Girar fuentes de mana en cadena y rapido (Mox Opal sin su

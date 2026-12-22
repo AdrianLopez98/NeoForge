@@ -519,13 +519,8 @@ public class AscentMapScreen extends StackPane {
             if (icon != null) {
                 getChildren().remove(icon);
             }
-            // Los huecos del icono van del color de LA CHAPA. Con el del papel,
-            // los ojos de la calavera eran dos manchas claras sobre gris y el
-            // icono entero se veia como un borron. Se vio en la primera captura.
-            icon = AscentIcon.of(node.getKind(), r * 1.15,
-                    can ? Color.web("#EAF2FB") : done ? Color.web("#6B6047")
-                            : Color.web("#E4DAC4"),
-                    plateFill);
+            icon = AscentIcon.of(node.getKind(), r * 1.62,
+                    can ? AscentIcon.State.OPEN : done ? AscentIcon.State.DONE : AscentIcon.State.LOCKED);
             icon.setOpacity(done ? 0.55 : 1);
             getChildren().add(icon);
         }

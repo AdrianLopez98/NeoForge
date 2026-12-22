@@ -41,6 +41,7 @@ import javafx.scene.layout.VBox;
 public class DeckStatsPane extends VBox {
 
     private final HBox pips = new HBox(6);
+    private final HBox sources = new HBox(6);
     private final Label mix = new Label();
     private final Label average = new Label();
     private final Label bracket = new Label();
@@ -57,6 +58,8 @@ public class DeckStatsPane extends VBox {
         caption.getStyleClass().add("caption");
 
         pips.setAlignment(Pos.CENTER_LEFT);
+        sources.setAlignment(Pos.CENTER_LEFT);
+        sources.setId("land-colours");
         for (final Label l : new Label[] {mix, average, bracket}) {
             l.getStyleClass().add("home-subtitle");
             // Envuelve en vez de cortar con puntos suspensivos: la ultima linea
@@ -68,7 +71,7 @@ public class DeckStatsPane extends VBox {
         bracket.setVisible(false);
         bracket.setManaged(false);
 
-        getChildren().addAll(caption, pips, mix, average, bracket);
+        getChildren().addAll(caption, pips, sources, mix, average, bracket);
     }
 
     /** Vuelve a calcularlo todo con lo que hay ahora en el mazo. */
@@ -95,6 +98,26 @@ public class DeckStatsPane extends VBox {
                 pips.getChildren().add(pip(LETTERS[i], counts[i], counts[i] * 100 / total));
             }
         }
+
+        // Debajo, que colores DAN las tierras (forge.neo.deck.LandColours), para
+        // compararlo con lo que piden los hechizos sin ir contando.
+        sources.getChildren().clear();
+        final int[] given = editor.landColours();
+        for (int i = 0; i < given.length; i++) {
+            // Un color que se pide y no se da sale a cero: es justo lo que hay que ver.
+            if (given[i] > 0 || counts[i] > 0) {
+                sources.getChildren().add(source(LETTERS[i], given[i]));
+            }
+        }
+        final boolean showSources = editor.landCount() > 0 && !sources.getChildren().isEmpty();
+        if (showSources) {
+            final Label what = new Label(NeoText.get("stats.landColours"));
+            what.getStyleClass().add("home-subtitle");
+            what.setMinWidth(Region.USE_PREF_SIZE);
+            sources.getChildren().add(0, what);
+        }
+        sources.setVisible(showSources);
+        sources.setManaged(showSources);
 
         final int lands = editor.landCount();
         final int spells = editor.mainCount() - lands;
@@ -130,6 +153,19 @@ public class DeckStatsPane extends VBox {
         box.setAlignment(Pos.CENTER);
         box.getStyleClass().addAll("colour-pip", "mana-" + letter);
         box.setPadding(new Insets(3, 9, 3, 9));
+        box.setMinWidth(Region.USE_PREF_SIZE);
+        return box;
+    }
+
+    /** Una pastilla baja: cuantas tierras dan ese color. */
+    private static Region source(final String letter, final int count) {
+        final Label value = new Label(String.valueOf(count));
+        value.getStyleClass().add("pip-count");
+        value.setMinWidth(Region.USE_PREF_SIZE);
+        final HBox box = new HBox(value);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().addAll("colour-pip", "mana-" + letter);
+        box.setPadding(new Insets(1, 9, 1, 9));
         box.setMinWidth(Region.USE_PREF_SIZE);
         return box;
     }

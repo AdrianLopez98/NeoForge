@@ -145,7 +145,7 @@ public final class NeoSealed {
         if (cube == null || boosters <= 0) {
             return null;
         }
-        return create(name, () -> {
+        final DeckGroup made = create(name, () -> {
             final forge.item.generation.UnOpenedProduct product = new forge.item.generation.UnOpenedProduct(
                     cube.getSealedProductTemplate(), cube.getCardPool());
             product.setLimitedPool(cube.isSingleton());
@@ -155,6 +155,10 @@ public final class NeoSealed {
             }
             return out;
         }, cube.getLandSetCode(), cube.getName() + " (" + boosters + ")");
+        if (made != null) {
+            DraftRun.saveProduct(name, DraftRun.Kind.SEALED, cube.getName());
+        }
+        return made;
     }
 
     /** Lo comun: tu pool, los siete rivales con el suyo, y guardado. */

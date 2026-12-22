@@ -25,19 +25,19 @@ public enum SpellSignature {
 
     NONE(0, 0, false, false),
     /** Un meteorito en diagonal, fogonazo naranja, temblor y ascuas y rocas. */
-    BLASPHEMOUS_ACT(0xFFFF8A2A, 0.45, true, false),
+    BLASPHEMOUS_ACT(0xFFFF8A2A, 0.30, true, false),
     /** Columnas de luz sobre la mesa, fogonazo blanco y estrellas doradas. */
-    WRATH_OF_GOD(0xFFFFF8E6, 0.6, true, false),
+    WRATH_OF_GOD(0xFFFFF8E6, 0.42, true, false),
     /** La mesa se oscurece en morado, un anillo de humo y ceniza. */
-    DAMNATION(0xFF14061E, 0.6, true, false),
+    DAMNATION(0xFF14061E, 0.55, true, false),
     /** Burbujas verdes por toda la mesa y un fogonazo verde. */
-    TOXIC_DELUGE(0xFF6CE04A, 0.3, false, false),
+    TOXIC_DELUGE(0xFF6CE04A, 0.22, false, false),
     /** Un remolino azul que se lo traga todo hacia el centro. */
-    CYCLONIC_RIFT(0xFF4AA8FF, 0.35, false, false),
+    CYCLONIC_RIFT(0xFF4AA8FF, 0.26, false, false),
     /** Un barrido de luz blanca con estrellas plateadas. */
-    FAREWELL(0xFFFFFFFF, 0.6, false, false),
+    FAREWELL(0xFFFFFFFF, 0.42, false, false),
     /** Tres rayos blancos y azules con fogonazo. */
-    SUPREME_VERDICT(0xFFD8EEFF, 0.5, true, false),
+    SUPREME_VERDICT(0xFFD8EEFF, 0.38, true, false),
     /** Un tajo blanco sobre el objetivo y chispas doradas. */
     SWORDS_TO_PLOWSHARES(0, 0, false, true),
     /** Un portal de luz en el objetivo y motas plateadas que suben. */
@@ -92,6 +92,28 @@ public enum SpellSignature {
             default:
                 return null;
         }
+    }
+
+    /**
+     * Las piezas de un hechizo en el instante {@code t}.
+     *
+     * @param targetH lo alta que es la carta objetivo; 0 = la mesa entera, y
+     *                entonces golpea en el centro
+     */
+    public static void frame(final SignatureMotion motion, final double t, final double width, final double height, final double targetX,
+            final double targetY, final double targetH, final double[] out) {
+        // Con un minimo: sobre una carta pequenya de la mesa no se veia.
+        final double h = targetH <= 0 ? height * 0.5 : Math.max(height * 0.24, targetH * 1.6);
+        final double x = targetH <= 0 ? width / 2 : targetX;
+        final double y = targetH <= 0 ? height * 0.46 : targetY;
+        motion.frame(t, DURATION, x, y, h * 0.72, h, IMPACT_AT, x, y, h, out);
+    }
+
+    /** Lo que tapa el fogonazo en ese instante: sube de golpe al golpe y se apaga en un tercio de segundo. */
+    public double flashAt(final double t) {
+        final double u = t - IMPACT_AT;
+        // Se apaga deprisa y del todo: un velo que se demora deja la mesa gris y se come los colores.
+        return flashColor == 0 || u < -0.04 ? 0 : flashPeak * (u < 0 ? (u + 0.04) / 0.04 : Math.pow(Math.max(0, 1 - u / 0.35), 2.2));
     }
 
     private static final Map<String, SpellSignature> BY_NAME = new HashMap<>();

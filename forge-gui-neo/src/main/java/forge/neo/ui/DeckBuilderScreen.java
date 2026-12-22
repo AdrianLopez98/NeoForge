@@ -1738,7 +1738,7 @@ public class DeckBuilderScreen extends StackPane {
         deckFilterRow = deckFilterRow();
         refreshDeckFilterToggle();
         final javafx.scene.control.TitledPane details = new javafx.scene.control.TitledPane(NeoText.get("stats.caption"), stats);
-        details.setExpanded(false);
+        details.setExpanded(Boolean.getBoolean("neo.builder.stats"));
         details.setAnimated(false);
         details.getStyleClass().add("builder-statistics");
         companionRow.setAlignment(Pos.CENTER_LEFT);

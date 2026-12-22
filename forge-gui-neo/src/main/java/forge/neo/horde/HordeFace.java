@@ -22,7 +22,7 @@ import forge.neo.NeoText;
  * ({@link #isKey}): no hay nada que buscar ni que bajar.
  *
  * <p>Sin JavaFX: Android la usa por el jar y pinta la silueta exportada a PNG
- * ({@code assets/horde/<id>.png}, {@code --mock-relics -Dneo.horde.emblems.export}).
+ * ({@code assets/horde/<id>.webp}, {@code run.cmd fxexport}).
  * Los colores van aqui, en hexadecimal, para que las dos pinten el mismo tono.
  */
 public final class HordeFace {
@@ -119,7 +119,7 @@ public final class HordeFace {
     private static HordeFace make(final String id, final boolean first) {
         switch (id) {
             case "zombies":
-                return new HordeFace(id, "SKULL", "#1B2620", "#6F9A7E", "#CFE6D5", "#121A15", first);
+                return new HordeFace(id, "ZOMBIE", "#1B2620", "#6F9A7E", "#CFE6D5", "#121A15", first);
             case "goblins":
                 return new HordeFace(id, "GOBLIN", "#33190F", "#D9693F", "#FFD2BC", "#21100A", first);
             case "minotaurs":
@@ -133,7 +133,7 @@ public final class HordeFace {
             case "slivers":
                 return new HordeFace(id, "SLIVER", "#251438", "#C071E8", "#F0CCFF", "#190D26", first);
             case "phyrexians":
-                return new HordeFace(id, "GEAR", "#1C2420", "#8FB09A", "#E2EFE4", "#111713", first);
+                return new HordeFace(id, "PHYREXIAN", "#1C2420", "#8FB09A", "#E2EFE4", "#111713", first);
             case "eldrazi":
                 return new HordeFace(id, "KRAKEN", "#1F2233", "#8C93C8", "#DEE1FA", "#141623", first);
             default:

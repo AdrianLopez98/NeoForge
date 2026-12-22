@@ -53,7 +53,10 @@ public final class JinLeaves implements SignatureMotion {
             vy[i] = (0.02 + r.nextDouble() * 0.06) * h;
             bob[i] = (0.01 + r.nextDouble() * 0.03) * h;
             bobW[i] = 2.5 + r.nextDouble() * 2;
-            len[i] = (0.035 + r.nextDouble() * 0.03) * h;
+            final double z = (i * 0.618) % 1;
+            // Lo cercano, mas grande y mas deprisa.
+            len[i] = (0.030 + 0.050 * z) * h;
+            vx[i] *= 0.7 + 0.7 * z;
             delay[i] = r.nextDouble() * 0.25;
             front[i] = r.nextDouble() < 0.4;
         }
@@ -64,9 +67,9 @@ public final class JinLeaves implements SignatureMotion {
             phase[i] = r.nextDouble() * Math.PI * 2;
         }
         for (int i = 0; i < BURST; i++) {
-            burstAngle[i] = -70 + 140.0 * (i + 0.5) / BURST + (r.nextDouble() - 0.5) * 14;
-            burstSpeed[i] = 2.0 + r.nextDouble() * 1.5;
-            burstLen[i] = 0.22 + r.nextDouble() * 0.12;
+            burstAngle[i] = -95 + 190.0 * (i + 0.5) / BURST + (r.nextDouble() - 0.5) * 22;
+            burstSpeed[i] = 1.6 + r.nextDouble() * 4.4;
+            burstLen[i] = 0.18 + r.nextDouble() * 0.16;
         }
     }
 
@@ -119,19 +122,7 @@ public final class JinLeaves implements SignatureMotion {
         }
         // LA KATANA: un solo tajo que barre la carta, se queda y se apaga.
         final double u = t - SLASH_WHEN;
-        if (u <= 0) {
-            SignatureMotion.hide(out, SLASH_AT);
-            SignatureMotion.hide(out, SLASH_AT + 1);
-        } else {
-            final double max = cardH * 1.15;
-            final double g = SignatureMotion.easeOutCubic(SignatureMotion.clamp01(u / 0.06));
-            final double alpha = u < 0.14 ? 1 : SignatureMotion.clamp01(1 - (u - 0.14) / 0.25);
-            final double rad = Math.toRadians(SLASH_ANGLE);
-            final double bx = cardX - Math.sin(rad) * max / 2;
-            final double by = cardY + cardH * 0.05 + Math.cos(rad) * max / 2;
-            SignatureMotion.put(out, SLASH_AT, bx, by, SLASH_ANGLE, max * g, 3.4, 0.9 * alpha);
-            SignatureMotion.put(out, SLASH_AT + 1, bx, by, SLASH_ANGLE, max * g, 0.6 + 0.4 * alpha, alpha);
-        }
+        SignatureMotion.slash(out, SLASH_AT, cardX, cardY + cardH * 0.05, SLASH_ANGLE, cardH * 1.25, u, 0.16);
         // AL POSARSE: hojas que saltan de su sitio y se lleva el viento.
         final double endFade = SignatureMotion.clamp01((duration - t) / 0.3);
         for (int i = 0; i < BURST; i++) {

@@ -1083,6 +1083,11 @@ public final class DeckEditor {
         return colourPipsOf(deck, commanders());
     }
 
+    /** Cuantas tierras del mazo dan cada color ({@link LandColours}). */
+    public int[] landColours() {
+        return LandColours.of(deck, commanders());
+    }
+
     /** @see #manaCurveOf */
     public static int[] colourPipsOf(final Deck deck, final Iterable<PaperCard> commanders) {
         final int[] pips = new int[5];

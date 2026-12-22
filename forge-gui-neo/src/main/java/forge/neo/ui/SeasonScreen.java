@@ -71,51 +71,7 @@ public class SeasonScreen extends BorderPane {
         }
         setTop(head);
 
-        final GridPane grid = new GridPane();
-        grid.getStyleClass().add("season-table");
-        grid.setId("season-table");
-        grid.setHgap(UiScale.px(26));
-        grid.setVgap(UiScale.px(6));
-        grid.setAlignment(Pos.TOP_CENTER);
-        final ColumnConstraints pos = new ColumnConstraints();
-        pos.setHalignment(HPos.RIGHT);
-        final ColumnConstraints who = new ColumnConstraints();
-        who.setHgrow(Priority.ALWAYS);
-        who.setMinWidth(UiScale.px(220));
-        final ColumnConstraints total = new ColumnConstraints();
-        total.setHalignment(HPos.CENTER);
-        final ColumnConstraints now = new ColumnConstraints();
-        now.setHalignment(HPos.CENTER);
-        grid.getColumnConstraints().addAll(pos, who, total, now);
-
-        grid.addRow(0, header("#"), header(NeoText.get("season.col.player")),
-                header(NeoText.get("season.col.season")),
-                header(over ? "" : NeoText.get("season.col.draft")));
-        int row = 1;
-        for (final DraftSeason.Standing s : table) {
-            final Label p = cell(String.valueOf(s.position), s);
-            final Label n = cell(s.shown(), s);
-            final Label t = cell(s.wins + " - " + s.losses, s);
-            final Label d = cell(over ? "" : s.draftWins + " - " + s.draftLosses, s);
-            grid.addRow(row++, p, n, t, d);
-        }
-
-        final Label note = new Label(NeoText.get("season.simulated"));
-        note.getStyleClass().add("caption");
-        note.setWrapText(true);
-        note.setMaxWidth(UiScale.px(640));
-
-        final VBox body = new VBox(16, grid, note);
-        body.setAlignment(Pos.TOP_CENTER);
-        body.setPadding(new Insets(6, 30, 10, 30));
-        body.setMaxWidth(UiScale.px(760));
-        final StackPane centred = new StackPane(body);
-        centred.setAlignment(Pos.TOP_CENTER);
-        final ScrollPane scroll = new ScrollPane(centred);
-        scroll.getStyleClass().add("dialog-scroll");
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        setCenter(new StackPane(scroll, overlay));
+        setCenter(new StackPane(body(table, true, !over), overlay));
 
         // ---- abajo: borrar a la izquierda; volver y la accion a la derecha ----
         final Button delete = new Button(NeoText.get("season.delete"));
@@ -162,6 +118,69 @@ public class SeasonScreen extends BorderPane {
             footer.getChildren().add(open);
         }
         setBottom(footer);
+    }
+
+    /**
+     * La tabla y su nota: la de una temporada, o la de un draft suelto
+     * ({@link DraftStandingsScreen}).
+     *
+     * <p>El nombre de cada rival va en verde si le has ganado en el draft en curso
+     * y en rojo si te gano (Discord, 22-12-2026: jugando a lo largo de varios dias
+     * no te acuerdas de a quien te has enfrentado ya).
+     */
+    static Region body(final List<DraftSeason.Standing> table, final boolean seasonColumn,
+                       final boolean draftColumn) {
+        final GridPane grid = new GridPane();
+        grid.getStyleClass().add("season-table");
+        grid.setId("season-table");
+        grid.setHgap(UiScale.px(26));
+        grid.setVgap(UiScale.px(6));
+        grid.setAlignment(Pos.TOP_CENTER);
+        final ColumnConstraints pos = new ColumnConstraints();
+        pos.setHalignment(HPos.RIGHT);
+        final ColumnConstraints who = new ColumnConstraints();
+        who.setHgrow(Priority.ALWAYS);
+        who.setMinWidth(UiScale.px(220));
+        final ColumnConstraints total = new ColumnConstraints();
+        total.setHalignment(HPos.CENTER);
+        final ColumnConstraints now = new ColumnConstraints();
+        now.setHalignment(HPos.CENTER);
+        grid.getColumnConstraints().addAll(pos, who, total, now);
+
+        grid.addRow(0, header("#"), header(NeoText.get("season.col.player")),
+                header(seasonColumn ? NeoText.get("season.col.season") : ""),
+                header(draftColumn ? NeoText.get("season.col.draft") : ""));
+        int row = 1;
+        for (final DraftSeason.Standing s : table) {
+            final Label p = cell(String.valueOf(s.position), s);
+            final Label n = cell(s.shown(), s);
+            if (draftColumn && s.versusYou != 0) {
+                // Le ganaste o te gano EN ESTE DRAFT: por color y con la marca.
+                n.setText(s.shown() + (s.versusYou > 0 ? "  ✓" : "  ✗"));
+                n.getStyleClass().removeAll("season-first");
+                n.getStyleClass().add(s.versusYou > 0 ? "season-beaten" : "season-lost");
+            }
+            final Label t = cell(seasonColumn ? s.wins + " - " + s.losses : "", s);
+            final Label d = cell(draftColumn ? s.draftWins + " - " + s.draftLosses : "", s);
+            grid.addRow(row++, p, n, t, d);
+        }
+
+        final Label note = new Label(NeoText.get("season.simulated"));
+        note.getStyleClass().add("caption");
+        note.setWrapText(true);
+        note.setMaxWidth(UiScale.px(640));
+
+        final VBox body = new VBox(16, grid, note);
+        body.setAlignment(Pos.TOP_CENTER);
+        body.setPadding(new Insets(6, 30, 10, 30));
+        body.setMaxWidth(UiScale.px(760));
+        final StackPane centred = new StackPane(body);
+        centred.setAlignment(Pos.TOP_CENTER);
+        final ScrollPane scroll = new ScrollPane(centred);
+        scroll.getStyleClass().add("dialog-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        return scroll;
     }
 
     /** "¡Has ganado la temporada!" o "Campeon: X", y tu puesto. */

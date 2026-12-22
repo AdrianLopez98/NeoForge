@@ -281,6 +281,14 @@ final class NeoAppDraft {
         openDraftScreen(draft, forge.neo.draft.DraftSeason.Pending.next(season));
     }
 
+    /** La clasificacion de un draft suelto ({@link forge.neo.ui.DraftStandingsScreen}). */
+    void showStandings(final forge.neo.draft.DraftRun run) {
+        app.draftScreen = null;
+        app.scene.setRoot(new forge.neo.ui.DraftStandingsScreen(run,
+                run.standings(forge.neo.look.NeoLook.playerName()), () -> showDraftRun(run)));
+        app.applyScale();
+    }
+
     /** La clasificacion de la temporada ({@link forge.neo.ui.SeasonScreen}). */
     void showSeason(final forge.neo.draft.DraftSeason season) {
         app.draftScreen = null;
@@ -521,6 +529,11 @@ final class NeoAppDraft {
             @Override
             public void showSeason(final forge.neo.draft.DraftSeason season) {
                 NeoAppDraft.this.showSeason(season);
+            }
+
+            @Override
+            public void showStandings(final forge.neo.draft.DraftRun r) {
+                NeoAppDraft.this.showStandings(r);
             }
 
             @Override

@@ -40,6 +40,9 @@ public final class TapPreviewCheck {
     }
 
     public static void run() {
+        // Aqui se comprueba QUE sale, no lo que tarda: con el PC cargado, la
+        // primera vez (en frio) pasaba del tope y salia NONE.
+        System.setProperty("neo.tap.budgetMs", "60000");
         final TutorialLesson lesson = position();
         final TutorialState state = new TutorialState(lesson.getState());
         final NeoMatchUI[] gui = new NeoMatchUI[1];
@@ -84,6 +87,11 @@ public final class TapPreviewCheck {
                 kind(bad, good, gui[0], self, "Counterspell", TapPreview.Kind.NONE);
                 kind(bad, good, gui[0], self, "Blaze", TapPreview.Kind.CHOICE);
                 kind(bad, good, gui[0], self, "Treasure Cruise", TapPreview.Kind.CHOICE);
+                // De paso, el efecto de Cyclonic Rift: el remolino de la mesa
+                // entera, solo con sobrecarga (SpellImpact.signedName).
+                blast(bad, good, self, "Cyclonic Rift", true, null);
+                blast(bad, good, self, "Cyclonic Rift", false, "Cyclonic Rift");
+                blast(bad, good, self, "Swords to Plowshares", true, "Swords to Plowshares");
                 // Y que nada de lo anterior haya dejado una pregunta abierta.
                 final NeoMatchUI ui = gui[0];
                 if (!(ui.getGameController() instanceof PlayerControllerHuman c
@@ -139,6 +147,22 @@ public final class TapPreviewCheck {
         (got.get() == want ? good : bad).add(name + " -> " + got.get() + (got.get() == want ? "" : " (esperaba " + want + ")"));
     }
 
+    /** Que efecto le toca a esa carta lanzada con objetivo, o sin el. */
+    private static void blast(final List<String> bad, final List<String> good, final Player me,
+                              final String name, final boolean targeted, final String want) {
+        boolean found = false;
+        String got = null;
+        for (final forge.game.spellability.SpellAbility sa : named(me, ZoneType.Hand, name).getSpellAbilities()) {
+            if (sa.isSpell() && sa.usesTargeting() == targeted) {
+                found = true;
+                got = SpellImpact.signedName(sa);
+            }
+        }
+        final boolean ok = found && java.util.Objects.equals(got, want);
+        (ok ? good : bad).add(name + (targeted ? " con objetivo" : " con sobrecarga") + " -> efecto de " + got
+                + (found ? "" : " (el motor no da esa forma de lanzarla)"));
+    }
+
     private static void expect(final List<String> bad, final List<String> good, final String what,
                                final Set<Integer> ids, final int size, final String mustHave, final Game game) {
         final Set<String> names = new TreeSet<>();
@@ -180,7 +204,7 @@ public final class TapPreviewCheck {
                 "humanlife=20",
                 "ailife=20",
                 "humanbattlefield=Plains;Island;Forest",
-                "humanhand=Grizzly Bears;Counterspell;Blaze;Treasure Cruise",
+                "humanhand=Grizzly Bears;Counterspell;Blaze;Treasure Cruise;Cyclonic Rift;Swords to Plowshares",
                 "humanlibrary=Island;Island;Island;Island;Island",
                 "humangraveyard=Island;Island;Island;Island;Island;Island;Island;Island",
                 "humanexile=", "humancommand=",

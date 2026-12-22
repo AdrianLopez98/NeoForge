@@ -98,10 +98,27 @@ public final class TapPreview {
         return s.byId.getOrDefault(card.getId(), Preview.NOTHING);
     }
 
-    private record Scan(Game game, java.util.Map<Integer, Preview> byId) {
+    /** {@code late}: no dio tiempo a mirar todas las cartas. */
+    private record Scan(Game game, java.util.Map<Integer, Preview> byId, boolean late) {
     }
 
     private static volatile Scan last;
+
+    /**
+     * Lo mas que puede tardar cada prioridad en esto (Discord, 22-12-2026:
+     * <i>"noticeable delay between playing a card and being able to resolve it"</i>,
+     * con una mano enorme). Cada carta es un plan de pago entero: 68 cartas con
+     * 30 tierras eran mas de 2,5 segundos en un PC, en CADA prioridad, encima de
+     * lo que ya tarda el motor. Es una pista: a la que no llegue, no la lleva.
+     * (Eso, en frio; en caliente 0,2 s. Una mano normal son 6-14 ms: no lo nota.)
+     */
+    private static final long BUDGET_MS = Long.getLong("neo.tap.budgetMs", 300L);
+
+    /** A partir de aqui, si una vez no dio tiempo, no se vuelve a intentar. */
+    private static final int BIG_HAND = 20;
+
+    /** {@code -Dneo.tap.trace=true}: cuantas cartas y cuanto ha tardado. */
+    static final boolean TRACE = Boolean.getBoolean("neo.tap.trace");
 
     /**
      * Las previsiones de todo lo que {@code you} tiene en la mano y en el
@@ -113,9 +130,30 @@ public final class TapPreview {
         if (you == null || you.getGame() == null || !EngineThread.check("TapPreview")) {
             return;
         }
+        // Una mano enorme en un aparato que ya no llego: ni se intenta hasta que
+        // baje. El tope se mira entre carta y carta, y en un movil una sola
+        // puede tardar mas que el tope entero.
+        final Scan before = last;
+        if (before != null && before.late && before.game == you.getGame()
+                && you.getCardsIn(ZoneType.Hand).size() > BIG_HAND) {
+            last = new Scan(you.getGame(), java.util.Map.of(), true);
+            if (TRACE) {
+                System.out.println("[pago] prevision: no se calcula, mano enorme");
+            }
+            return;
+        }
         final java.util.Map<Integer, Preview> byId = new java.util.HashMap<>();
-        for (final ZoneType z : new ZoneType[] {ZoneType.Hand, ZoneType.Command}) {
+        final long start = System.nanoTime();
+        int done = 0;
+        boolean late = false;
+        // El mando primero: el comandante es una carta, y se mira siempre.
+        for (final ZoneType z : new ZoneType[] {ZoneType.Command, ZoneType.Hand}) {
             for (final Card c : you.getCardsIn(z)) {
+                if (System.nanoTime() - start > BUDGET_MS * 1_000_000L) {
+                    late = true;
+                    break;
+                }
+                done++;
                 Preview p;
                 try {
                     p = compute(c);
@@ -128,7 +166,17 @@ public final class TapPreview {
                 }
             }
         }
-        last = new Scan(you.getGame(), java.util.Map.copyOf(byId));
+        last = new Scan(you.getGame(), java.util.Map.copyOf(byId), late);
+        if (TRACE) {
+            System.out.printf("[pago] prevision de %d cartas en %d ms%s%n", done,
+                    (System.nanoTime() - start) / 1_000_000L, late ? " (tope)" : "");
+        }
+    }
+
+    /** Sin prevision: no hay nadie mirando la mano. */
+    static void clear() {
+        final Scan s = last;
+        last = s == null ? null : new Scan(s.game, java.util.Map.of(), s.late);
     }
 
     private static Preview compute(final Card c) {

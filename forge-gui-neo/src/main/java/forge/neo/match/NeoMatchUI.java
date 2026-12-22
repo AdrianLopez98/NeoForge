@@ -2972,6 +2972,10 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // puesto: ANTES de tocar la mesa, para que lo que venga detras se vea
         // entrar cuando vuelva a mirar. Ver holdWhileReading.
         holdWhileReading();
+        // Como se va una carta, ANTES de repintar: su fantasma lo mira al empezar
+        // a irse. Y antes del aviso que puede parar la partida, o saldria con la
+        // mesa ya recolocada.
+        noteExit(event);
         // Cada evento del motor (carta jugada, criatura muerta, dano...) puede
         // cambiar lo que se ve. El binder agrupa, asi que esto es barato.
         pushToTable();
@@ -3388,6 +3392,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (t == null || !forge.neo.card.CardNode.areAnimationsEnabled()) {
             return;
         }
+        if (!effectsWarmed) {
+            warmEffects(t, event instanceof forge.game.event.GameEventTurnBegan);
+        }
+        if (event instanceof GameEventSpellAbilityCast cast) {
+            warmCast(t, cast);
+        }
         // La carta que entra en la mesa vuela desde donde estaba (Discord,
         // 26-10-2026): de donde la soltaste, del stack, de tu mano o del
         // retrato del rival. Va con las animaciones, sin ajuste propio (Ana).
@@ -3516,6 +3526,50 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     /**
+     * <b>Como se va de la mesa</b> una carta ({@link ImpactMotion.Exit}): morir,
+     * exiliarse y volver a la mano no se ven igual. Con los efectos apagados,
+     * encoge y se apaga como siempre.
+     */
+    private void noteExit(final GameEvent event) {
+        final forge.neo.ui.TableScreen t = table;
+        if (t == null || !(event instanceof GameEventCardChangeZone gone) || gone.card() == null || gone.from() == null
+                || gone.to() == null || gone.from().zoneType() != ZoneType.Battlefield
+                || !forge.neo.ui.ImpactLayer.isEnabled()) {
+            return;
+        }
+        final ImpactMotion.Exit exit = ImpactMotion.exitTo(gone.to().zoneType());
+        if (exit == null) {
+            return;
+        }
+        // Juntas, como los destellos: una tarea en la cola de la interfaz, no una
+        // por carta. Las que pasen del tope se van como siempre.
+        if (pendingExits.size() < 64) {
+            pendingExits.add(new Object[] {t, gone.card(), exit});
+        }
+        if (exitsScheduled.compareAndSet(false, true)) {
+            runOnUi(this::flushExits);
+        }
+    }
+
+    private final java.util.concurrent.ConcurrentLinkedQueue<Object[]> pendingExits =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final java.util.concurrent.atomic.AtomicBoolean exitsScheduled =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** En el hilo de interfaz. */
+    private void flushExits() {
+        // Antes de vaciar: lo que llegue mientras tanto encola otra ronda.
+        exitsScheduled.set(false);
+        Object[] next;
+        while ((next = pendingExits.poll()) != null) {
+            final forge.neo.ui.TableScreen t = (forge.neo.ui.TableScreen) next[0];
+            if (t == table) {
+                t.cardLeaves((CardView) next[1], (ImpactMotion.Exit) next[2]);
+            }
+        }
+    }
+
+    /**
      * <b>Un hechizo famoso acaba de resolverse</b> ({@link SpellSignature}):
      * el meteorito de Blasphemous Act, el fogonazo de Wrath of God... Solo los
      * hechizos (no las habilidades) y solo si resuelven: este aviso no llega si
@@ -3576,6 +3630,69 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                     && forge.neo.ui.ImpactLayer.isEntranceEnabled())) {
                 t.impactArrive(impact.arrived, colors);
             }
+        }
+    }
+
+    /** Si las piezas de los efectos de esta partida ya se han pedido. */
+    private volatile boolean effectsWarmed;
+
+    /**
+     * Las entradas de los comandantes de la mesa y los destellos, pintados antes
+     * de que hagan falta. Con los primeros avisos de la partida y no en
+     * {@code openView}: ahi las zonas de mando todavia no estan puestas.
+     *
+     * @param started si ya ha empezado el primer turno: no se espera mas (hay formatos sin comandante)
+     */
+    private void warmEffects(final forge.neo.ui.TableScreen t, final boolean started) {
+        final GameView view = getGameView();
+        if (view == null || view.getPlayers() == null) {
+            return;
+        }
+        final List<List<javafx.scene.paint.Color>> colors = new ArrayList<>();
+        final List<CommanderSignature> signatures = new ArrayList<>();
+        for (final PlayerView p : view.getPlayers()) {
+            final List<CardView> commanders = p.getCommanders();
+            if (commanders == null) {
+                continue;
+            }
+            for (final CardView c : commanders) {
+                final CardView.CardStateView state = c == null ? null : c.getCurrentState();
+                if (state != null) {
+                    colors.add(forge.neo.ui.ImpactLayer.colorsOf(state.getColors()));
+                    signatures.add(CommanderSignature.of(c, isMine(c)));
+                }
+            }
+        }
+        if (colors.isEmpty() && !started) {
+            return;
+        }
+        effectsWarmed = true;
+        runOnUi(() -> {
+            // Con la mesa todavia sin medir no se sabe a que tamanyo pintar: otra vez, con el aviso que venga.
+            if (!t.warmEffects(colors, signatures)) {
+                effectsWarmed = false;
+            }
+        });
+    }
+
+    /**
+     * Lo que acaba de ir al stack y va a tener su efecto al resolverse (un
+     * hechizo famoso, un comandante): sus piezas se pintan mientras espera.
+     */
+    private void warmCast(final forge.neo.ui.TableScreen t, final GameEventSpellAbilityCast e) {
+        final CardView host = e.sa() == null || !e.sa().isSpell() ? null : e.sa().getHostCard();
+        final CardView.CardStateView state = host == null ? null : host.getCurrentState();
+        if (state == null) {
+            return;
+        }
+        if (host.isCommander()) {
+            final List<javafx.scene.paint.Color> colors = forge.neo.ui.ImpactLayer.colorsOf(state.getColors());
+            final CommanderSignature signature = CommanderSignature.of(host, isMine(host));
+            runOnUi(() -> t.warmCommander(colors, signature));
+        }
+        final SpellSignature spell = SpellSignature.of(state.getName());
+        if (spell != SpellSignature.NONE) {
+            runOnUi(() -> t.warmSpell(spell));
         }
     }
 
@@ -4937,6 +5054,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     @Override
     public void openView(final TrackableCollection<PlayerView> myPlayers) {
         OPENED_VIEWS.incrementAndGet();
+        effectsWarmed = false;
         // El "si a todo" de los "puedes" de dentro de un disparo es de UNA partida.
         effectYes.clear();
         // Los ajustes que el motor necesita para que esta interfaz funcione,
@@ -5707,6 +5825,14 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // Y por que ha acabado: el dano de comandante, el veneno o una carta
         // no dejan rastro en el registro (EndReason).
         screen.withReason(gv == null ? null : EndReason.text(gv.getGame()));
+        // Y los logros que se acaban de ganar (Discord, 21-12-2026: en la Horda
+        // salian en la partida de Quest o de Rogue SIGUIENTE). El motor los deja
+        // en la cola de NeoGuiBase justo antes de finishGame, y hasta ahora solo
+        // la leian los premios de Quest y la logica de Rogue. La Quest sigue
+        // ensenyandolos en sus premios, como siempre.
+        if (ending != Ending.QUEST) {
+            screen.withNotices(forge.neo.platform.NeoGuiBase.drainNotices());
+        }
         screen.addLookButtons(
                 gv == null || gv.getGameLog() == null ? null
                         : () -> table.showGameLog(gv.getGameLog(), localPlayer(), LogCardLinks.lookupIn(gv)),
@@ -5858,6 +5984,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     @Override
     public void showPromptMessage(final PlayerView playerView, final String message, final CardView card) {
         trace("prompt[%s]: %s", nameOf(playerView), message);
+        // Las cartas de la pregunta anterior no pasan a esta; si esta trae las
+        // suyas, llegan justo despues (showAffectedCards).
+        hideAffectedCards();
         if (isReplay()) {
             // Lo unico que llega es lo que pone ReplayPlayer ("Replaying Speed
             // 2x."), en ingles: se traduce y no se busca nada mas en el.
@@ -5939,6 +6068,63 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             b.setPrompt(shown);
         }
         refreshCentralPrompt();
+    }
+
+    /**
+     * <b>De que cartas habla una pregunta de si/no</b> (Forge #13114). El motor
+     * las manda por aqui, justo despues del texto, y por defecto no hace nada:
+     * con Kotis, «¿Quieres jugar Finale of Revelation?» y la carta en el exilio
+     * del rival, sin poder leerla (Discord, 22-12-2026). Un boton "Ver la carta"
+     * en la barra la amplia.
+     *
+     * <p>Solo si alguna NO esta en el campo: las de la mesa ya se ven, y el
+     * boton sobraria en media docena de preguntas mas. La lista viene vacia si
+     * alguna esta oculta para ti (lo decide el motor). Android pone la primera
+     * en el cartel de la pregunta (su decision 760).
+     */
+    @Override
+    public void showAffectedCards(final PlayerView owner, final CardView host,
+                                  final List<CardView> affected, final String question) {
+        if (table == null || !interactive() || isReplay() || affected == null) {
+            return;
+        }
+        final List<CardView> cards = new ArrayList<>();
+        boolean away = false;
+        for (final CardView c : affected) {
+            if (c != null) {
+                cards.add(c);
+                away |= c.getZone() != ZoneType.Battlefield;
+            }
+        }
+        if (!away) {
+            return;
+        }
+        affectedCards = List.copyOf(cards);
+        runOnUi(this::paintSeeCards);
+    }
+
+    @Override
+    public void hideAffectedCards() {
+        if (!affectedCards.isEmpty()) {
+            affectedCards = List.of();
+            runOnUi(this::paintSeeCards);
+        }
+    }
+
+    /** Las cartas de la pregunta de ahora; vacia si no hay. */
+    private volatile List<CardView> affectedCards = List.of();
+
+    /** El boton "Ver la carta", segun lo que haya AHORA. En el hilo de interfaz. */
+    private void paintSeeCards() {
+        if (table == null) {
+            return;
+        }
+        final List<CardView> cards = affectedCards;
+        table.getActionBar().setSeeCards(cards.isEmpty() ? null
+                        : cards.size() == 1 ? NeoText.get("action.seeCard")
+                        : NeoText.get("action.seeCards", cards.size()),
+                () -> table.showZoom(cards, 0));
+        table.requestLayout();
     }
 
     /**
@@ -10266,7 +10452,10 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             // Que significa el 1 (Discord, 29-11-2026: con solo "Resolve
             // first" no se sabe si se ordena como se apilan o como se
             // resuelven). Es como se resuelven, que es lo que pide el motor.
-            dialog.setContext(resolveOrderNote(all.size()));
+            // En un efecto al entrar no hay pila: el "va arriba" confundiria.
+            if (!(all.get(0) instanceof forge.game.replacement.ReplacementEffectView)) {
+                dialog.setContext(resolveOrderNote(all.size()));
+            }
             table.getOverlay().show(dialog);
         }, null);
         if (picked == null || picked.size() != all.size()) {
@@ -10275,7 +10464,13 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (keep.get()) {
             savedOrders = true;
         }
+        orderAnswered(picked, keep.get());
         return new IGuiGame.OrderResult<>(picked, keep.get());
+    }
+
+    /** Lo que se ha contestado y si es para siempre (ver {@link EntryOrder}). Android tambien lo llama. */
+    public static void orderAnswered(final List<?> ordered, final boolean remember) {
+        EntryOrder.answered(ordered, remember);
     }
 
     /** La linea "el 1 se resuelve el primero" del dialogo de ordenar disparos. */
@@ -10450,6 +10645,16 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // no son disparos —"al entrar" (GenericChoice), "elige uno"— y el Forge
         // de siempre la pinta en su panel de detalle; aqui se tiraba. Se apunta
         // y la pregunta siguiente la ensenya (askingCard).
+        // Pero solo si avisa el HILO DE LA PARTIDA, justo antes de preguntar. Un
+        // aviso desde el hilo de interfaz es de un input que se esta pintando
+        // («¿Lanzarla?», InputConfirm.showMessage, DESPUES de su texto): esa carta
+        // ya va en su cartel, y guardada aqui la heredaba la siguiente eleccion
+        // que no avisa de la suya (Discord, 21-12-2026: el modo del rasgo de
+        // Henzie en Rogue con la imagen de Descendants' Path).
+        if (forge.gui.GuiBase.getInterface().isGuiThread()) {
+            askingCard = null;
+            return;
+        }
         askingCard = card;
         askingAt = System.currentTimeMillis();
     }

@@ -135,8 +135,10 @@ public final class BlackFeathers implements SignatureMotion {
         for (int i = 0; i < FALL; i++) {
             fx[i] = r.nextDouble();
             fy[i] = -0.18 + r.nextDouble() * 0.8;
-            fLen[i] = 0.04 + r.nextDouble() * 0.05;
-            fVy[i] = 0.09 + r.nextDouble() * 0.10;
+            final double z = (i * 0.618) % 1;
+            // Las cercanas, grandes y deprisa; las del fondo, pequenyas y lentas.
+            fLen[i] = 0.055 + 0.085 * z;
+            fVy[i] = 0.08 + 0.13 * z;
             fAmp[i] = 0.5 + r.nextDouble() * 0.9;
             fOmega[i] = 1.8 + r.nextDouble() * 1.6;
             fFlip[i] = 2.5 + r.nextDouble() * 3.5;
@@ -146,8 +148,8 @@ public final class BlackFeathers implements SignatureMotion {
         }
         for (int i = 0; i < BURST; i++) {
             bAngle[i] = -Math.PI / 2 + ((i + 0.5) / BURST - 0.5) * Math.PI * 1.3 + (r.nextDouble() - 0.5) * 0.25;
-            bSpeed[i] = 3.0 + r.nextDouble() * 2.0;
-            bLen[i] = 0.40 + r.nextDouble() * 0.25;
+            bSpeed[i] = 1.8 + r.nextDouble() * 4.6;
+            bLen[i] = 0.34 + r.nextDouble() * 0.34;
             bSpin[i] = (r.nextBoolean() ? 1 : -1) * (60 + r.nextDouble() * 120);
         }
     }
@@ -251,7 +253,7 @@ public final class BlackFeathers implements SignatureMotion {
             // La forma gira por su base: se pone la base para que el centro quede en (cx,cy).
             final double x = cx - Math.sin(rad) * len / 2;
             final double y = cy + Math.cos(rad) * len / 2;
-            final double flip = 0.35 + 0.65 * Math.abs(Math.cos(fFlip[i] * tau + phase[WING + i]));
+            final double flip = 0.75 + 0.75 * Math.abs(Math.cos(fFlip[i] * tau + phase[WING + i]));
             put(out, o, x, y, rot, len, flip, 0.9 * clamp01(tau / 0.30) * rainFade);
         }
         // EL ESTALLIDO al posarse.
@@ -270,7 +272,7 @@ public final class BlackFeathers implements SignatureMotion {
             final double rad = Math.toRadians(rot);
             final double x = cx - Math.sin(rad) * len / 2;
             final double y = cy + Math.cos(rad) * len / 2;
-            final double flip = 0.4 + 0.6 * Math.abs(Math.cos(7 * tau + phase[WING + FALL + i]));
+            final double flip = 0.7 + 0.7 * Math.abs(Math.cos(7 * tau + phase[WING + FALL + i]));
             final double alpha = clamp01(tau / 0.05) * clamp01(1 - (tau - 0.45) / 0.40) * endFade;
             put(out, o, x, y, rot, len, flip, alpha);
         }

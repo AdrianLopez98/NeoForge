@@ -81,6 +81,29 @@ public class GameOverScreen extends VBox {
         return this;
     }
 
+    /**
+     * Los logros que se acaban de ganar ("Has conseguido un trofeo..."), debajo
+     * del motivo: los apunta el motor al acabar y antes solo los leian los
+     * premios de Quest y Rogue (Discord, 21-12-2026). Sin avisos no anyade nada.
+     */
+    public GameOverScreen withNotices(final java.util.List<String> notices) {
+        if (notices == null || notices.isEmpty() || subtitle == null) {
+            return this;
+        }
+        final Label l = new Label(String.join("\n", notices));
+        l.getStyleClass().addAll("home-subtitle", "match-reason", "match-notice");
+        l.setWrapText(true);
+        l.setMaxWidth(640);
+        l.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        int at = getChildren().indexOf(subtitle) + 1;
+        while (at < getChildren().size() && (getChildren().get(at).getStyleClass().contains("match-score")
+                || getChildren().get(at).getStyleClass().contains("match-reason"))) {
+            at++;
+        }
+        getChildren().add(at, l);
+        return this;
+    }
+
     public GameOverScreen(final boolean won, final String winner, final int turns,
                           final NeoMatchUI.Ending ending,
                           final Consumer<NextGameDecision> onDecision) {

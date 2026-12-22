@@ -119,6 +119,10 @@ public final class SpellImpact {
      * null si es una habilidad o no se puede saber. Para {@link SpellSignature}.
      * Las mismas condiciones que {@link #read}: hilo del motor y en el momento
      * del aviso, con lo de arriba de la pila siendo el mismo (por id).
+     *
+     * <p>Null tambien si el efecto de esa carta es para la mesa entera y esta vez
+     * lleva objetivo: Cyclonic Rift sin sobrecarga devuelve UNA carta, y se veia el
+     * remolino de la mesa entera. Con sobrecarga, el motor le quita los objetivos.
      */
     public static String resolvingSpellName(final Game game, final GameEventSpellResolved e) {
         if (game == null || e == null || e.hasFizzled() || e.spell() == null) {
@@ -132,10 +136,17 @@ public final class SpellImpact {
             if (sa == null || sa.getId() != e.spell().getId() || !sa.isSpell() || sa.getHostCard() == null) {
                 return null;
             }
-            return sa.getHostCard().getName();
+            return signedName(sa);
         } catch (final RuntimeException ex) {
             return null;
         }
+    }
+
+    /** El nombre de la carta de ese hechizo, salvo que su efecto no le toque (ver arriba). */
+    static String signedName(final SpellAbility sa) {
+        final String name = sa.getHostCard().getName();
+        final SpellSignature signature = SpellSignature.of(name);
+        return signature != SpellSignature.NONE && !signature.atTarget && sa.usesTargeting() ? null : name;
     }
 
     @Override

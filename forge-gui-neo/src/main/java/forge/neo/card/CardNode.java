@@ -285,12 +285,15 @@ public class CardNode extends StackPane {
      * Las cartas de Rogue Commander (rasgos, maldiciones, el dado planar...)
      * llevan en ese hueco una silueta de las reliquias de Ascenso con su tono
      * ({@link forge.neo.rogue.RogueEmblems}; Discord, 29-11-2026). Se dibuja a
-     * {@link #EMBLEM_BASE} y se escala con la carta, como el icono.
+     * {@link #emblemBase} y se escala con la carta, como el icono.
      */
     private final javafx.scene.Group fbEmblem = new javafx.scene.Group();
-    private String fbEmblemKey;
+    private forge.neo.rogue.RogueEmblems.Emblem fbEmblemOf;
     private StackPane fbSpacer;
-    private static final double EMBLEM_BASE = 100;
+    /** A que tamanyo se pinta: el de la mesa o, ampliada, uno mayor (estirando el otro se veia borrosa). */
+    private double emblemBase = EMBLEM_SMALL;
+    private static final double EMBLEM_SMALL = 100;
+    private static final double EMBLEM_BIG = 300;
     private String fbColour;
     private final Label fbType = new Label();
     private final Label fbPt = new Label();
@@ -992,7 +995,14 @@ public class CardNode extends StackPane {
         final double iconScale = w * 0.46 / TypeIcons.BOX;
         fbIcon.setScaleX(iconScale);
         fbIcon.setScaleY(iconScale);
-        final double emblemScale = w * 0.5 / EMBLEM_BASE;
+        final double base = w * 0.62 > EMBLEM_SMALL * 1.3 ? EMBLEM_BIG : EMBLEM_SMALL;
+        if (base != emblemBase) {
+            emblemBase = base;
+            if (fbEmblemOf != null) {
+                fbEmblem.getChildren().setAll(RelicEmblem.of(fbEmblemOf, base));
+            }
+        }
+        final double emblemScale = w * 0.62 / emblemBase;
         fbEmblem.setScaleX(emblemScale);
         fbEmblem.setScaleY(emblemScale);
         final double fs = Math.max(7, w * 0.085);
@@ -1738,24 +1748,16 @@ public class CardNode extends StackPane {
             if (fbEmblem.isVisible()) {
                 fbEmblem.setVisible(false);
                 fbSpacer.setStyle("");
-                fbEmblemKey = null;
+                fbEmblemOf = null;
             }
             return;
         }
-        final String key = emblem.key();
-        if (!key.equals(fbEmblemKey)) {
-            RelicEmblem.Motif motif;
-            try {
-                motif = RelicEmblem.Motif.valueOf(emblem.motif);
-            } catch (final IllegalArgumentException e) {
-                motif = RelicEmblem.Motif.SIGIL;
-            }
-            fbEmblem.getChildren().setAll(RelicEmblem.of(motif, EMBLEM_BASE,
-                    javafx.scene.paint.Color.web(emblem.tone.ink), javafx.scene.paint.Color.web(emblem.tone.hole)));
+        if (fbEmblemOf == null || !emblem.key().equals(fbEmblemOf.key())) {
+            fbEmblem.getChildren().setAll(RelicEmblem.of(emblem, emblemBase));
             // El resplandor de la ventana del arte, como RelicArt.
             fbSpacer.setStyle("-fx-background-color: radial-gradient(center 50% 45%, radius 62%, "
                     + emblem.tone.frame + "55, " + emblem.tone.hole + "D9); -fx-background-radius: 3;");
-            fbEmblemKey = key;
+            fbEmblemOf = emblem;
         }
         fbEmblem.setVisible(true);
     }

@@ -176,7 +176,11 @@ public class LimitedEventsScreen extends BorderPane {
         final String inSeason = season == null ? ""
                 : season.label() + " · " + NeoText.get("season.progress",
                         season.draftNumber(run.getName()), season.total(), "").replaceAll("[\\s·]+$", "") + "  ·  ";
+        // De que son los sobres: "Bloomburrow (BLB)", el nombre del cubo. Los de
+        // Jumpstart ya dicen sus temas.
+        final String product = run.themes() != null ? "" : run.product();
         final Label detail = new Label(inSeason + (themes != null ? themes + "  ·  " : "")
+                + (product.isBlank() ? "" : product + "  ·  ")
                 + NeoText.get("events.detail", deck, state)
                 + (run.isArena() ? "  ·  " + NeoText.get("events.arena") : ""));
         detail.getStyleClass().add("home-subtitle");

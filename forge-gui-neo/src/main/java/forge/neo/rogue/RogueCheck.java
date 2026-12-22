@@ -144,6 +144,58 @@ public final class RogueCheck {
      * COPIA: si jugara con el guardado, lo que se llevase de premio faltaria en la
      * run siguiente, y sin decir nada.
      */
+    /**
+     * La pantalla lee la run mientras el hilo de la run la cambia (Discord,
+     * 21-12-2026: Android se cerraba al perder con el revivir del Aether).
+     * Un hilo anyade y gasta efectos y cartas llevadas; el otro lee como el
+     * mapa, por {@link RogueLive}. No puede saltar nada.
+     */
+    private static void checkLiveReads() {
+        System.out.println("  Leer la run mientras otro hilo la cambia");
+        final RogueRun run = new RogueRun();
+        final forge.gamemodes.rogue.effect.WoundEffect wound = forge.gamemodes.rogue.effect.WoundEffect.values()[0];
+        final forge.item.PaperCard card = forge.model.FModel.getMagicDb().getCommonCards().getCard("Sol Ring");
+        final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        final Thread writer = new Thread(() -> {
+            while (!stop.get()) {
+                for (int i = 0; i < 20; i++) {
+                    run.addWound(wound);
+                    run.addCarryCard(card, RogueRun.CarryCardType.ITEM, "neo-live-check");
+                }
+                run.clearWounds();
+                run.removeCarryCard(card.getName());
+            }
+        }, "rogue-live-writer");
+        writer.setDaemon(true);
+        writer.start();
+        Throwable boom = null;
+        int reads = 0;
+        try {
+            final long end = System.currentTimeMillis() + 1500;
+            while (System.currentTimeMillis() < end) {
+                for (final forge.gamemodes.rogue.effect.RogueEffect e : RogueLive.effects(run)) {
+                    RogueLive.describe(e, run);
+                }
+                for (final RogueRun.CarryCard c : RogueLive.carryCards(run)) {
+                    c.cardName();
+                }
+                reads++;
+            }
+        } catch (final Throwable t) {
+            boom = t;
+        } finally {
+            stop.set(true);
+        }
+        try {
+            writer.join(2000);
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        check(boom == null && reads > 100,
+            reads + " lecturas del mapa con la run cambiando a la vez, sin reventar",
+            "leer la run mientras cambia revienta: " + boom);
+    }
+
     private static void checkRoster() {
         System.out.println("  La lista de comandantes");
         final List<RogueDeck> first = RogueStartRules.roster();
@@ -332,6 +384,7 @@ public final class RogueCheck {
         final RogueSession session = new RogueSession(script, new RogueNeoTable(() -> null, () -> { }, NeoMatchUI.Mode.AUTO_PLAY));
 
         checkDice();
+        checkLiveReads();
 
         System.out.println("  Empezar una run");
         final RogueRun run = session.beginNewRun(

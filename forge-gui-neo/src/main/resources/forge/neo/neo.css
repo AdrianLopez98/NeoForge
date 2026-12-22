@@ -375,6 +375,10 @@
 .season-cell { -fx-text-fill: -neo-text; -fx-font-size: 1.05em; }
 .season-cell.season-first { -fx-text-fill: -neo-warn; -fx-font-weight: bold; }
 .season-cell.season-you { -fx-text-fill: -neo-accent; -fx-font-weight: bold; }
+.season-cell.season-beaten { -fx-text-fill: -neo-valid; }
+.season-cell.season-lost { -fx-text-fill: -neo-danger; }
+.segment.season-beaten { -fx-text-fill: -neo-valid; }
+.segment.season-lost { -fx-text-fill: -neo-danger; }
 .season-champion { -fx-font-size: 1.3em; -fx-font-weight: bold; -fx-text-fill: -neo-warn; }
 .season-champion.draft-won { -fx-text-fill: -neo-valid; }
 

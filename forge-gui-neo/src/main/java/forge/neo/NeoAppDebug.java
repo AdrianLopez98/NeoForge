@@ -819,137 +819,6 @@ final class NeoAppDebug {
      * ven en la fila de premios: ahi la caja de texto se esconde a proposito
      * (ver {@code RelicArt}), y eso tambien hay que poder mirarlo.
      */
-    /**
-     * <b>Los emblemas de las reliquias a PNG</b>, uno por {@code id}, con la
-     * tinta y el hueco de su rareza y el fondo transparente
-     * ({@code --mock-relics -Dneo.relics.export=carpeta}).
-     *
-     * <p>Es lo que lleva NeoForge Android en {@code assets/relics/}: alli no hay
-     * JavaFX para dibujarlos, y portar las 36 siluetas a Compose seria tener
-     * dos dibujos que se separan con el tiempo. Asi es el MISMO dibujo, pixel
-     * a pixel. Una reliquia nueva necesita volver a exportar y copiar (ver
-     * el plan de Ascenso); sin su PNG, Android pinta el arte generico.
-     */
-    private void exportRelicEmblems(final java.io.File dir) {
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            System.out.println("[maqueta] no se puede crear " + dir);
-            return;
-        }
-        final java.util.List<forge.neo.ascent.AscentRelic> todas =
-                new java.util.ArrayList<>(forge.neo.ascent.AscentRelics.all());
-        for (final forge.neo.ascent.AscentRun.Mode mode : forge.neo.ascent.AscentRun.Mode.values()) {
-            final forge.item.PaperCard boss = forge.neo.ascent.AscentRelics.bossPhaseCard(mode);
-            final forge.neo.ascent.AscentRelic r = boss == null ? null
-                    : forge.neo.ascent.AscentRelics.byCardName(boss.getName());
-            if (r != null) {
-                todas.add(r);
-            }
-        }
-        final int px = 384;
-        int escritas = 0;
-        for (final forge.neo.ascent.AscentRelic relic : todas) {
-            final javafx.scene.Group g = forge.neo.card.RelicEmblem.of(
-                    forge.neo.card.RelicEmblem.motifOf(relic.getId()), px * 0.9,
-                    forge.neo.card.RelicArt.inkOf(relic.getRarity()),
-                    forge.neo.card.RelicArt.holeOf(relic.getRarity()));
-            final javafx.scene.SnapshotParameters params = new javafx.scene.SnapshotParameters();
-            params.setFill(javafx.scene.paint.Color.TRANSPARENT);
-            params.setViewport(new javafx.geometry.Rectangle2D(-px / 2.0, -px / 2.0, px, px));
-            final javafx.scene.image.WritableImage img = g.snapshot(params, null);
-            final int w = (int) img.getWidth();
-            final int h = (int) img.getHeight();
-            final java.awt.image.BufferedImage out =
-                    new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-            final javafx.scene.image.PixelReader pr = img.getPixelReader();
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    out.setRGB(x, y, pr.getArgb(x, y));
-                }
-            }
-            try {
-                javax.imageio.ImageIO.write(out, "png", new java.io.File(dir, relic.getId() + ".png"));
-                escritas++;
-            } catch (final java.io.IOException e) {
-                System.out.println("[maqueta] no se pudo escribir " + relic.getId() + ": " + e);
-            }
-        }
-        System.out.println("[maqueta] " + escritas + " emblemas exportados a " + dir);
-    }
-
-    /**
-     * <b>Las siluetas de las cartas de Rogue Commander a PNG</b>, una por
-     * silueta y tono ({@code forge.neo.rogue.RogueEmblems.all()}), como
-     * {@link #exportRelicEmblems}: lo que lleva Android en
-     * {@code assets/rogue/<silueta>_<tono>.png}.
-     */
-    private void exportRogueEmblems(final java.io.File dir) {
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            System.out.println("[maqueta] no se puede crear " + dir);
-            return;
-        }
-        final int px = 384;
-        int escritas = 0;
-        for (final forge.neo.rogue.RogueEmblems.Emblem e : forge.neo.rogue.RogueEmblems.all()) {
-            final javafx.scene.Group g = forge.neo.card.RelicEmblem.of(
-                    forge.neo.card.RelicEmblem.Motif.valueOf(e.motif), px * 0.9,
-                    javafx.scene.paint.Color.web(e.tone.ink), javafx.scene.paint.Color.web(e.tone.hole));
-            final javafx.scene.SnapshotParameters params = new javafx.scene.SnapshotParameters();
-            params.setFill(javafx.scene.paint.Color.TRANSPARENT);
-            params.setViewport(new javafx.geometry.Rectangle2D(-px / 2.0, -px / 2.0, px, px));
-            final javafx.scene.image.WritableImage img = g.snapshot(params, null);
-            final int w = (int) img.getWidth();
-            final int h = (int) img.getHeight();
-            final java.awt.image.BufferedImage out =
-                    new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-            final javafx.scene.image.PixelReader pr = img.getPixelReader();
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    out.setRGB(x, y, pr.getArgb(x, y));
-                }
-            }
-            try {
-                javax.imageio.ImageIO.write(out, "png", new java.io.File(dir, e.key() + ".png"));
-                escritas++;
-            } catch (final java.io.IOException ex) {
-                System.out.println("[maqueta] no se pudo escribir " + e.key() + ": " + ex);
-            }
-        }
-        System.out.println("[maqueta] " + escritas + " siluetas de Rogue exportadas a " + dir);
-    }
-
-    /** Las siluetas de las hordas a PNG, como {@link #exportRogueEmblems}. */
-    private void exportHordeEmblems(final java.io.File dir) {
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            System.out.println("[maqueta] no se puede crear " + dir);
-            return;
-        }
-        final int px = 384;
-        int escritas = 0;
-        for (final forge.neo.horde.HordeFace f : forge.neo.horde.HordeFace.all()) {
-            final javafx.scene.Group g = forge.neo.card.RelicEmblem.of(
-                    forge.neo.card.RelicEmblem.Motif.valueOf(f.motif), px * 0.9,
-                    javafx.scene.paint.Color.web(f.ink), javafx.scene.paint.Color.web(f.hole));
-            final javafx.scene.SnapshotParameters params = new javafx.scene.SnapshotParameters();
-            params.setFill(javafx.scene.paint.Color.TRANSPARENT);
-            params.setViewport(new javafx.geometry.Rectangle2D(-px / 2.0, -px / 2.0, px, px));
-            final javafx.scene.image.WritableImage img = g.snapshot(params, null);
-            final java.awt.image.BufferedImage out =
-                    new java.awt.image.BufferedImage(px, px, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-            for (int y = 0; y < Math.min(px, (int) img.getHeight()); y++) {
-                for (int x = 0; x < Math.min(px, (int) img.getWidth()); x++) {
-                    out.setRGB(x, y, img.getPixelReader().getArgb(x, y));
-                }
-            }
-            try {
-                javax.imageio.ImageIO.write(out, "png", new java.io.File(dir, f.id + ".png"));
-                escritas++;
-            } catch (final java.io.IOException ex) {
-                System.out.println("[maqueta] no se pudo escribir " + f.id + ": " + ex);
-            }
-        }
-        System.out.println("[maqueta] " + escritas + " siluetas de la Horda exportadas a " + dir);
-    }
-
     void mockRelics() {
         final int n = forge.neo.ascent.AscentRelics.install();
         final boolean small = Boolean.getBoolean("neo.relics.small");
@@ -1018,21 +887,6 @@ final class NeoAppDebug {
                     + " (" + relic.getRarity() + ")");
         }
         System.out.println("[maqueta] " + n + " reliquias registradas");
-        final String export = System.getProperty("neo.relics.export");
-        if (export != null && !export.isBlank()) {
-            exportRelicEmblems(new java.io.File(export));
-        }
-        // Y las siluetas de Rogue Commander (RogueEmblems), para assets/rogue/
-        // de Android: -Dneo.rogue.emblems.export=carpeta.
-        final String rogueExport = System.getProperty("neo.rogue.emblems.export");
-        if (rogueExport != null && !rogueExport.isBlank()) {
-            exportRogueEmblems(new java.io.File(rogueExport));
-        }
-        // Y las de la Horda (HordeFace), para assets/horde/: -Dneo.horde.emblems.export=carpeta.
-        final String hordeExport = System.getProperty("neo.horde.emblems.export");
-        if (hordeExport != null && !hordeExport.isBlank()) {
-            exportHordeEmblems(new java.io.File(hordeExport));
-        }
         final javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(grid);
         scroll.setFitToWidth(true);
         scroll.getStyleClass().add("dialog");
@@ -1486,8 +1340,12 @@ final class NeoAppDebug {
         // Dos de mis criaturas atacan al rival; una de las suyas bloquea a la
         // primera. Es el caso que hay que ver bien: flechas que salen del mismo
         // sitio y una flecha de bloqueo cruzando en sentido contrario.
-        final var opponent = app.table.getOpponentBar().getPlayer();
-        for (int i = 0; i < Math.min(3, mine.size()); i++) {
+        // La maqueta no tiene jugadores: entonces atacan a la ultima carta del
+        // rival, como si fuera un planeswalker. Sin esto no salia ninguna roja.
+        final Object player = app.table.getOpponentBar().getPlayer();
+        final Object opponent = player != null ? player : theirs.isEmpty() ? null : theirs.get(theirs.size() - 1);
+        // -Dneo.arrows.attackers=N: con diez es cuando se ve si tapan la mesa.
+        for (int i = 0; i < Math.min(Integer.getInteger("neo.arrows.attackers", 4), mine.size()); i++) {
             links.add(new Object[] {mine.get(i), opponent, CombatOverlay.Kind.ATTACK});
         }
         if (!theirs.isEmpty() && !mine.isEmpty()) {
@@ -2882,8 +2740,18 @@ final class NeoAppDebug {
             }
         }
         try {
+            // -Dneo.snapScale=2: a tantos pixeles por unidad. La captura normal
+            // sale a uno, y en una pantalla con escalado (una tele 4K al 300%)
+            // eso es la tercera parte de lo que se ve: un dibujo fino sale basto.
+            final double snapScale = Double.parseDouble(System.getProperty("neo.snapScale", "1"));
+            final javafx.scene.SnapshotParameters fine = new javafx.scene.SnapshotParameters();
+            fine.setTransform(new javafx.scene.transform.Scale(snapScale, snapScale));
+            fine.setFill(javafx.scene.paint.Color.BLACK);
+            // Solo lo que cabe en la ventana: hay efectos que se salen de ella.
+            fine.setViewport(new javafx.geometry.Rectangle2D(0, 0, scene.getWidth() * snapScale, scene.getHeight() * snapScale));
             Snapshots.writePng(snapshotNode != null
-                    ? snapshotNode.snapshot(null, null) : scene.snapshot(null), new File(path));
+                    ? snapshotNode.snapshot(null, null) : snapScale != 1 ? scene.getRoot().snapshot(fine, null)
+                    : scene.snapshot(null), new File(path));
             if (t == null) {
                 System.out.printf("Captura en %s | pantalla de inicio%n", path);
             } else {

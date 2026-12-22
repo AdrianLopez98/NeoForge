@@ -505,6 +505,25 @@ public final class SafeActions {
             return super.mulliganKeepHand(firstPlayer, FriendlyMulligan.toReturn(cardsToReturn));
         }
 
+        /** El orden de lo que pasa al entrar una tierra. Ver {@link EntryOrder}. */
+        private final EntryOrder entryOrder = new EntryOrder();
+
+        @Override
+        public forge.game.replacement.ReplacementEffect chooseSingleReplacementEffect(
+                final List<forge.game.replacement.ReplacementEffect> possibleReplacers) {
+            if (possibleReplacers.size() > 1) {
+                final forge.game.replacement.ReplacementEffect known = entryOrder.decide(possibleReplacers);
+                if (known != null) {
+                    return known;
+                }
+            }
+            entryOrder.asking();
+            final forge.game.replacement.ReplacementEffect picked =
+                    super.chooseSingleReplacementEffect(possibleReplacers);
+            entryOrder.learn(possibleReplacers);
+            return picked;
+        }
+
         /** Mulligan amistoso: no se devuelve ninguna carta al fondo. */
         @Override
         public forge.game.card.CardCollectionView tuckCardsViaMulligan(
@@ -563,7 +582,18 @@ public final class SafeActions {
             // Y lo que giraria "Auto" por cada carta de la mano: la mesa solo lo
             // lee al pasar el raton. Calculado alli, se cruzaba con la partida
             // (TapPreview, registro de un jugador del 23-11-2026).
-            TapPreview.scan(getPlayer());
+            // Pasando solo no hay carta que mirar: ni se calcula.
+            if (y.isYieldActive() && !getGame().getStack().isEmpty()) {
+                TapPreview.clear();
+            } else {
+                TapPreview.scan(getPlayer());
+            }
+            if (TapPreview.TRACE) {
+                // Solo para medir: lo que cuesta el barrido del motor, sin tope.
+                final long t = System.nanoTime();
+                final int n = forge.ai.AvailableActions.collectActionable(getPlayer(), 60_000L).size();
+                System.out.printf("[pago] el motor: %d jugables en %d ms%n", n, (System.nanoTime() - t) / 1_000_000L);
+            }
             hiddenMana = "true".equalsIgnoreCase(autoPass)
                     && (HiddenMana.evaluate(getPlayer()).holds()
                         || XTargets.evaluate(getPlayer()).holds()
@@ -810,6 +840,9 @@ public final class SafeActions {
 
         @Override
         public void applyYieldUpdate(final forge.gamemodes.match.YieldUpdate update) {
+            if (update instanceof forge.gamemodes.match.YieldUpdate.ClearAbilityOrders) {
+                entryOrder.forget();
+            }
             try {
                 super.applyYieldUpdate(update);
             } catch (final RuntimeException e) {

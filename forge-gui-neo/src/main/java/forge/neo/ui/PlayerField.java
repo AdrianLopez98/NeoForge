@@ -124,6 +124,10 @@ public class PlayerField extends Pane {
         // el campo propio empuja hacia arriba y el del rival hacia abajo, de
         // modo que las dos lineas se acercan como en Arena.
         creatureRow.setCombatDirection(opponent ? 1 : -1);
+        creatureRow.setOwnerAbove(opponent);
+        creatureRow.setKeepsPlace(true);
+        permanentRow.setOwnerAbove(opponent);
+        landRow.setOwnerAbove(opponent);
         // Las criaturas se pintan las ULTIMAS, o sea por encima de la fila de
         // atras. Importa por dos cosas que se salen de su fila: el paso
         // adelante del atacante, y lo que lleven enganchado, que asoma por
@@ -434,6 +438,20 @@ public class PlayerField extends Pane {
         landRow.refreshAll();
     }
 
+    /** Ver {@link BattlefieldPane#holdAllGhosts}. */
+    public void holdAllGhosts() {
+        creatureRow.holdAllGhosts();
+        permanentRow.holdAllGhosts();
+        landRow.holdAllGhosts();
+    }
+
+    /** Ver {@link BattlefieldPane#exitKnown}. */
+    public void exitKnown(final forge.game.card.CardView card) {
+        creatureRow.exitKnown(card);
+        permanentRow.exitKnown(card);
+        landRow.exitKnown(card);
+    }
+
     /** Ver {@link BattlefieldPane#holdGhost}. */
     public void holdGhost(final forge.game.card.CardView card) {
         creatureRow.holdGhost(card);
@@ -470,6 +488,12 @@ public class PlayerField extends Pane {
             }
         }
         return null;
+    }
+
+    /** Si esa carta esta en esta mesa, en la fila que sea. */
+    boolean shows(final forge.game.card.CardView card) {
+        return card != null && (creatureRow.shows(card.getId()) || permanentRow.shows(card.getId())
+                || landRow.shows(card.getId()));
     }
 
     public List<CardNode> nodes() {

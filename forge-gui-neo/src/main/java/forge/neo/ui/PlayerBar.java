@@ -795,12 +795,10 @@ public class PlayerBar extends HBox {
                 forge.neo.card.RelicArt.frameOf(relic.getRarity());
         final javafx.scene.paint.Color ink =
                 forge.neo.card.RelicArt.inkOf(relic.getRarity());
-        final javafx.scene.paint.Color hole =
-                forge.neo.card.RelicArt.holeOf(relic.getRarity());
 
         final double size = 20;
-        final javafx.scene.Group art = forge.neo.card.RelicEmblem.of(
-                forge.neo.card.RelicEmblem.motifOf(relic.getId()), size, ink, hole);
+        // Un poco mas grande que su hueco: el resplandor de alrededor no cuenta.
+        final javafx.scene.Group art = forge.neo.card.RelicEmblem.of(relic, size * 1.25);
         final StackPane holder = new StackPane(art);
         holder.setMinSize(size, size);
         holder.setPrefSize(size, size);

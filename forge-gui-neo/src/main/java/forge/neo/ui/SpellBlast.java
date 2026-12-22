@@ -1,28 +1,22 @@
 package forge.neo.ui;
 
 import forge.neo.match.SignatureMotion;
-import forge.neo.match.SignatureSprite;
 import forge.neo.match.SpellSignature;
 import javafx.animation.AnimationTimer;
 import javafx.geometry.Bounds;
 import javafx.scene.Group;
-import javafx.scene.image.ImageView;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
-import javafx.scene.transform.Rotate;
-import javafx.scene.transform.Scale;
-import javafx.scene.transform.Translate;
 
 /**
  * <b>El efecto de un hechizo famoso al resolverse</b> ({@link SpellSignature}):
- * el meteorito de Blasphemous Act, el fogonazo de Wrath of God... Sin carta en
- * medio y sin parar la mesa: la capa sigue dejando pasar el raton.
+ * el meteorito de Blasphemous Act, las columnas de luz de Wrath of God... Sin
+ * carta en medio y sin parar la mesa: la capa sigue dejando pasar el raton.
  *
- * <p>Lo mismo que la parte de la firma de {@link CommanderEntrance} — cada
- * dibujo es una imagen pintada una vez ({@code CommanderEntrance.imageOf},
- * compartida) que solo se mueve, gira y escala — mas un fogonazo (UN
- * rectangulo que sube y baja de opacidad) y el temblor de la mesa al golpe.
- * Un solo temporizador mientras dura, y se quita solo.
+ * <p>Lo mismo que la firma de {@link CommanderEntrance} — piezas pintadas una vez
+ * que solo se mueven ({@link MotionPainter}) — mas un fogonazo (UN rectangulo que
+ * sube y baja de opacidad) y el temblor de la mesa al golpe. Un solo temporizador
+ * mientras dura, y se quita solo.
  */
 final class SpellBlast {
 
@@ -30,16 +24,16 @@ final class SpellBlast {
     private final SpellSignature signature;
     /** Sobre que: la carta objetivo, o null para la mesa entera. */
     private final Bounds target;
+    private final Runnable onStart;
     private final Runnable onImpact;
     private final Runnable onDone;
 
     private final Group root = new Group();
     private Rectangle flash;
     private SignatureMotion motion;
-    private ImageView[] views;
-    private CommanderEntrance.SpriteImage[] images;
-    private double[] pose;
+    private MotionPainter pieces;
     private long startNs = -1;
+    private long builtNs = -1;
     private boolean struck;
 
     private final AnimationTimer timer = new AnimationTimer() {
@@ -48,6 +42,9 @@ final class SpellBlast {
             step(now);
         }
     };
+
+    /** Lo que espera por sus piezas, como mucho. */
+    static final long PATIENCE_MS = 350;
 
     /** -Dneo.spell.freezeAt=S: se queda quieto en ese instante, para capturarlo. */
     private static final double FREEZE_AT = freezeAt();
@@ -62,10 +59,11 @@ final class SpellBlast {
     }
 
     SpellBlast(final ImpactLayer layer, final SpellSignature signature, final Bounds target,
-            final Runnable onImpact, final Runnable onDone) {
+            final Runnable onStart, final Runnable onImpact, final Runnable onDone) {
         this.layer = layer;
         this.signature = signature;
         this.target = target;
+        this.onStart = onStart;
         this.onImpact = onImpact;
         this.onDone = onDone;
         root.setMouseTransparent(true);
@@ -86,24 +84,19 @@ final class SpellBlast {
             flash.setOpacity(0);
             root.getChildren().add(flash);
         }
-        final int n = motion.count();
-        pose = new double[n * SignatureMotion.STRIDE];
-        views = new ImageView[n];
-        images = new CommanderEntrance.SpriteImage[n];
-        for (int i = 0; i < n; i++) {
-            final SignatureSprite sprite = motion.sprite(i);
-            final CommanderEntrance.SpriteImage si = CommanderEntrance.imageOf(sprite, motion.big(i));
-            final ImageView v = new ImageView(si.image);
-            v.setSmooth(true);
-            v.setManaged(false);
-            v.setVisible(false);
-            v.getTransforms().addAll(new Translate(), new Rotate(), new Scale(), new Translate(-si.baseX, -si.baseY));
-            views[i] = v;
-            images[i] = si;
-            root.getChildren().add(v);
-        }
+        pieces = new MotionPainter(motion, this::at, SpellSignature.DURATION);
+        root.getChildren().addAll(pieces.back, pieces.front);
         layer.getChildren().add(root);
         timer.start();
+    }
+
+    /** Pide las piezas de ese hechizo, para que esten hechas cuando se resuelva. */
+    static void warm(final SpellSignature signature, final double w, final double h, final double cardHeight) {
+        final SignatureMotion motion = signature.motion(w, h);
+        if (motion != null) {
+            MotionPainter.warm(motion, (t, out) -> SpellSignature.frame(motion, t, w, h, w / 2, h / 2, signature.atTarget ? cardHeight : 0, out),
+                    SpellSignature.DURATION);
+        }
     }
 
     void stop() {
@@ -111,70 +104,47 @@ final class SpellBlast {
         layer.getChildren().remove(root);
     }
 
+    private void at(final double t, final double[] out) {
+        SpellSignature.frame(motion, t, layer.getWidth(), layer.getHeight(), target == null ? 0 : target.getCenterX(),
+                target == null ? 0 : target.getCenterY(), target == null ? 0 : target.getHeight(), out);
+    }
+
     private void step(final long now) {
         if (layer.getScene() == null || !ImpactLayer.isEnabled()) {
             finish();
             return;
         }
+        if (builtNs < 0) {
+            builtNs = now;
+        }
         if (startNs < 0) {
+            // Casi siempre estan ya: se piden cuando el hechizo va al stack ({@link #warm}).
+            if (!pieces.ready() && (now - builtNs) / 1_000_000L < PATIENCE_MS) {
+                return;
+            }
             startNs = now;
+            if (Boolean.getBoolean("neo.impact.log")) {
+                System.out.printf("[hechizo] %d arranca %s tras %d ms%n", now / 1_000_000L, signature, (now - builtNs) / 1_000_000L);
+            }
+            if (onStart != null) {
+                onStart.run();
+            }
         }
         final double t = Math.min((now - startNs) / 1e9, FREEZE_AT);
         if (t >= SpellSignature.DURATION) {
             finish();
             return;
         }
-        final double w = layer.getWidth();
-        final double h = layer.getHeight();
-        // Donde: la carta objetivo, o un rectangulo de medio alto en el centro
-        // de la mesa (las capas lo tratan como "la carta").
-        final double cx;
-        final double cy;
-        final double ch;
-        final double cw;
-        if (target != null) {
-            cx = target.getCenterX();
-            cy = target.getCenterY();
-            // Con un minimo: sobre una carta pequenya de la mesa no se veia.
-            ch = Math.max(h * 0.24, target.getHeight() * 1.6);
-            cw = ch * 0.72;
-        } else {
-            cx = w / 2;
-            cy = h * 0.46;
-            ch = h * 0.5;
-            cw = ch * 0.72;
-        }
-        final double impact = SpellSignature.IMPACT_AT;
-        motion.frame(t, SpellSignature.DURATION, cx, cy, cw, ch, impact, cx, cy, ch, pose);
-        for (int i = 0; i < views.length; i++) {
-            final int o = i * SignatureMotion.STRIDE;
-            final double alpha = pose[o + SignatureMotion.ALPHA];
-            final double len = pose[o + SignatureMotion.LEN];
-            final ImageView v = views[i];
-            if (alpha < 0.004 || len < 1) {
-                v.setVisible(false);
-                continue;
-            }
-            v.setVisible(true);
-            v.setOpacity(alpha);
-            final Translate tr = (Translate) v.getTransforms().get(0);
-            tr.setX(pose[o + SignatureMotion.X]);
-            tr.setY(pose[o + SignatureMotion.Y]);
-            ((Rotate) v.getTransforms().get(1)).setAngle(pose[o + SignatureMotion.ROT]);
-            final double sc0 = len / (SignatureSprite.UNIT * images[i].pxPerUnit);
-            final Scale sc = (Scale) v.getTransforms().get(2);
-            sc.setX(sc0 * pose[o + SignatureMotion.FLIP]);
-            sc.setY(sc0);
-        }
+        at(t, pieces.pose);
+        pieces.paint();
         if (flash != null) {
-            flash.setWidth(w);
-            flash.setHeight(h);
-            // Sube de golpe al golpe y se apaga en un tercio de segundo.
-            final double u = t - impact;
-            final double a = u < -0.04 ? 0 : u < 0 ? (u + 0.04) / 0.04 : Math.max(0, 1 - u / 0.35);
-            flash.setOpacity(signature.flashPeak * a);
+            final double a = signature.flashAt(t);
+            flash.setWidth(layer.getWidth());
+            flash.setHeight(layer.getHeight());
+            flash.setOpacity(a);
+            flash.setVisible(a > 0.002);
         }
-        if (!struck && t >= impact) {
+        if (!struck && t >= SpellSignature.IMPACT_AT) {
             struck = true;
             if (signature.shake && onImpact != null) {
                 onImpact.run();

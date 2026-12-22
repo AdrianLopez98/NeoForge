@@ -42,7 +42,10 @@ import javafx.scene.layout.StackPane;
  *     ({@link EngineThread}): esto hace que el fallo de la 1.0.61 salte
  *     SIEMPRE, no solo cuando dos hilos tienen la mala suerte de cruzarse;</li>
  * <li>una partida que no termina (un cuelgue);</li>
- * <li>una mesa que no pinta cartas (la prueba no probaria nada).</li>
+ * <li>una mesa que no pinta cartas (la prueba no probaria nada);</li>
+ * <li>cartas que se van de la mesa sin su animacion (morir, exiliarse, volver
+ *     a la mano). El aviso del motor y el repintado se cruzan, y en las
+ *     maquetas no se ve: 22-12-2026, casi todas se iban como si nada.</li>
  * </ul>
  *
  * <p>Mazos: preconstruidos de Commander de Forge, elegidos con una semilla
@@ -147,6 +150,7 @@ public final class GamesCheck {
             final int ui0 = FxUiDispatcher.errors();
             final int unc0 = uncaught.get();
             final int thr0 = EngineThread.violations();
+            final int[] left0 = onFx(forge.neo.ui.BattlefieldPane::left);
 
             final TableScreen table = onFx(() -> {
                 final TableScreen t = new TableScreen(110, 300);
@@ -206,6 +210,14 @@ public final class GamesCheck {
             }
             check(cards > 0, "partida " + n + ": la mesa pinta cartas",
                     "partida " + n + ": la mesa no pinto ninguna carta (la prueba no prueba nada)");
+            final int[] left1 = onFx(forge.neo.ui.BattlefieldPane::left);
+            final int knowing = left1[0] - left0[0];
+            final int all = knowing + left1[1] - left0[1];
+            // No todas: la que cambia de dueño o se desfasa tampoco va a ningun sitio.
+            check(all < 5 || knowing >= all * 0.7,
+                    "partida " + n + ": " + knowing + " de " + all + " cartas se van de la mesa con su animacion",
+                    "partida " + n + ": solo " + knowing + " de " + all + " cartas se van con su animacion"
+                            + " (NeoMatchUI.noteExit, GhostHold)");
             check(NeoGuiBase.bugReports() == bugs0, "partida " + n + ": sin errores del motor",
                     "partida " + n + ": " + (NeoGuiBase.bugReports() - bugs0)
                             + " error(es) del motor (ver la salida: [neo] ...)");

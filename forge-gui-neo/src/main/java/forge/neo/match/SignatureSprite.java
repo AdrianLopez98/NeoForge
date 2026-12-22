@@ -41,6 +41,42 @@ public final class SignatureSprite {
         this.radial = radial;
         this.rim = rim;
         this.accentColor = accentColor;
+        this.travel = travelOf(name);
+        this.upright = UPRIGHT.contains(name);
+    }
+
+    /** Lo que se lee derecho: en una orbita se mece, no da vueltas como una rueda. */
+    private static final java.util.Set<String> UPRIGHT = java.util.Set.of("planet", "skull", "shield", "egg", "apple", "heart",
+            "pumpkinBomb", "clock", "blitzball", "musicNote", "crown", "acorn", "lilyPad", "moth", "bat", "faeWing");
+
+    public final boolean upright;
+
+    /** Como se mueve por el aire: una hoja da vueltas, una chispa va de frente, una llama
+     * arrastra la punta por detras y el humo se hincha. */
+    public enum Travel { TUMBLE, GLOW, COMET, FLAME, DROP, PUFF }
+
+    public final Travel travel;
+
+    private static Travel travelOf(final String n) {
+        if (n.startsWith("spark") || n.startsWith("ember")) {
+            return Travel.COMET;
+        }
+        if (n.startsWith("flame") || n.equals("soul")) {
+            return Travel.FLAME;
+        }
+        if (n.contains("Drop")) {
+            return Travel.DROP;
+        }
+        if (n.startsWith("smoke") || n.startsWith("dust") || n.equals("sandPuff")) {
+            return Travel.PUFF;
+        }
+        for (final String light : new String[] {"mote", "star", "spice", "gl", "sun", "fireball", "airWisp",
+            "lightning", "aura", "rays", "shock", "hit", "vortex", "frame"}) {
+            if (n.startsWith(light)) {
+                return Travel.GLOW;
+            }
+        }
+        return Travel.TUMBLE;
     }
 
     /** La pluma negra de Sephiroth, con su brillo morado de cuervo. */
@@ -483,6 +519,9 @@ public final class SignatureSprite {
     public static final SignatureSprite ROCK = of("rock",
             "M-30,-5 L-38,-40 L-18,-80 L12,-95 L36,-62 L30,-18 Z", null,
             new float[] {0f, 0.5f, 1f}, new int[] {0xFF8C7A64, 0xFFB09A7E, 0xFF5E5040}, false, 0x88302820, 0);
+    /** La misma, recien salida del fuego: con los cantos al rojo. */
+    public static final SignatureSprite ROCK_HOT = of("rockHot", ROCK.path, null,
+            new float[] {0f, 0.5f, 1f}, new int[] {0xFF5A3A2C, 0xFFFF8A2A, 0xFF2E1A14}, false, 0x88FF6A1A, 0);
     public static final SignatureSprite SPARK_STEEL = spark("sparkSteel", 0xFFC8D2DC);
     /** The Wise Mothman: la polilla y el brillo de la radiacion. */
     public static final SignatureSprite MOTH = of("moth",
@@ -814,4 +853,76 @@ public final class SignatureSprite {
     /** Baron Harkonnen: humo negro y rojo. */
     public static final SignatureSprite SMOKE_BLACK = of("smokeBlack", DISC, null,
             new float[] {0f, 0.55f, 1f}, new int[] {0xCC140606, 0x99401010, 0x00100404}, true, 0, 0);
+
+    // ------------------------------------------------------------------
+    //  Las de los pintores (22-12-2026): lo que antes eran figuras sueltas de
+    //  cada interfaz (el abanico de rayos, los anillos, los golpes). El trazado
+    //  es solo su caja: como se pintan lo sabe forge.neo.fx.SpriteBaker.
+    // ------------------------------------------------------------------
+
+    private static SignatureSprite glow(final String name, final int color) {
+        return of(name, DISC, null, new float[] {0f, 1f}, new int[] {color, color & 0x00FFFFFF}, true, 0, 0);
+    }
+
+    /** El abanico de luz de detras de la carta grande. */
+    public static final SignatureSprite RAYS = glow("rays", 0xFFFFE2A0);
+    /** Un resplandor redondo. */
+    public static final SignatureSprite AURA = glow("aura", 0xFFFFE2A0);
+    /** La onda de choque de lo que se posa o revienta. */
+    public static final SignatureSprite SHOCK = glow("shock", 0xFFFFE2A0);
+    /** El contorno de una carta, de luz: el que se cierra sobre la que entra. */
+    public static final SignatureSprite FRAME = glow("frame", 0xFFFFE2A0);
+    /** El golpe de un combate. */
+    public static final SignatureSprite HIT = glow("hit", 0xFFFFB46A);
+    /** El remolino de Cyclonic Rift. */
+    public static final SignatureSprite VORTEX = glow("vortex", 0xFF7CC8F4);
+    /** Polvo: lo que levanta algo al caer. */
+    public static final SignatureSprite DUST = glow("dust", 0xFFC8BEAE);
+    /** Humo verde: el veneno de Toxic Deluge. */
+    public static final SignatureSprite SMOKE_GREEN = glow("smokeGreen", 0xFF6FBF4A);
+    /** Una esquirla de cristal o de hielo. */
+    public static final SignatureSprite SHARD = of("shard", RHOMB, null, new float[] {0f, 1f},
+            new int[] {0xFFFFFFFF, 0xFF9CC8F0}, false, 0, 0);
+
+    /** La misma, de oro: la corona de los comandantes incoloros. */
+    public static final SignatureSprite SHARD_GOLD = of("shardGold", RHOMB, null, new float[] {0f, 1f},
+            new int[] {0xFFFFF2C0, 0xFFD79A2B}, false, 0, 0);
+
+    /** La chispa que recorre una flecha de ataque: la cabeza en la punta y la cola por detras. */
+    public static final SignatureSprite BEAD = glow("sparkBead", 0xFFFF6B47);
+
+    /** Como se llama el dibujo, sea del color que sea. */
+    public String base() {
+        final int hash = name.indexOf('#');
+        return hash < 0 ? name : name.substring(0, hash);
+    }
+
+    /** Si es ese dibujo, sea del color que sea. */
+    public boolean is(final SignatureSprite other) {
+        return base().equals(other.base());
+    }
+
+    /** El mismo dibujo en otro color (solo los de luz). */
+    public SignatureSprite in(final int rgb) {
+        final int c = rgb & 0x00FFFFFF;
+        final int[] cs = new int[colors.length];
+        for (int i = 0; i < cs.length; i++) {
+            cs[i] = colors[i] & 0xFF000000 | c;
+        }
+        return of(base() + "#" + Integer.toHexString(0x1000000 | c).substring(1),
+                path, accent, stops, cs, radial, rim, accentColor);
+    }
+
+    /** El abanico de rayos con un haz de cada color, por turnos. Solo {@link #RAYS}. */
+    public SignatureSprite in(final int... rgbs) {
+        final StringBuilder id = new StringBuilder(base());
+        final int[] cs = new int[rgbs.length];
+        final float[] at = new float[rgbs.length];
+        for (int i = 0; i < cs.length; i++) {
+            cs[i] = 0xFF000000 | rgbs[i];
+            at[i] = cs.length == 1 ? 0 : (float) i / (cs.length - 1);
+            id.append('#').append(Integer.toHexString(0x1000000 | rgbs[i] & 0xFFFFFF).substring(1));
+        }
+        return of(id.toString(), path, accent, at, cs, radial, rim, accentColor);
+    }
 }

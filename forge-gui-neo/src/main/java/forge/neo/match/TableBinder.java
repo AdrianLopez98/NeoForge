@@ -403,14 +403,16 @@ public class TableBinder {
                 applyPlayer(gv, seated.get(i), i);
             }
         } else {
+            applyPlayer(gv, bottom, -1);
             // Cambio de rival a la vista: la mesa de arriba se sustituye entera
-            // y no se puede animar como si se hubiera muerto todo.
+            // y no se puede animar como si se hubiera muerto todo. DESPUES de tu
+            // lado: pintarlo repinta tambien el de arriba con lo que tenia
+            // (TableScreen.repaintFields), y el aviso se gastaba ahi. A cuatro, en
+            // cada turno se desvanecia la mesa entera del rival anterior.
             if (top != null && !top.equals(shownOpponent)) {
                 table.skipOpponentRemovalAnimation();
             }
             shownOpponent = top;
-
-            applyPlayer(gv, bottom, -1);
             if (top != null) {
                 applyPlayer(gv, top, 0);
             }

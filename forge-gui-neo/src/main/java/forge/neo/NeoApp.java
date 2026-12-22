@@ -1534,6 +1534,14 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             } else {
                 draft.showDraftRun(run);
             }
+        } else if (args.contains("--draft-standings")) {
+            // La clasificacion del draft en curso, si va suelto.
+            final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.current();
+            if (run == null) {
+                showMainMenu();
+            } else {
+                draft.showStandings(run);
+            }
         } else if (args.contains("--season")) {
             // La clasificacion de la primera temporada guardada (la deja
             // seasoncheck con -Dneo.seasoncheck.keep=true).
@@ -2207,6 +2215,13 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 if (step.equals("@yesall")) {
                     System.out.println("[mesa] si a todo: " + table.getActionBar().yesToAllText()
                             + " -> " + table.getActionBar().clickYesToAll());
+                    return;
+                }
+                // "@seecard": el boton "Ver la carta" de una pregunta (Kotis).
+                if (step.equals("@seecard")) {
+                    System.out.println("[mesa] ver la carta: " + table.getActionBar().seeCardsText()
+                            + " -> " + table.getActionBar().clickSeeCards()
+                            + " | ampliada: " + table.isZoomShowing());
                     return;
                 }
                 // "@space": la tecla Espacio de verdad, por los atajos de la
