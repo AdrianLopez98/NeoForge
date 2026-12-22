@@ -25,6 +25,7 @@ import forge.neo.match.EntranceStage;
 import forge.neo.match.FxScenes;
 import forge.neo.match.SignatureMotion;
 import forge.neo.match.SignatureSprite;
+import forge.neo.match.SpellSignature;
 import forge.neo.rogue.RogueEmblems;
 
 /**
@@ -39,7 +40,8 @@ import forge.neo.rogue.RogueEmblems;
  *   <li>dos reliquias con la misma cara;</li>
  *   <li>una luz que no se deja cambiar de color, que es como las lleva Android;</li>
  *   <li>una flecha que no llega a su carta;</li>
- *   <li>el nombre del comandante detras de la mano, en un movil.</li>
+ *   <li>el nombre del comandante detras de la mano, en un movil;</li>
+ *   <li>una quitada que tapa la mesa entera.</li>
  * </ul>
  */
 public final class FxCheck {
@@ -138,6 +140,8 @@ public final class FxCheck {
                 }
             }
         }
+        final List<String> wide = spread();
+        check(wide.isEmpty(), "una quitada no ocupa la mesa, tampoco en un movil de pie" + first(wide));
         // En un movil la mano va por delante: 220 de los 1080 de alto. Y en un monitor, donde siempre.
         final EntranceStage phone = new EntranceStage(2400, 1080, List.of(Element.FIRE), CommanderSignature.NONE, 860, 108);
         final EntranceStage desk = new EntranceStage(1920, 1080, List.of(Element.FIRE), CommanderSignature.NONE);
@@ -151,6 +155,33 @@ public final class FxCheck {
         check(empty.isEmpty(), "todas se ven" + first(empty));
         check(abrupt.isEmpty(), "ninguna acaba de golpe" + first(abrupt));
         return sprites;
+    }
+
+    /** Los hechizos de un solo objetivo que tapan mas de lo que les toca: quitar una carta no es limpiar la mesa. */
+    private static List<String> spread() {
+        final List<String> wide = new ArrayList<>();
+        for (final double[] size : new double[][] {{1920, 1080}, {2400, 1080}, {1080, 2400}}) {
+            final double side = Math.min(size[0], size[1]);
+            for (final SpellSignature s : SpellSignature.values()) {
+                final SignatureMotion m = s.atTarget ? s.motion(size[0], size[1]) : null;
+                if (m == null) {
+                    continue;
+                }
+                final double[] pose = new double[m.count() * SignatureMotion.STRIDE];
+                double most = 0;
+                for (double t = 0; t < SpellSignature.DURATION; t += 1 / 60.0) {
+                    SpellSignature.frame(m, t, size[0], size[1], size[0] * 0.4, size[1] * 0.3, side * 0.14, pose);
+                    for (int i = 0; i < m.count(); i++) {
+                        final int o = i * SignatureMotion.STRIDE;
+                        most = Math.max(most, pose[o + SignatureMotion.ALPHA] > 0.12 ? pose[o + SignatureMotion.LEN] : 0);
+                    }
+                }
+                if (most > 0.62 * side) {
+                    wide.add(String.format(Locale.ROOT, "%s en %.0fx%.0f (%.0f %%)", s, size[0], size[1], 100 * most / side));
+                }
+            }
+        }
+        return wide;
     }
 
     private static String first(final List<String> bad) {

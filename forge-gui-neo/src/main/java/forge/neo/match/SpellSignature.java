@@ -102,8 +102,9 @@ public enum SpellSignature {
      */
     public static void frame(final SignatureMotion motion, final double t, final double width, final double height, final double targetX,
             final double targetY, final double targetH, final double[] out) {
-        // Con un minimo: sobre una carta pequenya de la mesa no se veia.
-        final double h = targetH <= 0 ? height * 0.5 : Math.max(height * 0.24, targetH * 1.6);
+        // Con un minimo: sobre una carta pequenya de la mesa no se veia. Del lado corto: en un movil
+        // de pie, el del alto era media pantalla para quitar una sola carta.
+        final double h = targetH <= 0 ? height * 0.5 : Math.max(Math.min(width, height) * 0.24, targetH * 1.6);
         final double x = targetH <= 0 ? width / 2 : targetX;
         final double y = targetH <= 0 ? height * 0.46 : targetY;
         motion.frame(t, DURATION, x, y, h * 0.72, h, IMPACT_AT, x, y, h, out);

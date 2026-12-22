@@ -8,6 +8,7 @@ Novedades:
 - **Mucho menos lag** con la mano enorme y la mesa llena.
 - **Menos preguntas de orden** al jugar tierras como Thriving Grove, y «usar siempre este orden» vale para todas.
 - Botón **«Ver la carta»** cuando te preguntan por una carta que no está en la mesa.
+- Arreglado un bloqueo raro en el que la partida se quedaba en «Esperando a…» para siempre.
 - Los logros salen al acabar la partida en la que los ganas.
 - **Rogue Commander** ya no se cierra al perder un duelo con el revivir del Aether.
 - Forge al día.

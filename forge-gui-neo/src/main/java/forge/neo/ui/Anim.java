@@ -83,7 +83,7 @@ public final class Anim {
      * veian igual, y para el que la pierde son tres cosas muy distintas.
      *
      * @param face la carta que se tinye por dentro (su recorte es el de la carta), o null
-     * @param exit como se va, o null si no se sabe: encoge y se apaga
+     * @param exit como se va; la que solo se gasta, y null (no se sabe), encogen y se apagan
      * @param up   si su duenyo esta arriba (un rival)
      */
     static void leave(final Node node, final CardNode face, final forge.neo.match.ImpactMotion.Exit exit,
@@ -108,7 +108,7 @@ public final class Anim {
             sc.setToX(0.6);
             sc.setToY(0.6);
             p.getChildren().add(go);
-        } else if (exit != null) {
+        } else if (exit == forge.neo.match.ImpactMotion.Exit.DIES || exit == forge.neo.match.ImpactMotion.Exit.EXILED) {
             final boolean dies = exit == forge.neo.match.ImpactMotion.Exit.DIES;
             // Se quema antes de irse: la opacidad espera a que este negra (o blanca).
             f.setInterpolator(Interpolator.SPLINE(0.7, 0, 0.9, 0.5));

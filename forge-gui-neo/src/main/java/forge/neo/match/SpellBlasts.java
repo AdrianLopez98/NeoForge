@@ -129,8 +129,8 @@ final class SpellBlasts {
     /** Path to Exile: un portal que gira, el contorno de la carta que se abre y todo sube en estrellas. */
     static LayeredSignature path(final double w, final double h) {
         return new LayeredSignature(w, h,
-                new Halo(SignatureSprite.RAYS.in(0xFFE8B4), true, 0.0, 2.9, 90, 0, 0, 0),
-                new Halo(SignatureSprite.GLORY, true, 0.02, 2.0, -60, 0, 0, 0),
+                new Halo(SignatureSprite.RAYS.in(0xFFE8B4), true, 0.0, 1.9, 90, 0, 0, 0),
+                new Halo(SignatureSprite.GLORY, true, 0.02, 1.4, -60, 0, 0, 0),
                 new Shock(SignatureSprite.FRAME.in(0xFFF4D4), 0, 1.35, 0.55, 1, 0),
                 new Shock(SignatureSprite.AURA.in(0xFFF0C8), 0, 2.4, 0.55, 1, 0),
                 new Shock(SignatureSprite.SHOCK.in(0xFFF0C8), 0.03, 2.4, 0.55, 1, 0),

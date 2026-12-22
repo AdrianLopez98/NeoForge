@@ -3116,13 +3116,25 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      * programan la misma tarea, el {@code Timer} se niega y la excepcion se lleva
      * el hilo de la partida. Uno detras de otro no pasa nada: el segundo deja el
      * primer aviso pendiente y gana el suyo, que dice lo mismo.
+     *
+     * <p><b>Y ANULADO JUSTO EN MEDIO</b> (22-12-2026, en una partida de prueba a
+     * cuatro: <i>"Cannot read field lock because task is null"</i>, y la partida
+     * parada para siempre). {@code cancelAwaitNextInput} es final y vacia el
+     * mismo campo desde el hilo de interfaz, y el aviso anterior tambien al
+     * salir: entre que se guarda la tarea y se programa, ya no esta. Este
+     * cerrojo no los ve. Lo que lanza entonces no dice nada malo: ese aviso ya
+     * no hacia falta, porque hay una pregunta puesta o ya se ha escrito.
      */
     private final Object awaitLock = new Object();
 
     @Override
     public void awaitNextInput() {
         synchronized (awaitLock) {
-            super.awaitNextInput();
+            try {
+                super.awaitNextInput();
+            } catch (final NullPointerException | IllegalStateException e) {
+                log("waiting notice cancelled while it was being scheduled: %s", e);
+            }
         }
     }
 
@@ -3527,7 +3539,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
 
     /**
      * <b>Como se va de la mesa</b> una carta ({@link ImpactMotion.Exit}): morir,
-     * exiliarse y volver a la mano no se ven igual. Con los efectos apagados,
+     * exiliarse, volver a la mano y gastarse no se ven igual. Con los efectos apagados,
      * encoge y se apaga como siempre.
      */
     private void noteExit(final GameEvent event) {
@@ -3537,7 +3549,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                 || !forge.neo.ui.ImpactLayer.isEnabled()) {
             return;
         }
-        final ImpactMotion.Exit exit = ImpactMotion.exitTo(gone.to().zoneType());
+        final ImpactMotion.Exit exit = ImpactMotion.exitTo(gone.to().zoneType(), gone.card());
         if (exit == null) {
             return;
         }

@@ -213,11 +213,11 @@ public final class GamesCheck {
             final int[] left1 = onFx(forge.neo.ui.BattlefieldPane::left);
             final int knowing = left1[0] - left0[0];
             final int all = knowing + left1[1] - left0[1];
-            // No todas: la que cambia de dueño o se desfasa tampoco va a ningun sitio.
+            // No todas: la que se desfasa tampoco va a ningun sitio.
             check(all < 5 || knowing >= all * 0.7,
                     "partida " + n + ": " + knowing + " de " + all + " cartas se van de la mesa con su animacion",
                     "partida " + n + ": solo " + knowing + " de " + all + " cartas se van con su animacion"
-                            + " (NeoMatchUI.noteExit, GhostHold)");
+                            + " (NeoMatchUI.noteExit, GhostHold; la ultima: " + onFx(forge.neo.ui.BattlefieldPane::lastBlind) + ")");
             check(NeoGuiBase.bugReports() == bugs0, "partida " + n + ": sin errores del motor",
                     "partida " + n + ": " + (NeoGuiBase.bugReports() - bugs0)
                             + " error(es) del motor (ver la salida: [neo] ...)");

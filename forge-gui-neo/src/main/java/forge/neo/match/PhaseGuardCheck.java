@@ -22,6 +22,9 @@ import forge.player.PlayerControllerHuman;
  *   <li>y en cuanto has jugado algo en esa fase (aqui, una tierra), el OK ya
  *       no pregunta; "Fin de turno" si (Discord, 28-10-2026,
  *       {@link MainPhaseActivity}).</li>
+ *   <li>y el aviso de "esperando a..." pedido por un hilo y anulado por otro a
+ *       la vez no lanza nada: esa excepcion mataba la partida (22-12-2026,
+ *       {@link NeoMatchUI#awaitNextInput}).</li>
  * </ul>
  *
  * <p>Se ejecuta con {@code run.cmd phaseguardcheck}.
@@ -36,6 +39,9 @@ public final class PhaseGuardCheck {
 
     private static final String ISLAND = "Island|Set:M21";
     private static final int SECONDS = 20;
+
+    /** Lo que ha lanzado el aviso de espera al cruzarse los hilos, o null si no se llego a probar. */
+    private static final AtomicReference<String> AWAIT = new AtomicReference<>();
 
     /** Lo mismo despues de jugar una tierra. */
     private static final AtomicReference<String> AFTER = new AtomicReference<>();
@@ -82,6 +88,7 @@ public final class PhaseGuardCheck {
                                 me.setLandsPlayedThisTurn(me.getLandsPlayedThisTurn() + 1);
                                 AFTER.set(PhaseGuard.leavingMain(gc, 1) + " " + PhaseGuard.leavingMain(gc, 2) + " "
                                         + PhaseGuard.endingTurn(gc, 1));
+                                AWAIT.set(crossAwait(gui));
                                 out.set(before);
                             } catch (final InterruptedException e) {
                                 return;
@@ -99,10 +106,39 @@ public final class PhaseGuardCheck {
                 "modo 0 no pregunta; 1 y 2 preguntan al ir al combate; Fin de turno pregunta con 1");
         check("NONE NONE true".equals(AFTER.get()),
                 "con una tierra jugada en la fase, el OK ya no pregunta; Fin de turno si (" + AFTER.get() + ")");
+        check("".equals(AWAIT.get()), "el aviso de espera, pedido y anulado a la vez, no lanza nada ("
+                + AWAIT.get() + ")");
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de la fase principal han fallado");
         }
+    }
+
+    /** Un hilo pide el aviso (el de la partida) y otro lo anula (el de interfaz), sin parar. */
+    private static String crossAwait(final NeoMatchUI gui) throws InterruptedException {
+        final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        final Thread cancels = new Thread(() -> {
+            while (!stop.get()) {
+                gui.cancelAwaitNextInput();
+            }
+        }, "phaseguard-cancel");
+        cancels.setDaemon(true);
+        cancels.start();
+        int thrown = 0;
+        String first = "";
+        for (int i = 0; i < 20_000; i++) {
+            try {
+                gui.awaitNextInput();
+            } catch (final RuntimeException e) {
+                if (thrown++ == 0) {
+                    first = String.valueOf(e);
+                }
+            }
+        }
+        stop.set(true);
+        cancels.join(2000);
+        gui.cancelAwaitNextInput();
+        return thrown == 0 ? "" : thrown + " x " + first;
     }
 
     private static void check(final boolean ok, final String what) {

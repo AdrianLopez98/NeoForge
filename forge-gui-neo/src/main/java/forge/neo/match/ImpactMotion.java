@@ -52,17 +52,17 @@ public final class ImpactMotion implements SignatureMotion {
         return u < 0.62 ? 1 : SignatureMotion.clamp01(1 - (u - 0.62) / (NUMBER_SECONDS - 0.62));
     }
 
-    /** Como se va una carta de la mesa. */
-    public enum Exit { DIES, EXILED, RETURNS }
+    /** Como se va una carta de la mesa: muere, se exilia, vuelve con su duenyo o solo se gasta. */
+    public enum Exit { DIES, EXILED, RETURNS, SPENT }
 
-    /** Que se ve cuando una carta de la mesa se va a esa zona; null, nada. */
-    public static Exit exitTo(final forge.game.zone.ZoneType to) {
+    /** Que se ve cuando esa carta de la mesa se va a esa zona; null, nada. */
+    public static Exit exitTo(final forge.game.zone.ZoneType to, final forge.game.card.CardView card) {
         if (to == null) {
             return null;
         }
         switch (to) {
             case Graveyard:
-                return Exit.DIES;
+                return wasAlive(card) ? Exit.DIES : Exit.SPENT;
             case Exile:
                 return Exit.EXILED;
             case Hand:
@@ -72,6 +72,16 @@ public final class ImpactMotion implements SignatureMotion {
             default:
                 return null;
         }
+    }
+
+    /**
+     * Arde la que estaba viva. Un Tesoro que se gasta o una tierra que se
+     * sacrifica para buscar otra pasan varias veces por turno: con humo y ceniza
+     * parecia que se perdia algo.
+     */
+    private static boolean wasAlive(final forge.game.card.CardView card) {
+        final forge.game.card.CardView.CardStateView s = card == null ? null : card.getCurrentState();
+        return s == null || s.getType() == null || s.isCreature() || s.isPlaneswalker() || s.isBattle() || s.isVehicle();
     }
 
     /** Una pieza: donde nace, como se mueve y como se apaga. Todo en S y segundos. */
@@ -260,7 +270,7 @@ public final class ImpactMotion implements SignatureMotion {
         return m.close();
     }
 
-    /** Una carta que se va de la mesa: ceniza si muere, luz si se exilia, aire si vuelve a la mano. */
+    /** Una carta que se va de la mesa: ceniza si muere, luz si se exilia, aire si vuelve a la mano, polvo si se gasta. */
     public static ImpactMotion leave(final Exit how, final long seed) {
         final ImpactMotion m = new ImpactMotion(seed);
         switch (how) {
@@ -287,6 +297,14 @@ public final class ImpactMotion implements SignatureMotion {
                 for (int i = 0; i < 7; i++) {
                     m.add(SignatureSprite.STAR_SILVER).when(m.rnd(0, 0.28), m.rnd(0.32, 0.5)).at(m.slot(i, 7, 0.46), m.rnd(-0.3, 0.42))
                             .thrown(0, m.rnd(0.6, 1.8), 1, 0).size(0.12, m.rnd(0.24, 0.36)).turned(0, 60).fade(0.35, 0.35, 1);
+                }
+                break;
+            case SPENT:
+                // Un poco de polvo de oro que cae, y ya: se gastan de tres en tres.
+                m.add(SignatureSprite.AURA.in(0xFFE2A0)).when(0, 0.26).size(0.8, 1.35).fade(0.12, 0.3, 0.4);
+                for (int i = 0; i < 6; i++) {
+                    m.add(SignatureSprite.MOTE_GOLD).when(m.rnd(0, 0.10), m.rnd(0.28, 0.42)).at(m.slot(i, 6, 0.42), m.rnd(-0.35, 0.30))
+                            .thrown(m.rnd(-30, 30), m.rnd(0.2, 0.6), 1, 5).size(m.rnd(0.12, 0.18), 0.06).fade(0.12, 0.4, 0.9);
                 }
                 break;
             default:

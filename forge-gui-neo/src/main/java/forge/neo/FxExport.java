@@ -92,9 +92,11 @@ public final class FxExport {
                     final boolean light = SpriteBaker.isLight(e.getValue());
                     final double scale = Math.max(0.8, Math.min(light ? LIGHT : SPRITE, longest.get(e.getKey()) / SignatureSprite.UNIT));
                     final SpriteBaker.Baked b = SpriteBaker.bake(light ? e.getValue().in(0) : e.getValue(), scale);
-                    write(new File(dir, "sprites/" + e.getKey() + ".png"), b.width, b.height, b.argb);
-                    index.put(e.getKey(), String.format(Locale.ROOT, "%s %.2f %.2f %.4f %s", e.getKey(), b.baseX, b.baseY, b.pxPerUnit,
-                            light ? "luz" : "-"));
+                    // La luz se tinye en el movil contando desde su centro: esa va entera.
+                    final int[] box = light ? new int[] {0, 0, b.width, b.height} : visible(b.width, b.height, b.argb);
+                    write(new File(dir, "sprites/" + e.getKey() + ".png"), b.width, b.height, b.argb, box);
+                    index.put(e.getKey(), String.format(Locale.ROOT, "%s %.2f %.2f %.4f %s", e.getKey(), b.baseX - box[0], b.baseY - box[1],
+                            b.pxPerUnit, light ? "luz" : "-"));
                     done.incrementAndGet();
                 } catch (final IOException | RuntimeException x) {
                     bad.incrementAndGet();
@@ -157,16 +159,43 @@ public final class FxExport {
         return all;
     }
 
-    private static void write(final File f, final Relief.Baked b) throws IOException {
-        write(f, b.width, b.height, b.argb);
+    /**
+     * Donde hay dibujo: x, y, ancho y alto. A la grafica de un movil le cuesta el
+     * rectangulo entero, se vea algo o no, y a un rayo le sobraba el 41 %.
+     */
+    private static int[] visible(final int w, final int h, final int[] argb) {
+        int left = w;
+        int top = h;
+        int right = 0;
+        int bottom = 0;
+        for (int i = 0; i < argb.length; i++) {
+            if (argb[i] >>> 24 > 2) {
+                left = Math.min(left, i % w);
+                right = Math.max(right, i % w + 1);
+                top = Math.min(top, i / w);
+                bottom = i / w + 1;
+            }
+        }
+        if (right <= left) {
+            return new int[] {0, 0, w, h};
+        }
+        // Dos puntos de aire: si el dibujo toca el borde, girado se le ve el corte.
+        left = Math.max(0, left - 2);
+        top = Math.max(0, top - 2);
+        return new int[] {left, top, Math.min(w, right + 2) - left, Math.min(h, bottom + 2) - top};
     }
 
-    private static void write(final File f, final int w, final int h, final int[] argb) throws IOException {
+    private static void write(final File f, final Relief.Baked b) throws IOException {
+        write(f, b.width, b.height, b.argb, new int[] {0, 0, b.width, b.height});
+    }
+
+    /** @param box el trozo que se guarda: x, y, ancho y alto */
+    private static void write(final File f, final int w, final int h, final int[] argb, final int[] box) throws IOException {
         if (!f.getParentFile().isDirectory() && !f.getParentFile().mkdirs() && !f.getParentFile().isDirectory()) {
             throw new IOException("no se puede crear " + f.getParentFile());
         }
-        final BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        out.setRGB(0, 0, w, h, argb, 0, w);
+        final BufferedImage out = new BufferedImage(box[2], box[3], BufferedImage.TYPE_INT_ARGB);
+        out.setRGB(0, 0, box[2], box[3], argb, box[1] * w + box[0], w);
         ImageIO.write(out, "png", f);
     }
 }

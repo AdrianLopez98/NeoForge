@@ -106,6 +106,7 @@ public final class AffordableXCheck {
         System.out.println("  Mesa: " + title);
         final AtomicReference<Integer> out = new AtomicReference<>();
         final AtomicReference<Boolean> done = new AtomicReference<>(false);
+        final long lands = Arrays.stream(battlefield.split(";")).filter(s -> !s.isBlank()).count();
         final TutorialLesson lesson = new TutorialLesson("affordablex", Arrays.asList(
                 "turn=3", "activeplayer=human", "activephase=MAIN1",
                 "humanlife=20", "ailife=20",
@@ -134,8 +135,10 @@ public final class AffordableXCheck {
                                 if (p.getGame().getPhaseHandler().getTurn() < 3) {
                                     continue;
                                 }
+                                // La mano se pone antes que la mesa: sin esperar a las tierras, X = 0.
                                 if (!p.getGame().getPhaseHandler().getPhase().isMain()
-                                        || p.getCardsIn(ZoneType.Hand).isEmpty()) {
+                                        || p.getCardsIn(ZoneType.Hand).isEmpty()
+                                        || p.getCardsIn(ZoneType.Battlefield).size() < lands) {
                                     System.out.println("  (aun no: " + p.getGame().getPhaseHandler().getPhase()
                                             + ", mano " + p.getCardsIn(ZoneType.Hand).size() + ")");
                                     continue;

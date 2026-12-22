@@ -394,6 +394,7 @@ public class BattlefieldPane extends Pane {
                 node = new CardStackNode(baseCardWidth, members.get(0), members.size());
                 wire(node);
                 nodeCache.put(key, node);
+                bornWhereItWas(node, members.get(0));
                 // El nodo nuevo nace como esta la carta (CardNode.refresh). Si
                 // la vimos de otra manera, es que se acaba de girar o enderezar:
                 // eso si se anima.
@@ -634,8 +635,44 @@ public class BattlefieldPane extends Pane {
                 node.getFront().localToScene(node.getFront().getBoundsInLocal()), now});
     }
 
+    /**
+     * <b>Un nodo nuevo nace donde se veia su carta</b>, no en la esquina de la fila.
+     * Casi siempre da igual, porque la fila lo coloca antes de pintarse. Pero un
+     * Tesoro se gira y se sacrifica en el mismo pago: el nodo de "girado" se iba sin
+     * que la fila lo hubiera colocado nunca, y su fantasma salia en la esquina y a
+     * tamanyo completo, una carta enorme girando lejos de su pila (visto al grabarlo
+     * el 22-12-2026; ya pasaba en la 1.0.77).
+     */
+    private void bornWhereItWas(final CardStackNode node, final CardView card) {
+        if (card == null || card.getId() < 0) {
+            return;
+        }
+        for (final CardStackNode was : laidOut) {
+            if (!placed(was)) {
+                continue;
+            }
+            for (final CardView m : was.getMembers()) {
+                if (m != null && m.getId() == card.getId()) {
+                    node.setCardWidth(was.getFront().getCardWidth());
+                    node.setLayoutX(was.getLayoutX() + was.getTranslateX());
+                    node.setLayoutY(was.getLayoutY());
+                    node.getProperties().put(BORN_KEY, Boolean.TRUE);
+                    return;
+                }
+            }
+        }
+    }
+
+    private static final String BORN_KEY = "neo.bf.born";
+
+    /** Si tiene sitio: se lo ha dado la fila, o el de la carta de la que sale. */
+    private static boolean placed(final CardStackNode node) {
+        return node.getProperties().containsKey(X_KEY) || node.getProperties().containsKey(BORN_KEY);
+    }
+
     private void startGhost(final CardStackNode node) {
-        if (node == null || ghosts.contains(node)) {
+        // La que entra y se va sin que la fila la coloque no la ha visto nadie: no deja fantasma.
+        if (node == null || ghosts.contains(node) || !placed(node)) {
             return;
         }
         rememberGone(node);
@@ -663,9 +700,12 @@ public class BattlefieldPane extends Pane {
             if (exit != null) {
                 GhostHold.left(cv.getId());
                 leftKnowing++;
-            } else if (!(getParent() instanceof PlayerField f && f.shows(cv))) {
-                // La que solo cambia de fila (una tierra que se anima) no se va a ningun sitio.
+            } else if (!(getParent() instanceof PlayerField f && f.shows(cv))
+                    && (cv == null || cv.getZone() != forge.game.zone.ZoneType.Battlefield)) {
+                // La que solo cambia de fila (una tierra que se anima), se engancha a otra (reconfigurar)
+                // o cambia de dueño no se va a ningun sitio.
                 leftBlind++;
+                lastBlind = cv == null ? "?" : cv + " -> " + cv.getZone() + " (" + cv.getController() + ")";
             }
             ghosts.remove(node);
             getChildren().remove(node);
@@ -721,6 +761,12 @@ public class BattlefieldPane extends Pane {
 
     private static int leftKnowing;
     private static int leftBlind;
+    private static String lastBlind = "";
+
+    /** La ultima que se fue sin saber adonde, y donde esta ahora: para {@code gamescheck}. */
+    public static String lastBlind() {
+        return lastBlind;
+    }
 
     /** Cuantas se han ido sabiendo como (0) y cuantas a secas (1), desde que arranco. Para las pruebas. */
     public static int[] left() {
