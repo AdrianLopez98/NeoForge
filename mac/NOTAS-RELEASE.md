@@ -1,16 +1,11 @@
-**NeoForge para macOS 1.0.78 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.79 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Dibujos nuevos** en las reliquias, Rogue Commander y la Horda, con volumen y luz.
-- **Efectos de la mesa rehechos**: hechizos, daño, entradas de comandante y flechas de combate. Morir, exiliarse y volver a la mano ya no se ven igual.
-- **Drafts**: la lista dice el nombre del cubo, un draft suelto también tiene clasificación, y en ella se ve a quién has ganado y quién te ha ganado.
-- El **constructor de mazos** dice qué colores dan tus tierras.
-- **Mucho menos lag** con la mano enorme y la mesa llena.
-- **Menos preguntas de orden** al jugar tierras como Thriving Grove, y «usar siempre este orden» vale para todas.
-- Botón **«Ver la carta»** cuando te preguntan por una carta que no está en la mesa.
-- Arreglado un bloqueo raro en el que la partida se quedaba en «Esperando a…» para siempre.
-- Los logros salen al acabar la partida en la que los ganas.
-- **Rogue Commander** ya no se cierra al perder un duelo con el revivir del Aether.
+- **Invita con un enlace**: tus amigos juegan desde el navegador, en el móvil o el ordenador, sin instalar nada. El mismo enlace vale en Neo Forge.
+- **Mando**: la palanca mueve el puntero y los botones son los clics. Viene apagado; se enciende en Ajustes → General. En Mac pide permiso para mover el puntero.
+- **Elige el arte de las fichas** de cada mazo, o ponles una imagen tuya.
+- **Rogue Commander**: se puede cambiar el arte de las cartas de la run, también el del comandante.
+- **Quest**: la funda de un mazo se guarda al cerrar el juego.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:
