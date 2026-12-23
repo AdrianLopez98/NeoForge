@@ -23,7 +23,8 @@ import javafx.scene.layout.VBox;
  * con las reglas en {@link RogueDeckRules}): clic en una carta para quitarla
  * (gasta un credito de eliminacion, salvo las basicas), clic en una basica de
  * abajo para anyadirla, y deshacer. Lo que no se deshace (quitar una carta)
- * pregunta antes (principio 6).
+ * pregunta antes (principio 6), y esa misma pregunta ofrece cambiarle el arte.
+ * El comandante no se quita: el clic abre sus artes.
  */
 public final class RogueDeckScreen extends RogueScreen {
 
@@ -100,6 +101,14 @@ public final class RogueDeckScreen extends RogueScreen {
             final CardNode node = new CardNode(cardWidth * 0.9);
             node.setRotationEnabled(false);
             node.setCard(CardView.getCardForUi(c));
+            if (rules.printingsOf(c).size() > 1) {
+                node.setCursor(javafx.scene.Cursor.HAND);
+                node.setOnMouseClicked(e -> {
+                    if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                        choosePrinting(c);
+                    }
+                });
+            }
             commanders.getChildren().add(node);
         }
         if (!commanders.getChildren().isEmpty()) {
@@ -182,20 +191,62 @@ public final class RogueDeckScreen extends RogueScreen {
             return;
         }
         final boolean basic = card.getRules().getType().isBasicLand();
+        // Con mas de un arte, en medio de las dos respuestas: "Cambiar impresion".
+        final boolean arts = rules.printingsOf(card).size() > 1;
         if (!rules.canRemove(card)) {
             dialogs().show(confirm(NeoText.get("rogue.deck.noCredits.title"), NeoText.get("rogue.deck.noCredits"),
-                List.of(NeoText.get("rogue.ok")), i -> dialogs().hide()));
+                arts ? List.of(NeoText.get("rogue.ok"), NeoText.get("deck.changePrinting"))
+                    : List.of(NeoText.get("rogue.ok")), i -> {
+                    dialogs().hide();
+                    if (i == 1) {
+                        choosePrinting(card);
+                    }
+                }));
             return;
         }
         final String text = basic ? NeoText.get("rogue.deck.removeBasic", card.getName())
             : NeoText.get("rogue.deck.remove", card.getName(), run.getRemovalCredits());
         dialogs().show(confirm(NeoText.get("rogue.deck.remove.title"), text,
-            List.of(NeoText.get("rogue.cancel"), NeoText.get("rogue.deck.remove.yes")), i -> {
+            arts ? List.of(NeoText.get("rogue.cancel"), NeoText.get("deck.changePrinting"),
+                    NeoText.get("rogue.deck.remove.yes"))
+                : List.of(NeoText.get("rogue.cancel"), NeoText.get("rogue.deck.remove.yes")), i -> {
                 dialogs().hide();
-                if (i == 1 && rules.remove(card)) {
+                if (arts && i == 1) {
+                    choosePrinting(card);
+                } else if (i == (arts ? 2 : 1) && rules.remove(card)) {
                     refresh();
                 }
             }));
+    }
+
+    /** El selector de arte de siempre, con su contador si hay varias copias. */
+    private void choosePrinting(final PaperCard card) {
+        final List<PaperCard> printings = rules.printingsOf(card);
+        if (printings.size() <= 1) {
+            return;
+        }
+        final PrintingDialog[] dialog = new PrintingDialog[1];
+        dialog[0] = new PrintingDialog(card, printings, cardWidth, picked -> {
+            dialogs().hide();
+            if (rules.switchPrinting(card, picked, dialog[0].copies()) > 0) {
+                refresh();
+            }
+        }, dialogs()::hide).offerCopies(rules.copiesOf(card));
+        dialogs().show(dialog[0]);
+    }
+
+    /** Solo capturas (-Dneo.rogue.mock.deck=ask|art): lo que abre el clic en la primera carta con varios artes. */
+    public void testArt(final boolean picker) {
+        for (final PaperCard c : forge.neo.ascent.AscentDecks.sort(run.getCurrentDeck().getMain().toFlatList())) {
+            if (rules.printingsOf(c).size() > 1) {
+                if (picker) {
+                    choosePrinting(c);
+                } else {
+                    askRemove(c);
+                }
+                return;
+            }
+        }
     }
 
     private static Region confirm(final String title, final String text, final List<String> options,

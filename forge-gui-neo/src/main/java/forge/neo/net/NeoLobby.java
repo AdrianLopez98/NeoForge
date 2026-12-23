@@ -129,6 +129,22 @@ public final class NeoLobby {
      */
     private static volatile boolean hostingLobby;
 
+    /**
+     * Pone o quita el modo limitado de la sala.
+     *
+     * <p>Desde el 22-12-2026 (#13386) Forge pide el TIPO y no un si o no. Se
+     * dice el de verdad: las reglas son las mismas, pero de ahi salen los
+     * logros y lo que lee un invitado que entra por el navegador (con "draft"
+     * puesto, a un sellado le sale la sala de un draft).
+     *
+     * @param event que se juega, o {@code null} para volver a construido
+     */
+    public static void setLimited(final ServerGameLobby lobby,
+                                  final forge.gamemodes.net.EventFormat event) {
+        lobby.setLimitedType(event == null ? null
+                : event == forge.gamemodes.net.EventFormat.SEALED ? GameType.Sealed : GameType.Draft);
+    }
+
     /** Lo llaman los dos caminos que hospedan: este y {@code NeoOnline.host}. */
     public static void markHosting() {
         hostingLobby = true;
@@ -205,7 +221,11 @@ public final class NeoLobby {
                              final java.util.function.Consumer<ClientGameLobby> onLobby,
                              final java.util.function.Consumer<ChatMessage> onChat,
                              final Runnable onClose) {
-        final FGameClient client = new FGameClient(username, gui, host, port);
+        // Un enlace de invitacion (WebInvite) entra por el puerto de la web.
+        final forge.gamemodes.net.WebSocketTunnel tunnel =
+                forge.gamemodes.net.WebSocketTunnel.of(host);
+        final FGameClient client = tunnel == null ? new FGameClient(username, gui, host, port)
+                : new FGameClient(username, gui, tunnel);
         final ClientGameLobby lobby = new ClientGameLobby();
 
         client.addLobbyListener(new ILobbyListener() {

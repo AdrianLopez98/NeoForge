@@ -31,10 +31,13 @@ public final class StreamerMode {
 
     /** IPv4, con su puerto si lo lleva (y la barra que pone Java delante: "/1.2.3.4:5"). */
     private static final Pattern IPV4 = Pattern.compile(
-            "/?\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b(?::\\d{1,5})?");
+            "(?:(?<!/)/)?\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b(?::\\d{1,5})?");
     /** IPv6, con corchetes y puerto si los lleva. Al menos dos ":" y un grupo hexadecimal. */
     private static final Pattern IPV6 = Pattern.compile(
             "\\[?[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:%[\\w.]+)?\\]?(?::\\d{1,5})?");
+
+    /** La llave de un enlace de invitacion: con ella y la direccion se entra en la sala. */
+    private static final Pattern TOKEN = Pattern.compile("([?&]token=)[^\\s&]+");
 
     public static boolean on() {
         // -Dneo.streamer=true|false: para capturar sin tocar los ajustes del jugador.
@@ -73,12 +76,13 @@ public final class StreamerMode {
         return mask(out);
     }
 
-    /** La parte de maquina de "maquina:puerto", "[ipv6]:puerto" o "maquina". */
+    /** La parte de maquina de "maquina:puerto", "[ipv6]:puerto", "maquina" o un enlace de invitacion. */
     static String hostOf(final String address) {
         if (address == null) {
             return null;
         }
-        final String a = address.trim();
+        // Un enlace: fuera "http://" y todo lo que va detras de la maquina.
+        final String a = address.trim().replaceFirst("(?i)^https?://", "").replaceFirst("[/?].*$", "");
         if (a.startsWith("[")) {
             final int end = a.indexOf(']');
             return end > 1 ? a.substring(1, end) : null;
@@ -98,7 +102,8 @@ public final class StreamerMode {
         if (text == null || text.isEmpty()) {
             return text;
         }
-        String out = IPV4.matcher(text).replaceAll(MASK);
+        String out = TOKEN.matcher(text).replaceAll("$1••••");
+        out = IPV4.matcher(out).replaceAll(MASK);
         out = IPV6.matcher(out).replaceAll(m -> looksLikeIpv6(m.group()) ? MASK : m.group());
         return out;
     }

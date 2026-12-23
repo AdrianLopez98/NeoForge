@@ -275,7 +275,7 @@ public final class CardZoom {
      */
     private static Node refreshButton(final CardView card) {
         final String key = card == null || card.getCurrentState() == null ? null
-                : card.getCurrentState().getImageKey(null);
+                : forge.neo.card.TokenArt.keyFor(card, card.getCurrentState().getImageKey(null));
         if (key == null || key.isEmpty() || forge.neo.horde.HordeFace.isKey(key)
                 || !forge.model.FModel.getPreferences().getPrefBoolean(
                 forge.localinstance.properties.ForgePreferences.FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER)) {
@@ -644,7 +644,7 @@ public final class CardZoom {
      */
     private static Node ownImageButton(final CardView card) {
         return ownImageButton(card == null || card.getCurrentState() == null ? null
-                : card.getCurrentState().getImageKey(null));
+                : forge.neo.card.TokenArt.keyFor(card, card.getCurrentState().getImageKey(null)));
     }
 
     /** Lo mismo para una clave de imagen: tambien la de la otra cara (Discord, 28-11-2026). */
@@ -915,7 +915,7 @@ public final class CardZoom {
         }
         try {
             final CardStateView st = card == null ? null : card.getCurrentState();
-            final String key = st == null ? null : st.getImageKey(null);
+            final String key = st == null ? null : forge.neo.card.TokenArt.keyFor(card, st.getImageKey(null));
             return key != null && !key.isEmpty() && !forge.neo.horde.HordeFace.isKey(key)
                     && forge.neo.card.CardImages.peek(key) == null
                     && !forge.neo.card.CardImages.hasImageOnDisk(key);

@@ -145,6 +145,63 @@ public final class RogueCheck {
      * run siguiente, y sin decir nada.
      */
     /**
+     * Cambiar el arte de una carta y del comandante: se cambia, no gasta, se
+     * guarda con la run y se deshace en orden (tambien sobre lo anyadido antes).
+     */
+    private static void checkArt(final RogueRun run, final RogueDeckRules rules) {
+        PaperCard card = null;
+        PaperCard other = null;
+        for (final PaperCard c : run.getCurrentDeck().getMain().toFlatList()) {
+            final List<PaperCard> arts = rules.printingsOf(c);
+            if (arts.size() > 1 && !c.getRules().getType().isBasicLand()) {
+                card = c;
+                other = arts.get(arts.size() - 1).equals(c) ? arts.get(0) : arts.get(arts.size() - 1);
+                break;
+            }
+        }
+        if (card == null) {
+            check(false, "", "ninguna carta del mazo tiene mas de un arte");
+            return;
+        }
+        final int size = run.getCurrentDeck().getMain().countAll();
+        final int credits = run.getRemovalCredits();
+        final int copies = rules.copiesOf(card);
+        final boolean changed = rules.switchPrinting(card, other, copies) == copies;
+        final RogueRun saved = RogueIO.loadRun(RogueIO.getRogueFile(run));
+        check(changed && rules.copiesOf(card) == 0 && rules.copiesOf(other) == copies
+                && run.getCurrentDeck().getMain().countAll() == size && run.getRemovalCredits() == credits,
+            "el arte de " + card.getName() + " pasa de " + card.getEdition() + " a " + other.getEdition() + " sin gastar nada",
+            "cambiar el arte no cambia la carta, o gasta");
+        check(saved != null && saved.getCurrentDeck().getMain().count(other) == copies,
+            "y la run guardada lo lleva", "la run guardada no lleva el arte nuevo");
+        rules.undo();
+        check(rules.copiesOf(card) == copies && rules.copiesOf(other) == 0,
+            "deshacer devuelve el de antes", "deshacer no devuelve el arte de antes");
+
+        final PaperCard land = rules.basicLands().get(0);
+        final List<PaperCard> lands = rules.printingsOf(land);
+        final PaperCard art = lands.get(0).equals(land) ? lands.get(1) : lands.get(0);
+        final int before = rules.copiesOf(land);
+        rules.add(land);
+        rules.switchPrinting(land, art, rules.copiesOf(land));
+        rules.undo();
+        rules.undo();
+        check(rules.copiesOf(land) == before && run.getCurrentDeck().getMain().countAll() == size,
+            "anyadir una basica, cambiarle el arte y deshacer las dos cosas la quita",
+            "deshacer un anyadido despues de cambiarle el arte no la quita");
+
+        final PaperCard commander = run.getCurrentDeck().getCommanders().get(0);
+        final List<PaperCard> arts = rules.printingsOf(commander);
+        if (arts.size() > 1) {
+            final PaperCard to = arts.get(0).equals(commander) ? arts.get(1) : arts.get(0);
+            rules.switchPrinting(commander, to, 1);
+            check(run.getCurrentDeck().getCommanders().equals(List.of(to)),
+                "y el del comandante tambien", "el comandante no cambia de arte");
+            rules.undo();
+        }
+    }
+
+    /**
      * La pantalla lee la run mientras el hilo de la run la cambia (Discord,
      * 21-12-2026: Android se cerraba al perder con el revivir del Aether).
      * Un hilo anyade y gasta efectos y cartas llevadas; el otro lee como el
@@ -559,6 +616,7 @@ public final class RogueCheck {
             rules.undo();
             check(alive.getRemovalCredits() == credits && alive.getCurrentDeck().getMain().countAll() == size,
                 "deshacer la devuelve con su credito", "deshacer no devuelve la carta o el credito");
+            checkArt(alive, rules);
             alive.setRemovalCredits(0);
             check(!rules.canRemove(nonBasic), "sin creditos no se puede quitar", "se puede quitar sin creditos");
 

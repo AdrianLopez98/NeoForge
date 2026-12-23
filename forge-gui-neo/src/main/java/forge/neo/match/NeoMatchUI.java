@@ -5095,6 +5095,13 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // "Le afecta" en la ampliacion y al pasar el raton (Discord,
         // 23-10-2026): se lee de ESTA partida (null en el invitado en red).
         forge.neo.card.AffectedBy.setGame(getGameView() == null ? null : getGameView().getGame());
+        // El arte de las fichas de tu mazo (Discord, 23-12-2026). Ver TokenArt.
+        final forge.game.Game yours = ending == Ending.REPLAY || mode != Mode.HUMAN || getGameView() == null
+                ? null : getGameView().getGame();
+        // Y su funda, en los modos que no pasan por NeoGame.play (la Quest).
+        forge.neo.look.NeoLook.setDeckAtTable(forge.neo.card.TokenArt.seatDeck(yours, myPlayers));
+        forge.neo.card.TokenArt.playIn(yours, myPlayers)
+                .forEach(forge.neo.card.CardImages::wantExactToken);
         // Los colores de Cryptic Spires, que el motor solo le pregunta a la IA
         // (itch.io, 27-10-2026). Ver CircledColors.
         if (ending != Ending.REPLAY && getGameView() != null) {

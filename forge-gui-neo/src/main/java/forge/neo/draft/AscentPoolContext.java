@@ -86,6 +86,12 @@ public final class AscentPoolContext implements DeckContext {
 
     // ------------------------------------------------------------------
 
+    /** {@code AscentDraft.finish} solo se queda con el mazo principal. */
+    @Override
+    public boolean savesDeckTags() {
+        return false;
+    }
+
     @Override
     public String getLabel() {
         return forge.neo.NeoText.get("ascent.draft.build");

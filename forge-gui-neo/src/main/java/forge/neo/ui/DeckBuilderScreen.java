@@ -3356,6 +3356,7 @@ public class DeckBuilderScreen extends StackPane {
         showCardMenu(card, CardActionMenu.actions(
                 printingAction(card),
                 foilAction(card),
+                tokenArtAction(card),
                 ownImageAction(card, false),
                 restoreImageAction(card, false),
                 ownImageAction(card, true),
@@ -3405,6 +3406,7 @@ public class DeckBuilderScreen extends StackPane {
         showCardMenu(card, CardActionMenu.actions(
                 printingAction(card),
                 foilAction(card),
+                tokenArtAction(card),
                 ownImageAction(card, false),
                 restoreImageAction(card, false),
                 ownImageAction(card, true),
@@ -3489,6 +3491,7 @@ public class DeckBuilderScreen extends StackPane {
         showCardMenu(card, CardActionMenu.actions(
                 printingAction(card),
                 foilAction(card),
+                tokenArtAction(card),
                 new CardActionMenu.Action(NeoText.get("deck.dropCompanion"), null, true,
                         () -> {
                             editor.removeCompanion();
@@ -3578,6 +3581,48 @@ public class DeckBuilderScreen extends StackPane {
     private static boolean hasOwnBackImage(final PaperCard card) {
         return card.hasBackFace()
                 && card.getRules().getSplitType() != forge.card.CardSplitType.Flip;
+    }
+
+    /**
+     * "Arte de sus fichas...": solo en las cartas que crean alguna (Discord,
+     * 23-12-2026). Se guarda en el mazo. Ver {@link forge.neo.card.TokenArt}.
+     */
+    private CardActionMenu.Action tokenArtAction(final PaperCard card) {
+        if (!editor.getFormat().savesDeckTags()) {
+            return null;
+        }
+        final Map<String, forge.game.card.CardView> tokens = forge.neo.card.TokenArt.tokensOf(card);
+        return tokens.isEmpty() ? null : new CardActionMenu.Action(NeoText.get("tokenArt.action"),
+                NeoText.get("tokenArt.action.detail"), true, () -> chooseTokenArt(tokens));
+    }
+
+    private void chooseTokenArt(final Map<String, forge.game.card.CardView> tokens) {
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(new TokenArtPanel(tokens, cardWidth, editor::getTokenArt, (script, printing) -> {
+            editor.setTokenArt(script, printing);
+            refreshDeck();
+        }, overlay::hide));
+    }
+
+    /** El arte de las fichas de la primera carta que crea alguna ({@code --token-art}). */
+    public void chooseTokenArtForTest() {
+        final String wanted = System.getProperty("neo.tokenArt.card");
+        final List<PaperCard> all = new ArrayList<>(editor.commanders());
+        for (final String group : editor.typeCounts().keySet()) {
+            editor.cardsInGroup(group).forEach(e -> all.add(e.getKey()));
+        }
+        if (wanted != null) {
+            all.clear();
+            all.add(forge.model.FModel.getMagicDb().getCommonCards().getCard(wanted));
+        }
+        for (final PaperCard c : all) {
+            final Map<String, forge.game.card.CardView> tokens = forge.neo.card.TokenArt.tokensOf(c);
+            if (!tokens.isEmpty()) {
+                System.out.println("[fichas] " + c.getName() + ": " + tokens.keySet());
+                chooseTokenArt(tokens);
+                return;
+            }
+        }
     }
 
     /** "Volver a la imagen original": solo si esa impresion (o su otra cara) lleva una propia. */

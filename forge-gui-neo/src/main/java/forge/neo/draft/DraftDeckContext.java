@@ -504,6 +504,12 @@ public final class DraftDeckContext implements DeckContext {
         return false;
     }
 
+    /** El del draft de la Quest se guarda con ella, y ella no guarda etiquetas. */
+    @Override
+    public boolean savesDeckTags() {
+        return afterSave == null;
+    }
+
     @Override
     public IStorage<Deck> storage() {
         return storage;

@@ -61,6 +61,8 @@ final class SelfTest {
                     : "starter".equals(mode) ? SelfTest::starter
                     : "questlog".equals(mode) ? SelfTest::questLog
                     : "anteduel".equals(mode) ? SelfTest::anteDuel
+                    : "paddialog".equals(mode) ? SelfTest::padDialog
+                    : "padpointer".equals(mode) ? () -> new PadPointerTest().step()
                     : "duels".equals(mode) ? () -> duels(1) : SelfTest::duel);
         }, "neo-adventure-selftest");
         t.setDaemon(true);
@@ -85,6 +87,246 @@ final class SelfTest {
                     + forge.adventure.util.Config.instance().getLang() + ")");
         } catch (final Throwable e) {
             NeoDuelBridge.log("autoprueba questlog: FALLA: " + e);
+        }
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=paddialog}: el dialogo de salir de la
+     * portada, con un mando de mentira que entra por donde entra el de verdad
+     * (todos los oyentes de {@code Controllers}). Ver {@link PadDialogs}.
+     */
+    private static void padDialog() {
+        try {
+            final forge.adventure.scene.StartScene scene = forge.adventure.scene.StartScene.instance();
+            if (forge.Forge.getCurrentScene() != scene) {
+                NeoDuelBridge.log("autoprueba paddialog: esperando a la portada");
+                Thread.sleep(500);
+                Gdx.app.postRunnable(SelfTest::padDialog);
+                return;
+            }
+            // La ventana de la prueba puede no tener el foco, y sin el Forge no oye el mando.
+            forge.sound.SoundSystem.instance.setWindowFocus(true);
+            scene.Exit();
+            NeoDuelBridge.log("autoprueba paddialog: al abrir, " + chosen(scene));
+            final com.badlogic.gdx.controllers.ControllerMapping m =
+                    new com.badlogic.gdx.controllers.ControllerMapping(0, 1, 2, 3, 0, 1, 2, 3, 4, 6,
+                            9, 21, 10, 22, 7, 8, 11, 12, 13, 14) { };
+            final int[] keys = {m.buttonDpadDown, m.buttonDpadRight, m.buttonDpadLeft, m.buttonDpadRight};
+            final String[] names = {"abajo", "derecha", "izquierda", "derecha"};
+            for (int i = 0; i < keys.length; i++) {
+                fakePress(m, keys[i]);
+                NeoDuelBridge.log("autoprueba paddialog: " + names[i] + " -> " + chosen(scene));
+            }
+            final String last = chosen(scene);
+            fakePress(m, m.buttonA);
+            final boolean closed = scene.dialogs.isEmpty();
+            NeoDuelBridge.log("autoprueba paddialog: A sobre " + last + " -> dialogo "
+                    + (closed ? "cerrado" : "abierto"));
+            NeoDuelBridge.log("autoprueba paddialog: " + (closed ? "OK" : "FALLA"));
+        } catch (final Throwable e) {
+            NeoDuelBridge.log("autoprueba paddialog: FALLA: " + e);
+        }
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=padpointer}: la palanca en los menus de Forge
+     * ({@link MenuPointer}), de punta a punta y con SUS oyentes puestos. Lo que hay
+     * que ver es que la A hace UNA cosa: con la palanca, lo de debajo del puntero;
+     * con la cruceta, lo marcado. Un paso cada medio segundo, que el puntero va por
+     * fotogramas.
+     */
+    private static final class PadPointerTest {
+        private final float[] axes = new float[6];
+        private final com.badlogic.gdx.controllers.ControllerMapping m =
+                new com.badlogic.gdx.controllers.ControllerMapping(0, 1, 2, 3, 0, 1, 2, 3, 4, 6,
+                        9, 21, 10, 22, 7, 8, 11, 12, 13, 14) { };
+        private final com.badlogic.gdx.controllers.Controller c = (com.badlogic.gdx.controllers.Controller)
+                java.lang.reflect.Proxy.newProxyInstance(SelfTest.class.getClassLoader(),
+                        new Class<?>[] {com.badlogic.gdx.controllers.Controller.class}, (o, method, a) ->
+                                "getMapping".equals(method.getName()) ? m
+                                : "getAxis".equals(method.getName()) ? (Object) axes[(int) a[0]]
+                                : "getAxisCount".equals(method.getName()) ? (Object) 6
+                                : method.getReturnType() == boolean.class ? (Object) Boolean.FALSE
+                                : method.getReturnType() == int.class ? (Object) 0
+                                : method.getReturnType() == float.class ? (Object) 0f : null);
+        private int at;
+        private boolean good = true;
+        private int x0;
+
+        private void step() {
+            try {
+                forge.sound.SoundSystem.instance.setWindowFocus(true);
+                if (run()) {
+                    new Thread(() -> {
+                        try {
+                            Thread.sleep(500);
+                        } catch (final InterruptedException e) {
+                            return;
+                        }
+                        Gdx.app.postRunnable(this::step);
+                    }, "neo-pad-test").start();
+                } else {
+                    NeoDuelBridge.log("autoprueba padpointer: " + (good ? "OK" : "FALLA"));
+                }
+            } catch (final Throwable e) {
+                NeoDuelBridge.log("autoprueba padpointer: FALLA: " + e);
+            }
+        }
+
+        private void see(final boolean ok, final String what) {
+            good &= ok;
+            NeoDuelBridge.log("autoprueba padpointer: " + (ok ? "si  " : "NO  ") + what);
+        }
+
+        private boolean run() {
+            final forge.adventure.scene.Scene now = forge.Forge.getCurrentScene();
+            final forge.adventure.scene.StartScene start = forge.adventure.scene.StartScene.instance();
+            if (at == 0 && now != start) {
+                return true;
+            }
+            switch (at++) {
+                case 0:
+                    forge.neo.pad.PadSettings.setEnabled(true);
+                    // A veces Forge abre un aviso suyo al arrancar, y taparia el menu.
+                    while (!start.dialogs.isEmpty()) {
+                        start.removeDialog();
+                    }
+                    return true;
+                case 1:
+                    press(m.buttonDpadDown);
+                    see(start.getSelected() != null, "la cruceta marca: " + chosen(start));
+                    over(start.getUI().findActor("Settings"));
+                    x0 = Gdx.input.getX();
+                    push(0.6f);
+                    return true;
+                case 2:
+                    push(0);
+                    see(Gdx.input.getX() > x0 + 3, "la palanca mueve el puntero: " + x0 + " -> " + Gdx.input.getX());
+                    see(start.getSelected() == null, "y apaga lo marcado");
+                    over(start.getUI().findActor("Settings"));
+                    press(m.buttonA);
+                    return true;
+                case 3:
+                    see(now instanceof forge.adventure.scene.SettingsScene,
+                            "A con la palanca: clic en Configuracion -> " + now.getClass().getSimpleName());
+                    press(m.buttonB);
+                    return true;
+                case 4:
+                    see(now == start, "B: vuelve UNA pantalla -> " + now.getClass().getSimpleName());
+                    // El puntero sobre Configuracion y la cruceta en otro sitio.
+                    over(start.getUI().findActor("Settings"));
+                    start.Exit();
+                    press(m.buttonDpadDown);
+                    press(m.buttonDpadRight);
+                    see("[Abortar]".equals(chosen(start)) || start.getSelected() != null,
+                            "en el dialogo la cruceta marca " + chosen(start));
+                    press(m.buttonA);
+                    return true;
+                case 5:
+                    see(start.dialogs.isEmpty() && now == start, "A con la cruceta: solo lo marcado -> "
+                            + now.getClass().getSimpleName() + ", dialogos " + start.dialogs.size);
+                    start.Exit();
+                    push(0.6f);
+                    return true;
+                case 6:
+                    push(0);
+                    final var buttons = start.dialogs.peek().getButtonTable().getChildren();
+                    over(buttons.get(buttons.size - 1));
+                    press(m.buttonA);
+                    return true;
+                case 7:
+                    see(start.dialogs.isEmpty(), "A con la palanca sobre Abortar: cierra el dialogo");
+                    forge.adventure.world.WorldSave.generateNewWorld("Prueba mando", true, 0, 0,
+                            forge.card.ColorSet.fromNames("R".toCharArray()),
+                            forge.adventure.util.Config.instance().getConfigData().difficulties[1],
+                            forge.adventure.util.AdventureModes.Standard, 0, null, 1234);
+                    forge.Forge.switchScene(forge.adventure.scene.GameScene.instance());
+                    return true;
+                case 8:
+                    x0 = Gdx.input.getX();
+                    push(0.6f);
+                    return true;
+                case 9:
+                    see(now instanceof forge.adventure.scene.HudScene && Gdx.input.getX() == x0,
+                            "en el mapa la palanca no mueve el puntero: " + x0 + " -> " + Gdx.input.getX());
+                    // Andando, sale un dialogo: la palanca sigue inclinada.
+                    ((forge.adventure.scene.HudScene) now).showImageLoadFailureDialog("Prueba", "Prueba");
+                    return true;
+                case 10:
+                    see(MenuPointer.marked(), "Forge enciende la opcion del dialogo del mapa: la A es para ella");
+                    push(0.6f);
+                    see(MenuPointer.menu() && Gdx.input.getX() == x0, "dialogo andando: la palanca inclinada no cuenta");
+                    push(0);
+                    push(0.6f);
+                    return true;
+                case 11:
+                    push(0);
+                    see(!MenuPointer.marked(), "la palanca apaga lo encendido tambien en el mapa");
+                    see(Gdx.input.getX() > x0 + 3, "suelta y vuelta a mover, si: " + x0 + " -> " + Gdx.input.getX());
+                    press(m.buttonDpadDown);
+                    press(m.buttonA);
+                    return true;
+                default:
+                    see(!MenuPointer.menu(), "la cruceta y A cierran el dialogo del mapa");
+                    return false;
+            }
+        }
+
+        private void push(final float x) {
+            axes[0] = x;
+            for (final com.badlogic.gdx.controllers.ControllerListener l : listeners()) {
+                if (l.axisMoved(c, 0, x)) {
+                    break;
+                }
+            }
+        }
+
+        private void press(final int button) {
+            for (final com.badlogic.gdx.controllers.ControllerListener l : listeners()) {
+                if (l.buttonDown(c, button)) {
+                    break;
+                }
+            }
+            for (final com.badlogic.gdx.controllers.ControllerListener l : listeners()) {
+                if (l.buttonUp(c, button)) {
+                    break;
+                }
+            }
+        }
+
+        private static com.badlogic.gdx.utils.Array<com.badlogic.gdx.controllers.ControllerListener> listeners() {
+            return new com.badlogic.gdx.utils.Array<>(com.badlogic.gdx.controllers.Controllers.getListeners());
+        }
+
+        private static void over(final com.badlogic.gdx.scenes.scene2d.Actor a) {
+            final com.badlogic.gdx.math.Vector2 v = a.getStage().stageToScreenCoordinates(
+                    a.localToStageCoordinates(new com.badlogic.gdx.math.Vector2(a.getWidth() / 2, a.getHeight() / 2)));
+            Gdx.input.setCursorPosition((int) v.x, (int) v.y);
+        }
+    }
+
+    private static String chosen(final forge.adventure.scene.UIScene scene) {
+        final forge.adventure.scene.UIScene.Selectable<?> s = scene.getSelected();
+        return s == null ? "nada elegido"
+                : s.actor instanceof com.github.tommyettinger.textra.TextraButton b ? "[" + b.getText() + "]"
+                : s.actor.getClass().getSimpleName();
+    }
+
+    private static void fakePress(final com.badlogic.gdx.controllers.ControllerMapping m, final int button) {
+        final com.badlogic.gdx.controllers.Controller c = (com.badlogic.gdx.controllers.Controller)
+                java.lang.reflect.Proxy.newProxyInstance(SelfTest.class.getClassLoader(),
+                        new Class<?>[] {com.badlogic.gdx.controllers.Controller.class}, (o, method, a) ->
+                                "getMapping".equals(method.getName()) ? m
+                                : method.getReturnType() == boolean.class ? (Object) Boolean.FALSE
+                                : method.getReturnType() == int.class ? (Object) 0
+                                : method.getReturnType() == float.class ? (Object) 0f : null);
+        for (final com.badlogic.gdx.controllers.ControllerListener l
+                : new com.badlogic.gdx.utils.Array<>(com.badlogic.gdx.controllers.Controllers.getListeners())) {
+            l.buttonDown(c, button);
+        }
+        for (final com.badlogic.gdx.controllers.ControllerListener l
+                : new com.badlogic.gdx.utils.Array<>(com.badlogic.gdx.controllers.Controllers.getListeners())) {
+            l.buttonUp(c, button);
         }
     }
 

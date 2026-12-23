@@ -483,14 +483,14 @@ public final class GeneratedDecks {
         Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         names.addAll(CommanderBracketCalculator.getCardNames(commander));
         names.addAll(CommanderBracketCalculator.getCardNames(partner));
-        if (CommanderBracketCalculator.calculate(names).getBracket() > maxBracket) {
+        if (CommanderBracketCalculator.calculate(names).bracket() > maxBracket) {
             names.clear();
         }
         for (final PaperCard c : cards) {
             final Set<String> next = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             next.addAll(names);
             next.addAll(CommanderBracketCalculator.getCardNames(c));
-            if (CommanderBracketCalculator.calculate(next).getBracket() <= maxBracket) {
+            if (CommanderBracketCalculator.calculate(next).bracket() <= maxBracket) {
                 out.add(c);
                 names = next;
             }

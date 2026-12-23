@@ -179,7 +179,11 @@ public final class AscentDecks {
 
     /** Cuantas copias de ESTA impresion lleva el mazo (principal y mando). */
     public static int copiesOf(final AscentRun run, final PaperCard card) {
-        final Deck deck = load(run);
+        return copiesOf(load(run), card);
+    }
+
+    /** Lo mismo sobre un mazo cualquiera. */
+    public static int copiesOf(final Deck deck, final PaperCard card) {
         if (deck == null || card == null) {
             return 0;
         }
@@ -197,9 +201,18 @@ public final class AscentDecks {
      *
      * @return cuantas se han cambiado
      */
-    public static int switchPrinting(final AscentRun run, final PaperCard from, PaperCard to,
+    public static int switchPrinting(final AscentRun run, final PaperCard from, final PaperCard to,
                                      final int copies) {
         final Deck deck = load(run);
+        final int changed = switchPrinting(deck, from, to, copies);
+        if (changed > 0) {
+            save(deck);
+        }
+        return changed;
+    }
+
+    /** Lo mismo sobre un mazo cualquiera y sin guardar (Rogue Commander guarda la run a su manera). */
+    public static int switchPrinting(final Deck deck, final PaperCard from, PaperCard to, final int copies) {
         if (deck == null || from == null || to == null || copies <= 0
                 || !from.getName().equals(to.getName())) {
             return 0;
@@ -225,9 +238,6 @@ public final class AscentDecks {
                 left -= n;
                 changed += n;
             }
-        }
-        if (changed > 0) {
-            save(deck);
         }
         return changed;
     }

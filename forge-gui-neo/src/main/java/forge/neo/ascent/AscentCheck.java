@@ -4991,7 +4991,7 @@ public final class AscentCheck {
         final forge.deck.Deck whole = new forge.deck.Deck("tema");
         whole.getMain().addAll(d.getMain());
         whole.getOrCreate(forge.deck.DeckSection.Commander).addAll(d.get(forge.deck.DeckSection.Commander));
-        final int bracket = forge.deck.CommanderBracketCalculator.calculate(whole).getBracket();
+        final int bracket = forge.deck.CommanderBracketCalculator.calculate(whole).bracket();
         if (d.getMain().countAll() != AscentSeedDeck.COMMANDER_SIZE || allies < 5 || bracket > 2
                 || lands < 20) {
             fail("tema: Munda con " + allies + " Allies, " + d.getMain().countAll() + " cartas, " + lands

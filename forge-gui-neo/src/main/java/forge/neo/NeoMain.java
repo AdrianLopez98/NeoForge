@@ -84,6 +84,11 @@ public final class NeoMain {
 
         // Los atajos de teclado: tampoco necesitan motor ni cartas, y trabajan
         // sobre un almacen en memoria. Ver ShortcutCheck.
+        if ("padcheck".equals(cmd)) {
+            banner("El mando: puntero, clics y botones, con lecturas inventadas");
+            forge.neo.pad.PadCheck.run();
+            return;
+        }
         if ("shortcutcheck".equals(cmd)) {
             banner("Atajos de teclado: teclas de fabrica, estilos y guardado");
             ShortcutCheck.run();
@@ -140,6 +145,16 @@ public final class NeoMain {
         // forge.neo.adventure.AdventureLauncher.
         if ("adventure".equals(cmd)) {
             forge.neo.adventure.AdventureNeoMain.main(new String[0]);
+            return;
+        }
+
+        // La puerta web, por lo mismo. Ver forge.neo.net.WebInvite.
+        if ("webgate".equals(cmd)) {
+            try {
+                forge.web.NeoGate.main(new String[0]);
+            } catch (final Exception e) {
+                e.printStackTrace();
+            }
             return;
         }
 
@@ -423,6 +438,11 @@ public final class NeoMain {
                 // Reproduccion: "Auto" que gira de menos y deja mana flotando (Discord). No es de la bateria.
                 banner("Pago automatico: tierras giradas y reserva");
                 forge.neo.match.AutoPayCheck.run();
+                break;
+            case "bestowundocheck":
+                // Reproduccion: deshacer un hechizo con Bestow (Discord). No es de la bateria.
+                banner("Deshacer un Bestow: lo que ofrece el motor despues");
+                forge.neo.match.BestowUndoCheck.run();
                 break;
             case "electrocheck":
                 // Reproduccion: Electro en la zona de mando dando {R} (Discord). No es de la bateria.
@@ -949,6 +969,11 @@ public final class NeoMain {
                 // interfaces contesten.
                 banner("Partida privada: anfitrion e invitado");
                 forge.neo.net.LobbyCheck.run();
+                break;
+            case "webgatecheck":
+                // Un navegador entra en nuestra sala por el enlace y juega.
+                banner("La puerta web");
+                System.exit(forge.neo.net.WebGateCheck.run() ? 0 : 1);
                 break;
             case "neteventcheck":
                 // El draft y el sellado EN RED, enteros y sin ventana. Cabe en

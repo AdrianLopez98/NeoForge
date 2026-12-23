@@ -250,6 +250,7 @@ public final class NeoQuest {
         NeoDailyPack.deleteSaved(name);
         QuestAcquired.deleteSaved(name);
         QuestCovers.deleteSaved(name);
+        QuestDeckTags.deleteSaved(name);
         QuestLowLife.deleteSaved(name);
         QuestRivalSets.deleteSaved(name);
         QuestClassicRivals.deleteSaved(name);
@@ -416,6 +417,8 @@ public final class NeoQuest {
             FModel.getQuest().load(data);
             // Forge no guarda la portada de los mazos de la Quest: va aparte.
             QuestCovers.restore();
+            // Ni sus etiquetas: la funda, el arte de sus fichas...
+            QuestDeckTags.restore();
             QuestAcquired.forget();
             oneGamePerDuel();
             // Las cuatro arreglan algo guardado mal; las cuatro, antes de guardar.
@@ -623,6 +626,7 @@ public final class NeoQuest {
         QuestAcquired.sync();
         // Y la portada de cada mazo, que el .dat de Forge pierde (QuestCovers).
         QuestCovers.sync();
+        QuestDeckTags.sync();
     }
 
     /** true si hay una aventura cargada ahora mismo. */
@@ -655,6 +659,7 @@ public final class NeoQuest {
         NeoDailyPack.deleteSaved(name);
         QuestAcquired.deleteSaved(name);
         QuestCovers.deleteSaved(name);
+        QuestDeckTags.deleteSaved(name);
         QuestLowLife.deleteSaved(name);
         QuestClassicRivals.deleteSaved(name);
         NeoQuestTrophies.deleteSaved(name);
@@ -669,7 +674,7 @@ public final class NeoQuest {
     }
 
     /** Lo que se le cuelga al nombre de una Quest, aparte de su .dat y su .dat.bak. */
-    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX, QuestClassicRivals.SUFFIX, QuestCovers.SUFFIX};
+    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX, QuestClassicRivals.SUFFIX, QuestCovers.SUFFIX, QuestDeckTags.SUFFIX};
 
     /** Lo que no puede llevar un nombre de fichero en Windows (y una Quest es un fichero). */
     private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]");

@@ -241,6 +241,15 @@ public final class ArtlessCheck {
             check(false, "", "no se pudo probar la imagen propia: " + e);
         }
 
+        // El arte de las fichas de tu mazo (Discord, 23-12-2026). Ver TokenArt.
+        // Al final: arranca JavaFX, y entonces una imagen de las de arriba se
+        // estaria leyendo cuando toca borrarla.
+        try {
+            TokenArtCheck.run((ok, what) -> check(ok, what, "NO: " + what));
+        } catch (final Exception e) {
+            check(false, "", "el arte de las fichas ha fallado: " + e);
+        }
+
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de las cartas sin arte han fallado");

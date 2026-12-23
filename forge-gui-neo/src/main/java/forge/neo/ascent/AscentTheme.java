@@ -218,7 +218,7 @@ public final class AscentTheme {
             final Set<String> next = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             next.addAll(names);
             next.addAll(CommanderBracketCalculator.getCardNames(in));
-            if (CommanderBracketCalculator.calculate(next).getBracket() > maxBracket) {
+            if (CommanderBracketCalculator.calculate(next).bracket() > maxBracket) {
                 continue;
             }
             names = next;

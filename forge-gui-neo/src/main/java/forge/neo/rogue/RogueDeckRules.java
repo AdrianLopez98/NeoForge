@@ -4,6 +4,7 @@ import forge.gamemodes.rogue.RogueIO;
 import forge.gamemodes.rogue.RogueRun;
 import forge.item.PaperCard;
 import forge.localinstance.achievements.RogueCommanderAchievements;
+import forge.neo.ascent.AscentDecks;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -22,11 +23,16 @@ import java.util.List;
  *   <li>cada anyadir, quitar y deshacer se guarda en el acto; al salir del editor, guardar y
  *       evaluar logros.</li>
  * </ul>
+ * Y una nuestra: cambiar el arte de una carta ({@link #switchPrinting}).
  * Sin JavaFX: la pantalla solo llama. Ver {@link RogueSources}.
  */
 public final class RogueDeckRules {
 
-    private record Undo(boolean add, PaperCard card, int credits) {
+    /** {@code art} no nulo: se cambio el arte de {@code copies} copias, de {@code card} a {@code art}. */
+    private record Undo(boolean add, PaperCard card, int credits, PaperCard art, int copies) {
+        Undo(final boolean add, final PaperCard card, final int credits) {
+            this(add, card, credits, null, 0);
+        }
     }
 
     private final RogueRun run;
@@ -83,6 +89,34 @@ public final class RogueDeckRules {
         return true;
     }
 
+    /**
+     * Los artes de esa carta (Discord, 23-12-2026: <i>"add Change Card Art
+     * option in Rogue Commander"</i>). Es solo el dibujo: Forge cuenta, premia
+     * y filtra por NOMBRE, y la run guarda edicion y numero.
+     */
+    public List<PaperCard> printingsOf(final PaperCard card) {
+        return AscentDecks.printingsOf(card);
+    }
+
+    /** Cuantas copias de esta impresion lleva el mazo, el comandante incluido. */
+    public int copiesOf(final PaperCard card) {
+        return AscentDecks.copiesOf(run.getCurrentDeck(), card);
+    }
+
+    /**
+     * Cambia el arte y guarda. No gasta nada. Entra en la pila de deshacer
+     * porque las otras dos apuntan a una IMPRESION: sin apuntarlo, deshacer un
+     * anyadido despues de cambiarle el arte no encontraba la carta.
+     */
+    public int switchPrinting(final PaperCard from, final PaperCard to, final int copies) {
+        final int changed = AscentDecks.switchPrinting(run.getCurrentDeck(), from, to, copies);
+        if (changed > 0) {
+            undo.push(new Undo(false, from, 0, from.isFoil() && !to.isFoil() ? to.getFoiled() : to, changed));
+            RogueIO.saveRun(run);
+        }
+        return changed;
+    }
+
     public boolean canUndo() {
         return !undo.isEmpty();
     }
@@ -93,7 +127,9 @@ public final class RogueDeckRules {
             return;
         }
         final Undo last = undo.pop();
-        if (last.add()) {
+        if (last.art() != null) {
+            AscentDecks.switchPrinting(run.getCurrentDeck(), last.art(), last.card(), last.copies());
+        } else if (last.add()) {
             run.getCurrentDeck().getMain().remove(last.card());
         } else {
             run.getCurrentDeck().getMain().add(last.card());

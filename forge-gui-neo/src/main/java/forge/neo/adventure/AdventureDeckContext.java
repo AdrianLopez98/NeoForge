@@ -109,6 +109,11 @@ final class AdventureDeckContext implements DeckContext {
      * que costaba (reportado en Reddit el 22-09-2026).
      */
     @Override
+    public boolean savesDeckTags() {
+        return false;
+    }
+
+    @Override
     public boolean enforcesCardPool() {
         return false;
     }

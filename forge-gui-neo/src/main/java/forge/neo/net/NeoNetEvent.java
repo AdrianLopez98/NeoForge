@@ -311,4 +311,12 @@ public final class NeoNetEvent {
         }
         return out;
     }
+
+    /** Si un evento guardado fue draft o sellado: lo llevan escrito sus mazos. */
+    public static EventFormat formatOf(final String eventId) {
+        final Deck pool = eventId == null ? null : NetworkEvent.findEventDeck(eventId);
+        return pool != null && EventFormat.SEALED.name().equals(
+                forge.deck.DeckProxy.getEventTag(pool, "eventFormat"))
+                ? EventFormat.SEALED : EventFormat.BOOSTER_DRAFT;
+    }
 }

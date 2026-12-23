@@ -478,6 +478,17 @@ public final class DeckEditor {
         dirty = true;
     }
 
+    /** El arte elegido para esa ficha en este mazo, o null si va en automatico. Ver {@code TokenArt}. */
+    public forge.neo.card.TokenArt.Printing getTokenArt(final String script) {
+        return forge.neo.card.TokenArt.chosen(deck, script);
+    }
+
+    /** Elige el arte de una ficha para este mazo, o vuelve al automatico con {@code null}. */
+    public void setTokenArt(final String script, final forge.neo.card.TokenArt.Printing printing) {
+        forge.neo.card.TokenArt.choose(deck, script, printing);
+        dirty = true;
+    }
+
     /** Cartas del mazo principal, sin contar el comandante. */
     public int mainCount() {
         return deck.getMain().countAll();

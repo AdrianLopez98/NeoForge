@@ -110,6 +110,7 @@ public final class QuestCheck {
         ok &= checkWishlistAttacks();
         ok &= checkSaveAsCopy();
         ok &= checkCoverKept();
+        ok &= checkDeckTagsKept();
         ok &= checkNewestFirst();
         ok &= checkDuelAfterTravel();
         ok &= checkLowLife();
@@ -2180,6 +2181,66 @@ public final class QuestCheck {
             NeoQuest.delete(renamed);
         } finally {
             NeoQuest.delete(name);
+        }
+        return ok[0];
+    }
+
+    /**
+     * La funda, el arte de las fichas y los deseos de arte de un mazo
+     * sobreviven a volver a cargar la Quest y a renombrarla
+     * ({@link QuestDeckTags}); quitados, no vuelven.
+     */
+    private static boolean checkDeckTagsKept() {
+        final String name = "neo-questcheck-etiquetas";
+        final String renamed = name + "-renombrada";
+        NeoQuest.delete(name);
+        NeoQuest.delete(renamed);
+        System.out.println("  --- La funda y el arte de las fichas de un mazo sobreviven a volver a cargar la Quest ---");
+        final boolean[] ok = {true};
+        final java.util.function.BiConsumer<String, Boolean> ck = (what, good) -> {
+            System.out.printf(Locale.ROOT, "  [%s] %s%n", good ? "OK " : "MAL", what);
+            ok[0] &= good;
+        };
+        NeoQuest.start(name, NeoQuest.Modalidad.ESTANDAR, NeoQuest.Dificultad.NORMAL,
+                NeoQuest.starterDecks(NeoQuest.Modalidad.ESTANDAR).get(0));
+        try {
+            final String deckName = NeoQuest.currentDeck().getName();
+            final forge.neo.card.TokenArt.Printing art =
+                    forge.neo.card.TokenArt.printingsOf("c_a_treasure_sac").get(3);
+            final PaperCard card = NeoQuest.currentDeck().getMain().toFlatList().get(0);
+            final DeckEditor ed = DeckEditor.copyOf(new QuestDeckContext(), NeoQuest.currentDeck());
+            ed.setSleeve("sprite:sleeve:3");
+            ed.setTokenArt(art.script(), art);
+            forge.neo.deck.ArtWishes.setWished(ed.getDeck(), card, true);
+            ed.save();
+            final java.util.function.Predicate<Deck> whole = d -> d != null
+                    && "sprite:sleeve:3".equals(forge.neo.look.NeoLook.deckSleeveId(d))
+                    && art.sameAs(forge.neo.card.TokenArt.chosen(d, art.script()))
+                    && forge.neo.deck.ArtWishes.isWished(d, card);
+            ck.accept("puestas en el mazo", whole.test(FModel.getQuest().getMyDecks().get(deckName)));
+            NeoQuest.load(name);
+            Deck back = FModel.getQuest().getMyDecks().get(deckName);
+            ck.accept("al volver a cargar la Quest siguen " + (back == null ? "NADA" : back.getTags()), whole.test(back));
+            final String copy = NeoQuest.duplicateDeck(deckName);
+            final String why = NeoQuest.rename(name, renamed);
+            NeoQuest.load(renamed);
+            back = FModel.getQuest().getMyDecks().get(deckName);
+            ck.accept("y al renombrarla, tambien las del mazo duplicado", why == null && whole.test(back)
+                    && copy != null && whole.test(FModel.getQuest().getMyDecks().get(copy)));
+            final DeckEditor off = DeckEditor.copyOf(new QuestDeckContext(), back);
+            off.setSleeve(null);
+            off.setTokenArt(art.script(), null);
+            off.save();
+            NeoQuest.load(renamed);
+            back = FModel.getQuest().getMyDecks().get(deckName);
+            ck.accept("quitadas, no reaparecen", back != null && forge.neo.look.NeoLook.deckSleeveId(back) == null
+                    && forge.neo.card.TokenArt.chosen(back, art.script()) == null);
+            NeoQuest.delete(renamed);
+            ck.accept("borrar la Quest se lleva su fichero", !new java.io.File(
+                    forge.localinstance.properties.ForgeConstants.QUEST_SAVE_DIR, renamed + QuestDeckTags.SUFFIX).exists());
+        } finally {
+            NeoQuest.delete(name);
+            NeoQuest.delete(renamed);
         }
         return ok[0];
     }

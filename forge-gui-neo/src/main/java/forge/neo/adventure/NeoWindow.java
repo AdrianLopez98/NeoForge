@@ -165,6 +165,9 @@ final class NeoWindow {
             stage.setScene(scene);
             stage.setTitle("NeoForge");
             addIcons(stage);
+            // El mando sigue mandando en nuestros duelos y en el editor.
+            forge.neo.pad.PadMouse.install(() -> stage, DuelControls::padAction,
+                    forge.neo.pad.GdxPadReader::new);
             // La X cierra el Adventure entero, igual que la X de su propia ventana
             // (Forge.exit). La partida del Adventure se guarda sola antes de cada
             // duelo; lo que se pierde es el duelo o el mazo a medio editar.

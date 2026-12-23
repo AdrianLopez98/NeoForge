@@ -214,6 +214,9 @@ public final class NetReach {
             return null;
         }
         final String s = typed.trim();
+        if (s.contains("://")) {
+            return s;                       // un enlace de invitacion (WebInvite)
+        }
         if (s.isEmpty() || s.startsWith("[")) {
             return s;                       // ya viene bien, o no hay nada
         }

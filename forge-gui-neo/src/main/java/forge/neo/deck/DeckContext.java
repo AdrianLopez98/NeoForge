@@ -207,6 +207,17 @@ public interface DeckContext {
     }
 
     /**
+     * Si las etiquetas de un mazo de aqui se guardan con el. La Aventura
+     * guarda solo el nombre y las cartas: lo que viva en una etiqueta (el arte de
+     * las fichas, {@code TokenArt}) se perderia al volver a abrir el juego, asi
+     * que ahi no se ofrece. La Quest tampoco las guarda, y las lleva aparte
+     * {@code QuestDeckTags}.
+     */
+    default boolean savesDeckTags() {
+        return true;
+    }
+
+    /**
      * Como se llama la columna de la izquierda.
      *
      * <p>No siempre es "el catalogo". Con pool cerrado esa columna deja de ser

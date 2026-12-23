@@ -450,6 +450,8 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         stage.show();
         debug.zoomFirstCounterLater();
         watchScreen(stage);
+        // El mando, solo si se ha elegido en Ajustes. Ver PadMouse.
+        forge.neo.pad.PadMouse.install(() -> this.stage, this::padAction);
         // -Dneo.fullscreen=true: pantalla completa SIN escribir el ajuste. Para
         // grabar (el trailer) sin barra de titulo ni de tareas en la imagen.
         if (NeoSettings.getBool(NeoSettings.FULLSCREEN, false)
@@ -1689,6 +1691,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // (la eleccion "todas / solo una"; -Dneo.printing.one=true la marca).
             if (args.contains("--printing") && builder != null) {
                 builder.choosePrintingForTest();
+            }
+            // --token-art: el arte de las fichas de la primera carta que crea
+            // alguna (-Dneo.tokenArt.card=Nombre, la de esa carta).
+            if (args.contains("--token-art") && builder != null) {
+                builder.chooseTokenArtForTest();
             }
             if (args.contains("--generate") && builder != null) {
                 builder.generateForTest();
@@ -3895,6 +3902,20 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // La repeticion de una tecla mantenida: ya hizo lo suyo al pulsarla.
             return true;
         }
+        return runShortcut(action);
+    }
+
+    /** Un boton del mando que es de la partida. Fuera de ella no hace nada. */
+    private void padAction(final forge.neo.pad.PadAction pad) {
+        if (table == null || table.getScene() == null || table.isCurtainUp()) {
+            return;
+        }
+        runShortcut(pad == forge.neo.pad.PadAction.PASS ? forge.neo.NeoShortcuts.Action.PASS_PRIORITY
+                : pad == forge.neo.pad.PadAction.UNDO ? forge.neo.NeoShortcuts.Action.UNDO
+                : forge.neo.NeoShortcuts.Action.GAME_LOG);
+    }
+
+    private boolean runShortcut(final forge.neo.NeoShortcuts.Action action) {
         final TableBinder b = binder;
         final forge.neo.match.NeoMatchUI ui = b == null ? null : b.getMatchUi();
         final boolean free = !table.isModalShowing();

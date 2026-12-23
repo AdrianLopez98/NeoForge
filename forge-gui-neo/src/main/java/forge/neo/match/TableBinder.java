@@ -681,8 +681,8 @@ public class TableBinder {
         try {
             if (!opponent) {
                 // La del MAZO con el que juegas, si lleva una; si no, la tuya
-                // de Personalizar. Ver NeoLook.sleeveInPlay().
-                return forge.neo.look.NeoLook.sleeveInPlay().image();
+                // de Personalizar. Ver NeoLook.sleeveAtTable().
+                return forge.neo.look.NeoLook.sleeveAtTable().image();
             }
             // Un rival con una funda importada (Personalizar -> Rivales): como
             // su cara, el motor no sabe de ella y se busca por nombre.

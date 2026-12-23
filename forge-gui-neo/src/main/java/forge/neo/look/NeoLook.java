@@ -497,15 +497,31 @@ public final class NeoLook {
      *
      * <p>Lo pone {@code NeoGame.play}, que es por donde pasan las partidas
      * normales, las del draft/sellado y las del torneo. Los modos que montan la
-     * partida por su cuenta (el duelo de la aventura, que lo arma
-     * {@code QuestUtil}) no lo ponen y se quedan con la funda de Personalizar,
-     * que es la respuesta correcta cuando no se sabe de que mazo se trata.
+     * partida por su cuenta (el duelo de la Quest, que lo arma {@code QuestUtil})
+     * no lo ponen: para ellos esta {@link #setDeckAtTable}.
      */
     public static void setDeckInPlay(final Deck deck) {
         deckInPlay = deck;
     }
 
-    /** La funda que toca pintar en la mesa: la del mazo en juego, o la tuya. */
+    /** El mazo de tu asiento en la partida abierta, venga de donde venga. */
+    private static Deck deckAtTable;
+
+    /**
+     * El de los modos que montan la partida por su cuenta (el duelo de la Quest):
+     * lo saca {@code NeoMatchUI.openView} de tu asiento, y ahi pasan TODAS las
+     * partidas, asi que no se queda el de la anterior. Null si no es tuya.
+     */
+    public static void setDeckAtTable(final Deck deck) {
+        deckAtTable = deck;
+    }
+
+    /** La funda que pinta la mesa: la del mazo en juego, la del de tu asiento, o la tuya. */
+    public static LookItem sleeveAtTable() {
+        return sleeveOf(deckInPlay != null ? deckInPlay : deckAtTable);
+    }
+
+    /** La funda del mazo que se va a jugar, o la tuya. */
     public static LookItem sleeveInPlay() {
         return sleeveOf(deckInPlay);
     }

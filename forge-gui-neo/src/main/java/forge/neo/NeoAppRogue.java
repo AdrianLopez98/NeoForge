@@ -213,6 +213,11 @@ final class NeoAppRogue {
             case "deck" -> Platform.runLater(() -> {
                 if (shown() instanceof RogueMapScreen map) {
                     map.pressDeck();
+                    // -Dneo.rogue.mock.deck=ask|art: el clic en una carta, o ya su selector de arte.
+                    final String deck = System.getProperty("neo.rogue.mock.deck", "");
+                    if (!deck.isEmpty() && shown() instanceof RogueDeckScreen d) {
+                        d.testArt("art".equals(deck));
+                    }
                 }
             });
             case "aether" -> Platform.runLater(() -> app.scene.setRoot(RogueMetaScreen.aether(this::showStart)));

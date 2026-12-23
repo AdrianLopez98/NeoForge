@@ -236,6 +236,85 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Invitar con un enlace (ver WebInvite)
+    // ------------------------------------------------------------------
+
+    /** Lo que la sala quiere saber de la puerta web. Llega en un hilo cualquiera. */
+    public interface WebView {
+        void webReady(WebInvite invite);
+
+        void webFailed(String why);
+    }
+
+    private volatile WebInvite web;
+
+    /**
+     * <b>Anfitrion</b>: enciende la puerta web, para que entren desde un
+     * navegador. En el puerto siguiente al de la sala, que es fijo: quien abra
+     * puertos a mano en el router lo hace una vez. Si esta ocupado, uno libre.
+     */
+    public synchronized void openWeb(final WebView view) {
+        if (web == null) {
+            startWeb(view, NeoLobby.port() + 1);
+        }
+    }
+
+    private void startWeb(final WebView view, final int port) {
+        final WebInvite invite = new WebInvite(new WebInvite.Listener() {
+            @Override
+            public void ready(final WebInvite me) {
+                view.webReady(me);
+            }
+
+            @Override
+            public void failed(final String why) {
+                if (port != 0 && why.contains("Address already in use")) {
+                    startWeb(view, 0);
+                    return;
+                }
+                web = null;
+                view.webFailed(why);
+            }
+
+            @Override
+            public void said(final String who, final String text) {
+                // Directo al reparto y no por el IRemote del anfitrion: ese
+                // mira antes si la linea es una ORDEN del anfitrion.
+                if (isHost()) {
+                    forge.gamemodes.net.server.FServerManager.getInstance().broadcast(new MessageEvent(who, text));
+                }
+            }
+        });
+        web = invite;
+        try {
+            invite.start(NeoLobby.port(), port);
+        } catch (final java.io.IOException e) {
+            web = null;
+            view.webFailed(String.valueOf(e.getMessage()));
+        }
+    }
+
+    public WebInvite web() {
+        return web;
+    }
+
+    /** Si se esta jugando. La puerta tiene que saberlo para no sentar a nadie a medias. */
+    public void webPlaying(final boolean on) {
+        final WebInvite w = web;
+        if (w != null && w.isReady()) {
+            w.playing(on);
+        }
+    }
+
+    public synchronized void closeWeb() {
+        final WebInvite w = web;
+        web = null;
+        if (w != null) {
+            w.stop();
+        }
+    }
+
     @Override
     public void setGameClient(final IRemote remote) {
         this.remote = remote;
@@ -256,6 +335,12 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
                 view.update(true);
             }
             return;
+        }
+        final WebInvite w = web;
+        if (w != null && message != null && message.getSource() != null) {
+            // Los del navegador reciben los avisos por su propio cable, pero lo
+            // que dice cada uno se lo da la puerta. Lo suyo no lo repite.
+            w.chat(message.getSource(), message.getMessage());
         }
         view.addChat(message);
     }
@@ -296,6 +381,7 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
      */
     public void leave() {
         announced.set(false);
+        closeWeb();
         final FGameClient c = client;
         if (c != null) {
             c.close();
@@ -539,7 +625,10 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
                 for (final InetAddress addr : java.util.Collections.list(iface.getInetAddresses())) {
                     if (!(addr instanceof Inet6Address) || addr.isLoopbackAddress()
                             || addr.isLinkLocalAddress() || addr.isSiteLocalAddress()
-                            || addr.isAnyLocalAddress() || addr.isMulticastAddress()) {
+                            || addr.isAnyLocalAddress() || addr.isMulticastAddress()
+                            // fc00::/7: privada (la de Tailscale, por ejemplo).
+                            // Salia como "por internet", y no lleva a ninguna parte.
+                            || (addr.getAddress()[0] & 0xFE) == 0xFC) {
                         continue;
                     }
                     // Sin el %scope: solo lo llevan las de enlace local, que ya

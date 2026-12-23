@@ -13,6 +13,8 @@ import forge.gamemodes.limited.LimitedDeckEvaluator;
 import forge.gamemodes.limited.LimitedPoolType;
 import forge.gamemodes.quest.QuestController;
 import forge.gamemodes.quest.QuestDraftUtils;
+import forge.gamemodes.tournament.Tournament;
+import forge.gamemodes.tournament.system.TournamentPairing;
 import forge.gamemodes.quest.QuestEventDraft;
 import forge.gamemodes.quest.data.QuestAchievements;
 import forge.item.BoosterPack;
@@ -20,7 +22,6 @@ import forge.item.PaperCard;
 import forge.model.CardBlock;
 import forge.model.FModel;
 import forge.neo.draft.NeoDraft;
-import forge.util.MyRandom;
 
 /**
  * <b>Los torneos de draft de la Quest</b>, envueltos (Discord, 13-10-2026: dar
@@ -531,29 +532,28 @@ public final class NeoQuestDrafts {
         if (e == null || !e.isStarted()) {
             return false;
         }
+        // El torneo de Forge empareja ronda a ronda y no abre la siguiente
+        // hasta que la tuya esta jugada, asi que no puede adelantarte.
+        // Desde el 24-12-2026 getStandings() es una COPIA: escribir en ella no
+        // apunta nada, hay que decirselo al torneo.
+        final Tournament t = e.getTournament();
         boolean any = false;
-        final String[] s = e.getStandings();
-        boolean changed = true;
-        while (changed) {
-            changed = false;
-            final boolean alive = e.playerHasMatchesLeft();
-            final Pairing mine = nextMatch();
-            final int limit = !alive ? 3 : mine != null ? mine.round : humanRound(s);
-            for (int slot = 8; slot < 15; slot++) {
-                final int feeder = (slot - 8) * 2;
-                final String a = s[feeder];
-                final String b = s[feeder + 1];
-                if (!QuestEventDraft.UNDETERMINED.equals(s[slot]) || roundOf(slot) > limit
-                        || QuestEventDraft.UNDETERMINED.equals(a) || QuestEventDraft.UNDETERMINED.equals(b)
-                        || QuestEventDraft.HUMAN.equals(a) || QuestEventDraft.HUMAN.equals(b)) {
-                    continue;
-                }
-                s[slot] = simulate(a, b);
-                changed = true;
-                any = true;
-            }
+        TournamentPairing next;
+        while ((next = nextAiMatch(t)) != null) {
+            t.reportWeighted(next, entrant -> value(String.valueOf(entrant)));
+            any = true;
         }
         return any;
+    }
+
+    /** La siguiente partida entre dos IA, o null. Los participantes son 0 = tu y 1..7 = los rivales. */
+    private static TournamentPairing nextAiMatch(final Tournament t) {
+        for (final TournamentPairing p : t.undecided()) {
+            if (!t.hasHuman(p)) {
+                return p;
+            }
+        }
+        return null;
     }
 
     /**
@@ -570,28 +570,7 @@ public final class NeoQuestDrafts {
         }
     }
 
-    /** La ronda que juega el jugador ahora (la de su hueco mas alto, +1). */
-    private static int humanRound(final String[] s) {
-        int at = -1;
-        for (int i = s.length - 1; i >= 0; i--) {
-            if (QuestEventDraft.HUMAN.equals(s[i])) {
-                at = i;
-                break;
-            }
-        }
-        return at <= 7 ? 1 : at <= 11 ? 2 : 3;
-    }
-
-    /** El mazo mejor valorado gana tres de cada cuatro (la regla de Forge). */
-    private static String simulate(final String a, final String b) {
-        final double va = value(a);
-        final double vb = value(b);
-        final boolean strongerWins = MyRandom.getRandom().nextInt(100) < 75;
-        final String stronger = va > vb ? a : b;
-        final String weaker = va > vb ? b : a;
-        return strongerWins ? stronger : weaker;
-    }
-
+    /** Lo que vale el mazo de un rival: el mejor gana tres de cada cuatro (la regla de Forge). */
     private static double value(final String sid) {
         final Deck d = deckOf(sid);
         return d == null ? 0 : LimitedDeckEvaluator.getDeckDraftValue(d);

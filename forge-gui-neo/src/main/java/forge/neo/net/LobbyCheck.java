@@ -62,8 +62,12 @@ import forge.trackable.TrackableCollection;
  */
 public final class LobbyCheck {
 
-    /** Un puerto poco probable, para no chocar con una partida de verdad. */
-    private static final int PORT = 36799;
+    /**
+     * Un puerto poco probable, para no chocar con una partida de verdad.
+     * Con {@code -Dneo.lobby.check.port=N} las variantes van a la vez, cada una
+     * con el suyo.
+     */
+    private static final int PORT = Integer.getInteger("neo.lobby.check.port", 36799);
 
     /**
      * Tope de la partida. Bajable con {@code -Dneo.lobby.timeout=N} para iterar
@@ -815,9 +819,9 @@ public final class LobbyCheck {
         NeoLobby.setArchenemy(l, NeoLobby.Archenemy.ONE);
         final Deck original = new Deck("sin esquemas");
         l.getSlot(0).setDeck(original);
-        l.setLimitedMode(true);
+        NeoLobby.setLimited(l, forge.gamemodes.net.EventFormat.BOOSTER_DRAFT);
         ok &= check("en limitado no se dan esquemas", NeoLobby.prepareSchemes(l) == 0);
-        l.setLimitedMode(false);
+        NeoLobby.setLimited(l, null);
         ok &= check("fuera de limitado, si", NeoLobby.prepareSchemes(l) == 1);
         final Deck given = l.getSlot(0).getDeck();
         final forge.deck.CardPool schemes = given.get(forge.deck.DeckSection.Schemes);
@@ -1043,9 +1047,9 @@ public final class LobbyCheck {
         l.addSlot();
         l.getSlot(4).setType(LobbySlotType.AI);
         ok &= check("con cinco, no", !NeoLobby.hordeSeatsOk(l));
-        l.setLimitedMode(true);
+        NeoLobby.setLimited(l, forge.gamemodes.net.EventFormat.BOOSTER_DRAFT);
         ok &= check("pero en un draft la Horda no se juega y no bloquea", NeoLobby.hordeSeatsOk(l));
-        l.setLimitedMode(false);
+        NeoLobby.setLimited(l, null);
 
         // El mensaje del chat, ida y vuelta, y quien lo puede decir.
         ok &= check("el mensaje va y vuelve igual", h.equals(NetHorde.parse(NetHorde.message(h))));
@@ -1125,11 +1129,11 @@ public final class LobbyCheck {
         NeoLobby.setKind(l, NeoLobby.Kind.EVENT);
         ok &= check("elegir draft limpia la sala (sin montar sigue siendo todos contra todos)",
                 NeoLobby.kindOf(l) == NeoLobby.Kind.FREE && !NeoLobby.planechaseOn(l) && NeoLobby.hordeOf(l) == null);
-        l.setLimitedMode(true);
+        NeoLobby.setLimited(l, forge.gamemodes.net.EventFormat.BOOSTER_DRAFT);
         ok &= check("con el evento montado, el tipo es el draft", NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT);
         NeoLobby.setKind(l, NeoLobby.Kind.HORDE);
         ok &= check("y otra casilla no lo tira", NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT && NeoLobby.hordeOf(l) == null);
-        l.setLimitedMode(false);
+        NeoLobby.setLimited(l, null);
         return ok;
     }
 
@@ -1167,9 +1171,9 @@ public final class LobbyCheck {
         NeoLobby.setPlanechase(l, true);
         final Deck original = new Deck("sin planos");
         l.getSlot(0).setDeck(original);
-        l.setLimitedMode(true);
+        NeoLobby.setLimited(l, forge.gamemodes.net.EventFormat.BOOSTER_DRAFT);
         ok &= check("en limitado no se dan planos", NeoLobby.preparePlanes(l) == 0);
-        l.setLimitedMode(false);
+        NeoLobby.setLimited(l, null);
         ok &= check("fuera de limitado, si", NeoLobby.preparePlanes(l) == 1);
         final Deck given = l.getSlot(0).getDeck();
         final forge.deck.CardPool planes = given.get(forge.deck.DeckSection.Planes);

@@ -41,6 +41,28 @@ public final class CardTokens {
     private static final Pattern SCRIPT = Pattern.compile("TokenScript\\$\\s*([^|]+)");
     private static final Pattern NAMED = Pattern.compile("CopyPermanent.*?DefinedName\\$\\s*([^|]+)");
 
+    /**
+     * Las que el motor crea sin nombrarlas en el guion: el efecto (o la palabra
+     * clave) las lleva escritas dentro. Sin esto, un Thraben Inspector "no
+     * creaba" ninguna ficha. De {@code InvestigateEffect}, {@code AmassEffect}...
+     * y de {@code CardFactoryUtil}.
+     */
+    private static final Map<Pattern, String> IMPLICIT = new java.util.LinkedHashMap<>();
+    static {
+        IMPLICIT.put(Pattern.compile("\\$\\s*Investigate\\b"), "c_a_clue_draw");
+        IMPLICIT.put(Pattern.compile("\\$\\s*Incubate\\b"), "incubator_c_0_0_a_phyrexian");
+        IMPLICIT.put(Pattern.compile("\\$\\s*Endure\\b"), "w_x_x_spirit");
+        IMPLICIT.put(Pattern.compile("\\$\\s*Recruit\\b"), "w_1_1_human_soldier");
+        IMPLICIT.put(Pattern.compile("^Afterlife\\b"), "wb_1_1_spirit_flying");
+        IMPLICIT.put(Pattern.compile("^Fabricate\\b"), "c_1_1_a_servo");
+        IMPLICIT.put(Pattern.compile("^For Mirrodin\\b"), "r_2_2_rebel");
+        IMPLICIT.put(Pattern.compile("^Job select\\b"), "c_1_1_hero");
+        IMPLICIT.put(Pattern.compile("^Living Weapon\\b"), "b_0_0_phyrexian_germ");
+        IMPLICIT.put(Pattern.compile("^Mobilize\\b"), "r_1_1_warrior");
+    }
+    /** "Amass Zombies" crea el Ejercito de ese tipo; "Empower Jace", el planeswalker. */
+    private static final Pattern TYPED = Pattern.compile("\\$\\s*(Amass|Empower)\\b.*?\\bType\\$\\s*([A-Za-z]+)");
+
     /** Las fichas de esta carta, ya listas para pintar; vacio si no crea ninguna que se sepa. */
     public static List<CardView> of(final PaperCard card) {
         final List<CardView> out = new ArrayList<>();
@@ -57,6 +79,7 @@ public final class CardTokens {
             collect(face.getTriggers(), scripts, named);
             collect(face.getStaticAbilities(), scripts, named);
             collect(face.getReplacements(), scripts, named);
+            collect(face.getKeywords(), scripts, named);
             final List<String> vars = new ArrayList<>();
             for (final Map.Entry<String, String> v : face.getVariables()) {
                 vars.add(v.getValue());
@@ -112,6 +135,16 @@ public final class CardTokens {
                         scripts.add(t);
                     }
                 }
+            }
+            for (final Map.Entry<Pattern, String> i : IMPLICIT.entrySet()) {
+                if (i.getKey().matcher(line).find()) {
+                    scripts.add(i.getValue());
+                }
+            }
+            final Matcher typed = TYPED.matcher(line);
+            while (typed.find()) {
+                final String type = typed.group(2).toLowerCase(Locale.ROOT);
+                scripts.add("Amass".equals(typed.group(1)) ? "b_0_0_" + type + "_army" : "u_empower_" + type);
             }
             final Matcher n = NAMED.matcher(line);
             while (n.find()) {

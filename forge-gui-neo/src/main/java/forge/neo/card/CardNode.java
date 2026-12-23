@@ -937,7 +937,7 @@ public class CardNode extends StackPane {
                 || t != null && (t.hasSubtype("Saga") || t.hasSubtype("Class"))) {
             return false;
         }
-        final String key = st.getImageKey();
+        final String key = TokenArt.keyFor(card, st.getImageKey());
         return key == null || !OwnImage.isOwn(key);
     }
 
@@ -1288,7 +1288,8 @@ public class CardNode extends StackPane {
         // ensenya la misma carta, quedarse con lo que ya hay es lo correcto —
         // es su propio arte, y borrarlo solo hace parpadear la mesa. En uno que
         // va cambiando de carta, lo que se queda es el arte de OTRA.
-        final String key = st == null ? null : st.getImageKey();
+        // La ficha, con el arte elegido en tu mazo si lleva uno. Ver TokenArt.
+        final String key = st == null ? null : TokenArt.keyFor(card, st.getImageKey());
         if (key == null) {
             if (blankWhileLoading) {
                 art.setImage(null);

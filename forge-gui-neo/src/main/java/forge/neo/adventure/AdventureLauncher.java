@@ -122,7 +122,16 @@ public final class AdventureLauncher {
                     showMenu.run();
                 }
                 if (!stage.isShowing()) {
-                    stage.show();
+                    try {
+                        stage.show();
+                    } catch (final RuntimeException e) {
+                        // Sin ventana no hay forma de avisar ni de cerrar: se
+                        // quedaba vivo e invisible (Ana, 23-12-2026, con el
+                        // mando; la causa, en JamepadReader). Mejor salir.
+                        System.err.println("[aventura] Windows no deja volver a abrir la ventana: se cierra");
+                        e.printStackTrace();
+                        System.exit(1);
+                    }
                 }
                 stage.toFront();
                 stage.requestFocus();

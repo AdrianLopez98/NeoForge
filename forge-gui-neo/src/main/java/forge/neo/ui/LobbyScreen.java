@@ -16,7 +16,10 @@ import forge.neo.NeoText;
 import forge.neo.match.NeoFormat;
 import forge.neo.net.NeoLobby;
 import forge.neo.net.NeoOnline;
+import forge.localinstance.properties.ForgeNetPreferences;
+import forge.model.FModel;
 import forge.neo.net.NetReach;
+import forge.neo.net.WebInvite;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -223,6 +226,22 @@ public class LobbyScreen extends BorderPane
     /** Para no llamar dos veces a gameStarting si llegan dos avisos juntos. */
     private final AtomicBoolean started = new AtomicBoolean();
 
+    /**
+     * EMPEZAR pulsado y la partida aun montandose.
+     *
+     * <p>Desde el Forge del 22-12-2026 (#13386) la sala no tiene la partida
+     * asignada hasta que ha ARRANCADO ({@code GameLobby.adopt}); antes la tenia
+     * desde el principio. En ese rato {@code isMatchActive()} dice que no, y
+     * cualquier repaso de la sala (alguien que habla, que entra) volvia a
+     * encender EMPEZAR: dos partidas sobre la misma sala.
+     */
+    private volatile boolean starting;
+
+    /** Con una partida en marcha o arrancando: la sala no se toca. */
+    private boolean busy(final GameLobby l) {
+        return starting || l.isMatchActive();
+    }
+
     private NeoOnline online;
 
     public LobbyScreen(final boolean host, final double tileWidth, final Actions actions) {
@@ -270,10 +289,20 @@ public class LobbyScreen extends BorderPane
         // asientos.
         final HBox variants = new HBox(36, archenemyRow(), twoHeadedRow(), hordeRow(), planechaseRow());
         variants.setAlignment(Pos.TOP_LEFT);
-        final VBox box = new VBox(10, words, kindRow(), formatRow(), variants, eventRow());
+        final VBox game = new VBox(10, words, kindRow(), formatRow());
+        final VBox box = new VBox(10);
         if (host) {
-            box.getChildren().add(addressRow());
+            // Como invitar, al lado de a que se juega y no debajo: apilado
+            // dejaba sitio para UN asiento a 1080p. Si no cabe (ventana
+            // estrecha, escala grande) baja solo, como antes.
+            final javafx.scene.layout.FlowPane top =
+                    new javafx.scene.layout.FlowPane(UiScale.px(36), 10, game, addressRow());
+            top.setRowValignment(javafx.geometry.VPos.TOP);
+            box.getChildren().add(top);
+        } else {
+            box.getChildren().add(game);
         }
+        box.getChildren().addAll(variants, eventRow());
         box.setPadding(new Insets(20, 30, 12, 30));
         return box;
     }
@@ -367,7 +396,7 @@ public class LobbyScreen extends BorderPane
 
     private void changeKind(final NeoLobby.Kind k) {
         final GameLobby l = lobby;
-        if (l == null || l.isMatchActive() || NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT) {
+        if (l == null || busy(l) || NeoLobby.kindOf(l) == NeoLobby.Kind.EVENT) {
             return;
         }
         pendingEvent = k == NeoLobby.Kind.EVENT;
@@ -400,7 +429,7 @@ public class LobbyScreen extends BorderPane
             // Con un evento montado solo se sale por su boton (Descartar): un
             // clic en otra casilla no puede tirar un draft a medias. Y lo que
             // no admite el formato elegido, apagado (el formato se cambia antes).
-            e.getValue().setDisable(failed || l.isMatchActive()
+            e.getValue().setDisable(failed || busy(l)
                     || (eventUp && k != NeoLobby.Kind.EVENT)
                     || !NeoLobby.kindAllowed(k, format));
         }
@@ -447,7 +476,7 @@ public class LobbyScreen extends BorderPane
             }
             b.setOnAction(e -> {
                 final GameLobby l = lobby;
-                if (l != null && !l.isMatchActive() && NeoLobby.archenemyOf(l) != a) {
+                if (l != null && !busy(l) && NeoLobby.archenemyOf(l) != a) {
                     NeoLobby.setArchenemy(l, a);
                     refresh();
                 }
@@ -487,7 +516,7 @@ public class LobbyScreen extends BorderPane
             }
             b.setOnAction(e -> {
                 final GameLobby l = lobby;
-                if (l != null && !l.isMatchActive() && NeoLobby.planechaseOn(l) != on) {
+                if (l != null && !busy(l) && NeoLobby.planechaseOn(l) != on) {
                     NeoLobby.setPlanechase(l, on);
                     refresh();
                 }
@@ -508,8 +537,8 @@ public class LobbyScreen extends BorderPane
         planechaseBox.setManaged(show);
         planechaseOff.pseudoClassStateChanged(SELECTED, !on);
         planechaseOn.pseudoClassStateChanged(SELECTED, on);
-        planechaseOff.setDisable(failed || l.isMatchActive());
-        planechaseOn.setDisable(failed || l.isMatchActive());
+        planechaseOff.setDisable(failed || busy(l));
+        planechaseOn.setDisable(failed || busy(l));
         planechaseNote.setVisible(on);
         planechaseNote.setManaged(on);
     }
@@ -559,7 +588,7 @@ public class LobbyScreen extends BorderPane
             }
             b.setOnAction(e -> {
                 final GameLobby l = lobby;
-                if (l != null && !l.isMatchActive() && NeoLobby.twoHeadedOn(l) != on) {
+                if (l != null && !busy(l) && NeoLobby.twoHeadedOn(l) != on) {
                     NeoLobby.setTwoHeaded(l, on);
                     refresh();
                 }
@@ -583,8 +612,8 @@ public class LobbyScreen extends BorderPane
         }
         twoHeadedOff.pseudoClassStateChanged(SELECTED, !on);
         twoHeadedOn.pseudoClassStateChanged(SELECTED, on);
-        twoHeadedOff.setDisable(failed || l.isMatchActive());
-        twoHeadedOn.setDisable(failed || l.isMatchActive());
+        twoHeadedOff.setDisable(failed || busy(l));
+        twoHeadedOn.setDisable(failed || busy(l));
         twoHeadedNote.setVisible(on);
         twoHeadedNote.setManaged(on);
         // Lo que pide la sala de Forge para empezar, dicho ANTES de darle a
@@ -641,7 +670,7 @@ public class LobbyScreen extends BorderPane
             }
             b.setOnAction(e -> {
                 final GameLobby l = lobby;
-                if (l != null && !l.isMatchActive() && (NeoLobby.hordeOf(l) != null) != on) {
+                if (l != null && !busy(l) && (NeoLobby.hordeOf(l) != null) != on) {
                     NeoLobby.setHorde(l, on ? forge.neo.net.NetHorde.defaults() : null);
                     refresh();
                 }
@@ -670,7 +699,7 @@ public class LobbyScreen extends BorderPane
             box.setOnAction(e -> {
                 final GameLobby l = lobby;
                 final forge.neo.net.NetHorde now = l == null ? null : NeoLobby.hordeOf(l);
-                if (paintingHorde || now == null || l.isMatchActive()) {
+                if (paintingHorde || now == null || busy(l)) {
                     return;
                 }
                 final int pick = hordePick.getSelectionModel().getSelectedIndex();
@@ -718,7 +747,7 @@ public class LobbyScreen extends BorderPane
         }
         hordeOff.pseudoClassStateChanged(SELECTED, !on);
         hordeOn.pseudoClassStateChanged(SELECTED, on);
-        final boolean locked = failed || l.isMatchActive();
+        final boolean locked = failed || busy(l);
         hordeOff.setDisable(locked);
         hordeOn.setDisable(locked);
         hordeOptions.setVisible(on);
@@ -826,7 +855,7 @@ public class LobbyScreen extends BorderPane
         archenemyBox.setManaged(show);
         for (final java.util.Map.Entry<NeoLobby.Archenemy, Button> e : archenemyButtons.entrySet()) {
             e.getValue().pseudoClassStateChanged(SELECTED, e.getKey() == mode);
-            e.getValue().setDisable(failed || l.isMatchActive());
+            e.getValue().setDisable(failed || busy(l));
             final boolean off = e.getKey() == NeoLobby.Archenemy.OFF;
             e.getValue().setVisible(!off);
             e.getValue().setManaged(!off);
@@ -899,7 +928,7 @@ public class LobbyScreen extends BorderPane
      */
     private void changeFormat(final NeoFormat wanted) {
         final GameLobby l = lobby;
-        if (l == null || !host || wanted == format || l.isMatchActive()) {
+        if (l == null || !host || wanted == format || busy(l)) {
             return;
         }
         NeoLobby.setFormat(l, wanted);
@@ -1046,7 +1075,7 @@ public class LobbyScreen extends BorderPane
                 && view.getPhase() != forge.gamemodes.net.EventPhase.LOBBY_GATHER;
         // Montar otro con uno a medias seria tirar el que esta corriendo sin
         // decirlo; y con la partida en marcha no hay nada que montar.
-        setUpEvent.setDisable(failed || running || l.isMatchActive());
+        setUpEvent.setDisable(failed || running || busy(l));
         startEvent.setVisible(view != null && !running);
         startEvent.setManaged(view != null && !running);
         startEvent.setText(NeoText.get(
@@ -1142,7 +1171,7 @@ public class LobbyScreen extends BorderPane
                         forge.gui.util.SGuiChoose.oneOrNone(
                                 NeoText.get("net.event.wizard.pickPast"), past);
                 if (chosen != null) {
-                    toLimited(l, server);
+                    toLimited(l, server, forge.neo.net.NeoNetEvent.formatOf(chosen.id()));
                     server.selectEventForMatch(chosen.id(), true);
                 }
                 return;
@@ -1215,7 +1244,8 @@ public class LobbyScreen extends BorderPane
                         : forge.gamemodes.net.EventFormat.SEALED,
                 poolType, draft, pick, grace);
         if (ok) {
-            toLimited(l, server);
+            toLimited(l, server, isDraft ? forge.gamemodes.net.EventFormat.BOOSTER_DRAFT
+                    : forge.gamemodes.net.EventFormat.SEALED);
         }
     }
 
@@ -1233,7 +1263,8 @@ public class LobbyScreen extends BorderPane
      * los "listo": el de Commander que tuviera cada uno ya no vale aqui.
      */
     private void toLimited(final GameLobby l,
-                           final forge.gamemodes.net.server.ServerGameLobby server) {
+                           final forge.gamemodes.net.server.ServerGameLobby server,
+                           final forge.gamemodes.net.EventFormat format) {
         NeoLobby.setFormat(l, NeoFormat.ESTANDAR);
         // Archenemy no va con un draft: la partida es la del pool, y en
         // limitado su fila ni se ve (no habria forma de quitarlo).
@@ -1241,7 +1272,7 @@ public class LobbyScreen extends BorderPane
         NeoLobby.setPlanechase(l, false);
         NeoLobby.setTwoHeaded(l, false);
         NeoLobby.setHorde(l, null);
-        server.setLimitedMode(true);
+        NeoLobby.setLimited(server, format);
     }
 
     /** Un plazo en segundos, con el de fabrica escrito. Cancelar deja el de fabrica. */
@@ -1294,7 +1325,7 @@ public class LobbyScreen extends BorderPane
         }
         server.clearCurrentEvent();
         server.selectEventForMatch(null, true);
-        server.setLimitedMode(false);
+        NeoLobby.setLimited(server, null);
         myPool = null;
         pendingEvent = false;
         // Al salir de limitado hay que volver a poner un modo de verdad, y con
@@ -1454,7 +1485,7 @@ public class LobbyScreen extends BorderPane
             // nadie supiera por que se ha quedado sin mazo.
             // Y los que no admiten el tipo de partida elegido (Momir con la
             // Horda): apagados, en vez de cambiar de tipo sin decirlo.
-            e.getValue().setDisable(failed || l.isMatchActive()
+            e.getValue().setDisable(failed || busy(l)
                     || !NeoLobby.kindAllowed(NeoLobby.kindOf(l), e.getKey()));
         }
     }
@@ -1483,8 +1514,27 @@ public class LobbyScreen extends BorderPane
      */
     private final List<Runnable> ipRefreshers = new ArrayList<>();
 
+    /** Lo que mide como mucho un texto de "como invitar": cabe al lado del formato a 1080p. */
+    private static final double ADDRESS_WIDTH = 520;
+
     private Region addressRow() {
+        final VBox all = new VBox(4);
+        // Las IP: con el enlace hecho sobran (vale para todos, tambien para
+        // quien tenga NeoForge), asi que se pliegan detras de un boton.
         final VBox rows = new VBox(4);
+        rows.managedProperty().bind(rows.visibleProperty());
+        final Button showIps = new Button(NeoText.get("lobby.web.showIps"));
+        showIps.getStyleClass().add("btn-secondary");
+        showIps.managedProperty().bind(showIps.visibleProperty());
+        showIps.setVisible(false);
+        showIps.setOnAction(e -> {
+            showIps.setVisible(false);
+            rows.setVisible(true);
+        });
+        onWebReady = () -> {
+            rows.setVisible(false);
+            showIps.setVisible(true);
+        };
         // Modo streamer: las IP no salen en pantalla (Discord, 09-11-2026). Aqui
         // mismo, que es donde se ve la direccion, sin salir de la sala.
         final javafx.scene.control.CheckBox streamer =
@@ -1495,7 +1545,7 @@ public class LobbyScreen extends BorderPane
             forge.neo.net.StreamerMode.set(streamer.isSelected());
             ipRefreshers.forEach(Runnable::run);
         });
-        rows.getChildren().add(streamer);
+        all.getChildren().addAll(streamer, webInviteRow(), showIps, rows);
         final List<String[]> local = NeoOnline.localAddresses();
         if (local.isEmpty()) {
             rows.getChildren().add(addressLine(
@@ -1514,7 +1564,7 @@ public class LobbyScreen extends BorderPane
             final Label note = new Label(NeoText.get("lobby.address.ipv6.note"));
             note.getStyleClass().add("lobby-warn-why");
             note.setWrapText(true);
-            note.setMaxWidth(UiScale.px(560));
+            note.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
             note.setMinHeight(Region.USE_PREF_SIZE);
             rows.getChildren().addAll(
                     addressLine(NeoText.get("lobby.address.ipv6", v6[1]), v6[1]), note);
@@ -1528,7 +1578,7 @@ public class LobbyScreen extends BorderPane
             final Label note = new Label(NeoText.get("lobby.address.virtual.note"));
             note.getStyleClass().add("lobby-warn-why");
             note.setWrapText(true);
-            note.setMaxWidth(UiScale.px(560));
+            note.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
             note.setMinHeight(Region.USE_PREF_SIZE);
             rows.getChildren().addAll(
                     addressLine(NeoText.get("lobby.address.virtual", virtual[0], virtual[1]),
@@ -1557,9 +1607,144 @@ public class LobbyScreen extends BorderPane
         // unos segundos a alguien para copiar una direccion que no lleva a
         // ninguna parte.
         final VBox internet = new VBox(2);
-        rows.getChildren().add(internet);
-        NetReach.check(reach -> Platform.runLater(() -> fillInternetRow(internet, reach)));
-        return rows;
+        all.getChildren().add(internet);
+        NetReach.check(reach -> Platform.runLater(() -> {
+            reached = reach;
+            fillInternetRow(internet, reach);
+            paintWebLinks();
+        }));
+        return all;
+    }
+
+    // ------------------------------------------------------------------
+    // Invitar con un enlace (forge.neo.net.WebInvite)
+    // ------------------------------------------------------------------
+
+    /** Si se llega desde internet, cuando se sepa. */
+    private NetReach.Result reached;
+    private final VBox webLinks = new VBox(4);
+    private WebInvite webInvite;
+    private Runnable onWebReady = () -> { };
+    private final forge.neo.net.SeatMemory seatMemory = new forge.neo.net.SeatMemory();
+    /** Si el router ha dejado pasar el puerto del enlace. null = no se le ha pedido o no ha contestado aun. */
+    private Boolean webPortOpen;
+
+    /**
+     * "Crear enlace": tu amigo entra desde el navegador, sin instalar nada.
+     *
+     * <p>Se enciende al pulsarlo y no al abrir la sala: es otro proceso que lee
+     * todas las cartas (unos segundos y su memoria), y quien juega con amigos
+     * que ya tienen NeoForge no lo necesita.
+     */
+    private Region webInviteRow() {
+        final Label title = new Label(NeoText.get("lobby.web.title"));
+        title.getStyleClass().add("lobby-best");
+        final Button create = new Button(NeoText.get("lobby.web.create"));
+        create.getStyleClass().add("btn-secondary");
+        create.setMinWidth(Region.USE_PREF_SIZE);
+        final Label note = wrapped(NeoText.get("lobby.web.note"), "lobby-warn-why");
+        final HBox line = new HBox(10, title, create);
+        line.setAlignment(Pos.CENTER_LEFT);
+        create.setOnAction(e -> {
+            final NeoOnline o = online;
+            if (o == null || !o.isHost()) {
+                return;
+            }
+            create.setDisable(true);
+            create.setText(NeoText.get("lobby.web.starting"));
+            final Thread t = new Thread(() -> o.openWeb(new NeoOnline.WebView() {
+                @Override
+                public void webReady(final WebInvite invite) {
+                    Platform.runLater(() -> {
+                        line.getChildren().remove(create);
+                        webInvite = invite;
+                        onWebReady.run();
+                        paintWebLinks();
+                    });
+                    if ("ALWAYS".equals(FModel.getNetPreferences().getPref(ForgeNetPreferences.FNetPref.UPnP))) {
+                        invite.openRouter(open -> Platform.runLater(() -> {
+                            webPortOpen = open;
+                            paintWebLinks();
+                        }));
+                    }
+                }
+
+                @Override
+                public void webFailed(final String why) {
+                    Platform.runLater(() -> {
+                        webInvite = null;
+                        webLinks.getChildren().setAll(wrapped(NeoText.get("lobby.web.failed", why), "lobby-warn"));
+                        create.setDisable(false);
+                        create.setText(NeoText.get("lobby.web.create"));
+                        if (!line.getChildren().contains(create)) {
+                            line.getChildren().add(create);
+                        }
+                    });
+                }
+            }), "neo-web-start");
+            t.setDaemon(true);
+            t.start();
+        });
+        // -Dneo.lobby.web=true: lo pulsa solo, para las capturas y las pruebas.
+        if (Boolean.getBoolean("neo.lobby.web")) {
+            final javafx.animation.PauseTransition soon =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.seconds(2));
+            soon.setOnFinished(e -> create.fire());
+            soon.play();
+        }
+        final VBox box = new VBox(4, line, note, webLinks);
+        box.setPadding(new Insets(0, 0, 8, 0));
+        return box;
+    }
+
+    /**
+     * Un enlace por cada camino, con el que mas facil funciona delante: red
+     * virtual, internet y la de casa. El de internet no sale si se sabe que no
+     * lleva a ninguna parte (CGNAT), por lo mismo que en {@link #fillInternetRow}.
+     */
+    private void paintWebLinks() {
+        final WebInvite w = webInvite;
+        if (w == null || !w.isReady()) {
+            return;
+        }
+        final List<javafx.scene.Node> rows = new ArrayList<>();
+        final String[] virtual = NeoOnline.virtualLan();
+        if (virtual != null) {
+            final String link = w.link(hostOnly(virtual[1]));
+            rows.add(addressLine(NeoText.get("lobby.web.lan", virtual[0], link), link, true));
+        }
+        final NetReach.Result r = reached;
+        if (r != null && !r.isCgnat() && r.publicIp() != null) {
+            final String link = w.link(r.publicIp());
+            rows.add(addressLine(NeoText.get("lobby.web.internet", link), link, virtual == null));
+            if (!Boolean.TRUE.equals(webPortOpen)) {
+                rows.add(wrapped(NeoText.get("lobby.address.internetHint", String.valueOf(w.port())), "lobby-warn-why"));
+            }
+        }
+        int shown = 0;
+        for (final String[] a : NeoOnline.localAddresses()) {
+            if (shown < 2 && (virtual == null || !virtual[1].equals(a[1]))) {
+                final String link = w.link(hostOnly(a[1]));
+                rows.add(addressLine(NeoText.get("lobby.web.lan", a[0], link), link));
+                shown++;
+            }
+        }
+        webLinks.getChildren().setAll(rows);
+    }
+
+    /** {@code 192.168.1.5:36743} sin el puerto. */
+    private static String hostOnly(final String address) {
+        final int colon = address.lastIndexOf(':');
+        return colon < 0 ? address : address.substring(0, colon);
+    }
+
+    private static Label wrapped(final String text, final String style) {
+        final Label l = new Label(text);
+        l.getStyleClass().add(style);
+        l.setWrapText(true);
+        l.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
+        l.setMinHeight(Region.USE_PREF_SIZE);
+        return l;
     }
 
     /**
@@ -1593,7 +1778,7 @@ public class LobbyScreen extends BorderPane
                     hasIpv6 ? "lobby.address.cgnat.v4only" : "lobby.address.cgnat"));
             warn.getStyleClass().add("lobby-warn");
             warn.setWrapText(true);
-            warn.setMaxWidth(UiScale.px(560));
+            warn.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
             warn.setMinHeight(Region.USE_PREF_SIZE);
 
             // Y ahora lo unico que le importa a quien esta leyendo esto: que
@@ -1619,13 +1804,13 @@ public class LobbyScreen extends BorderPane
                     ? NeoText.get(fixKey, dormant) : NeoText.get(fixKey));
             fix.getStyleClass().add(dormant != null ? "lobby-warn" : "lobby-warn-why");
             fix.setWrapText(true);
-            fix.setMaxWidth(UiScale.px(560));
+            fix.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
             fix.setMinHeight(Region.USE_PREF_SIZE);
 
             final Label why = new Label(NeoText.get("lobby.address.cgnat.what"));
             why.getStyleClass().add("lobby-warn-why");
             why.setWrapText(true);
-            why.setMaxWidth(UiScale.px(560));
+            why.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
             why.setMinHeight(Region.USE_PREF_SIZE);
 
             internet.getChildren().setAll(warn, fix, why);
@@ -1663,7 +1848,7 @@ public class LobbyScreen extends BorderPane
                 String.valueOf(NeoLobby.port())));
         hint.getStyleClass().add("mode-tile-note");
         hint.setWrapText(true);
-        hint.setMaxWidth(UiScale.px(560));
+        hint.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
         hint.setMinHeight(Region.USE_PREF_SIZE);
         internet.getChildren().setAll(
                 addressLine(NeoText.get("lobby.address.internet", ext), ext), hint);
@@ -1680,7 +1865,7 @@ public class LobbyScreen extends BorderPane
             final Label dunno = new Label(NeoText.get("lobby.address.noRouter"));
             dunno.getStyleClass().add("lobby-warn-why");
             dunno.setWrapText(true);
-            dunno.setMaxWidth(UiScale.px(560));
+            dunno.setMaxWidth(UiScale.px(ADDRESS_WIDTH));
             dunno.setMinHeight(Region.USE_PREF_SIZE);
             internet.getChildren().add(dunno);
         }
@@ -2062,9 +2247,9 @@ public class LobbyScreen extends BorderPane
         b.setMinWidth(Region.USE_PREF_SIZE);
         b.pseudoClassStateChanged(SELECTED, is);
         b.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("lobby.archenemy.seat.tip")));
-        b.setDisable(failed || l.isMatchActive());
+        b.setDisable(failed || busy(l));
         b.setOnAction(e -> {
-            if (!slot.isArchenemy() && !l.isMatchActive()) {
+            if (!slot.isArchenemy() && !busy(l)) {
                 NeoLobby.setArchenemySeat(l, index);
                 refresh();
             }
@@ -2400,6 +2585,7 @@ public class LobbyScreen extends BorderPane
             return;
         }
         startButton.setDisable(true);
+        starting = true;
         // Aqui, en el hilo de interfaz y antes del hilo de fondo: en el
         // anfitrion el cambio se aplica al instante (FServerManager.updateSlot)
         // y startGame ya lee el mazo nuevo.
@@ -2425,17 +2611,19 @@ public class LobbyScreen extends BorderPane
                     System.out.println("[lobby] mazo planar al azar para " + planes + " jugador(es)");
                 }
                 final Runnable go = l.startGame();
-                if (go == null) {
-                    // startGame() ya ha dicho por que con su propio aviso.
-                    Platform.runLater(() -> startButton.setDisable(false));
-                    return;
+                // null: startGame() ya ha dicho por que con su propio aviso.
+                if (go != null) {
+                    go.run();
                 }
-                go.run();
             } catch (final Exception | LinkageError e) {
                 System.out.println("[lobby] no se ha podido empezar: " + e);
                 e.printStackTrace();
                 setNotice(NeoText.get("lobby.startFailed", String.valueOf(e)));
-                Platform.runLater(() -> startButton.setDisable(false));
+            } finally {
+                // El repaso deja EMPEZAR como toque: encendido si no ha
+                // arrancado, apagado si la partida ya esta en marcha.
+                starting = false;
+                Platform.runLater(this::refresh);
             }
         }, "neo-lobby-start");
         t.setDaemon(true);
@@ -2494,6 +2682,7 @@ public class LobbyScreen extends BorderPane
             // estado (NetConnectUtil avisa primero a la pantalla), asi que lo
             // que se limpie aqui ya viaja limpio.
             NeoLobby.clearOpenSeats(l);
+            seatMemory.look(l);
         }
         if (l != null && !host && l.getNumberOfSlots() > 0) {
             // Ya estamos sentados: se dice que version tenemos. Ver NetBuild.
@@ -2572,7 +2761,7 @@ public class LobbyScreen extends BorderPane
                 // sala antes de que acabe cuando te rindes en una partida a
                 // tres (los otros dos siguen), y empezar otra encima seria
                 // montar dos partidas sobre el mismo lobby.
-                startButton.setDisable(failed || l.isMatchActive()
+                startButton.setDisable(failed || busy(l)
                         || l.findFirstUnreadySlot() != null
                         || someoneWithoutDeck(l)
                         || NeoLobby.activeSlots(l).size() < NeoLobby.MIN_SEATS
@@ -2588,6 +2777,7 @@ public class LobbyScreen extends BorderPane
                 final NeoOnline o = online;
                 if (o != null) {
                     o.announceHorde(l);
+                    o.webPlaying(busy(l));
                 }
             }
             if (l.isMatchActive() && started.compareAndSet(false, true)) {
@@ -2633,7 +2823,7 @@ public class LobbyScreen extends BorderPane
         if (failed) {
             return failedText;
         }
-        if (l.isMatchActive()) {
+        if (busy(l)) {
             return NeoText.get("lobby.matchRunning");
         }
         final int seated = NeoLobby.activeSlots(l).size();
@@ -2883,7 +3073,8 @@ public class LobbyScreen extends BorderPane
                 System.out.println("[lobby-auto] no se ha podido montar el evento");
                 return;
             }
-            toLimited(lobby, server);
+            toLimited(lobby, server, sealed ? forge.gamemodes.net.EventFormat.SEALED
+                    : forge.gamemodes.net.EventFormat.BOOSTER_DRAFT);
             Platform.runLater(this::refresh);
             if (kind.endsWith("-run")) {
                 // Directo al asiento, NO por send(): el IPlayerChangeListener

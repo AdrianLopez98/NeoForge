@@ -247,7 +247,7 @@ public class CardDetailPanel extends ScrollPane {
         affected.setVisible(sb.length() > 0);
         affected.setManaged(sb.length() > 0);
 
-        final Image img = CardImages.get(st.getImageKey());
+        final Image img = CardImages.get(forge.neo.card.TokenArt.keyFor(current, st.getImageKey()));
         big.setImage(img);
         big.setVisible(img != null);
         big.setManaged(img != null);

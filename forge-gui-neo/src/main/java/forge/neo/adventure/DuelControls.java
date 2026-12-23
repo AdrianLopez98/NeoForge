@@ -220,6 +220,24 @@ public final class DuelControls {
         if (!action.repeats() && !HELD.add(action)) {
             return true;
         }
+        return run(action, table, ui);
+    }
+
+    /** Un boton del mando durante el duelo (PadMouse). Hilo de JavaFX. */
+    static void padAction(final forge.neo.pad.PadAction pad) {
+        final TableScreen table = currentTable;
+        if (table == null || table.getScene() == null || currentUi == null) {
+            return;
+        }
+        if (pad == forge.neo.pad.PadAction.UNDO) {
+            currentUi.undoLast();
+            return;
+        }
+        run(pad == forge.neo.pad.PadAction.PASS ? NeoShortcuts.Action.PASS_PRIORITY
+                : NeoShortcuts.Action.GAME_LOG, table, currentUi);
+    }
+
+    private static boolean run(final NeoShortcuts.Action action, final TableScreen table, final NeoMatchUI ui) {
         final boolean free = !table.isModalShowing();
         switch (action) {
             case PASS_PRIORITY:

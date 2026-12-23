@@ -1,0 +1,29 @@
+/* La pagina de Forge con los colores de NeoForge (los de neo.css del escritorio).
+   Solo variables y el logo: su maquetacion no se toca, para que sus mejoras entren solas. */
+:root {
+  --bg: #12161c;
+  --bg-deep: #0b0e13;
+  --surface: #1b212a;
+  --surface-2: #232b36;
+  --surface-3: #2a3441;
+  --line: #2c3542;
+  --line-bright: #42505f;
+  --text: #e6ebf2;
+  --muted: #8d9aab;
+  --accent: #1f5f94;
+  --accent-2: #4a9be0;
+  --accent-soft: #4a9be01f;
+  --accent-glow: #4a9be030;
+  --on-brass: #08131d;
+  --back-a: #16222e;
+  --back-b: #111b25;
+  --back-edge: #2b4a66;
+  --error: #d9534f;
+}
+.wordmark .anvil { background: url("../icon-192.png") center / contain no-repeat; }
+.wordmark .anvil path { display: none; }
+.wordmark .word { letter-spacing: .12em; margin-right: -.12em; white-space: nowrap; }
+.wordmark .bar { margin-right: .12em; }
+/* El credito a Forge, solo en la portada (donde se pone el nombre) y sin molestar */
+.forge-links:not(.foot) a[href*="Card-Forge"] { display: none; }
+.forge-links.foot a[href*="Card-Forge"] { opacity: .65; font-size: .9em; }

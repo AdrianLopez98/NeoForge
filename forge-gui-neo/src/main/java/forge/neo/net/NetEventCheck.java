@@ -460,7 +460,7 @@ public final class NetEventCheck {
         });
         // Limitado, como lo deja la sala al montar un evento.
         NeoLobby.setFormat(lobby, forge.neo.match.NeoFormat.ESTANDAR);
-        lobby.setLimitedMode(true);
+        NeoLobby.setLimited(lobby, forge.gamemodes.net.EventFormat.BOOSTER_DRAFT);
         return lobby;
     }
 

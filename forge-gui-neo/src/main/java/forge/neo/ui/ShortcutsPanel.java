@@ -10,6 +10,8 @@ import forge.neo.NeoShortcuts.Action;
 import forge.neo.NeoShortcuts.Chord;
 import forge.neo.NeoShortcuts.Preset;
 import forge.neo.NeoText;
+import forge.neo.pad.PadMouse;
+import forge.neo.pad.PadSettings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -47,6 +49,10 @@ public class ShortcutsPanel extends VBox {
 
     private final Map<Action, Button[]> keyButtons = new EnumMap<>(Action.class);
     private final Map<Preset, Button> presetButtons = new EnumMap<>(Preset.class);
+    /** Lo mas alto que ha pedido el contenido en cualquiera de los dos modos. */
+    private double tallest;
+    /** El estilo y las teclas: solo con teclado y raton elegido (Ana, 23-12-2026). */
+    private final VBox keyboardOnly = new VBox(4);
 
     /** El hueco que esta escuchando, si hay alguno. */
     private Button capturing;
@@ -78,6 +84,22 @@ public class ShortcutsPanel extends VBox {
         hint.setMaxWidth(UiScale.px(560));
         hint.setMinHeight(Region.USE_PREF_SIZE);
 
+        keyboardOnly.managedProperty().bind(keyboardOnly.visibleProperty());
+        // Cada modo, su explicacion, y las dos en el mismo hueco: si una midiera
+        // mas, los botones de teclado y mando se moverian de debajo del puntero.
+        final Label padHint = new Label(NeoText.get("pad.note"));
+        padHint.getStyleClass().add("home-subtitle");
+        padHint.setWrapText(true);
+        padHint.setMaxWidth(UiScale.px(560));
+        padHint.setMinHeight(Region.USE_PREF_SIZE);
+        hint.visibleProperty().bind(keyboardOnly.visibleProperty());
+        padHint.visibleProperty().bind(keyboardOnly.visibleProperty().not());
+        final javafx.scene.layout.StackPane hints = new javafx.scene.layout.StackPane(hint, padHint);
+        hints.setAlignment(Pos.TOP_LEFT);
+        hints.setMinHeight(Region.USE_PREF_SIZE);
+
+        addPad();
+
         // --- estilo: NeoForge / Forge / Arena ---
         final javafx.scene.layout.FlowPane presets = new javafx.scene.layout.FlowPane(4, 4);
         for (final Preset p : Preset.values()) {
@@ -93,7 +115,7 @@ public class ShortcutsPanel extends VBox {
             presetButtons.put(p, b);
             presets.getChildren().add(b);
         }
-        content.getChildren().add(row(NeoText.get("shortcuts.preset"), presets));
+        keyboardOnly.getChildren().add(row(NeoText.get("shortcuts.preset"), presets));
 
         note.getStyleClass().add("settings-note");
         note.setWrapText(true);
@@ -103,7 +125,7 @@ public class ShortcutsPanel extends VBox {
         // accion que no se explica (se vio en la primera captura).
         note.managedProperty().bind(note.textProperty().isNotEmpty());
         note.visibleProperty().bind(note.textProperty().isNotEmpty());
-        content.getChildren().add(note);
+        keyboardOnly.getChildren().add(note);
 
         // --- una fila por accion, con sus dos huecos ---
         for (final Action a : Action.values()) {
@@ -125,7 +147,7 @@ public class ShortcutsPanel extends VBox {
                 keys.getChildren().add(b);
             }
             keyButtons.put(a, slots);
-            content.getChildren().add(row(NeoText.get(a.textKey()), keys));
+            keyboardOnly.getChildren().add(row(NeoText.get(a.textKey()), keys));
         }
 
         final Label escape = new Label(NeoText.get("shortcuts.escape"));
@@ -133,7 +155,8 @@ public class ShortcutsPanel extends VBox {
         escape.setWrapText(true);
         escape.setMaxWidth(UiScale.px(560));
         escape.setMinHeight(Region.USE_PREF_SIZE);
-        content.getChildren().add(escape);
+        keyboardOnly.getChildren().add(escape);
+        content.getChildren().add(keyboardOnly);
 
         scroll.getStyleClass().add("dialog-scroll");
         scroll.setFitToWidth(true);
@@ -154,7 +177,7 @@ public class ShortcutsPanel extends VBox {
         title.setMinHeight(Region.USE_PREF_SIZE);
         hint.setMinHeight(Region.USE_PREF_SIZE);
         footer.setMinHeight(Region.USE_PREF_SIZE);
-        getChildren().setAll(title, hint, scroll, footer);
+        getChildren().setAll(title, hints, scroll, footer);
 
         addEventFilter(KeyEvent.KEY_PRESSED, this::onKeyPressed);
         addEventFilter(KeyEvent.KEY_RELEASED, this::onKeyReleased);
@@ -165,6 +188,114 @@ public class ShortcutsPanel extends VBox {
         });
 
         refresh();
+    }
+
+    // --- el mando (23-12-2026) ---------------------------------------------
+
+    /** Que boton hace que. Los nombres de las dos marcas: no se sabe cual hay. */
+    private static final String[][] PAD_GUIDE = {
+        {"pad.stick.left", "pad.does.move"},
+        {"pad.dpad", "pad.does.nudge"},
+        {"pad.stick.right", "pad.does.scroll"},
+        {"A / \u2715", "pad.does.click"},
+        {"X / \u25a1", "pad.does.read"},
+        {"B / \u25cb", "pad.does.back"},
+        {"Y / \u25b3", "pad.does.pass"},
+        {"LB / L1", "pad.does.undo"},
+        {"RB / R1", "pad.does.log"},
+        {"RT / R2", "pad.does.fast"},
+        {"LT / L2", "pad.does.slow"},
+        {"Start / Options", "pad.does.menu"},
+    };
+
+    /**
+     * Con que se juega, y la guia del mando debajo si es el elegido. Lo primero
+     * de la pantalla: quien viene aqui con un mando busca esto. Teclado y raton
+     * de fabrica (Ana), porque tener un mando enchufado no es querer usarlo.
+     */
+    private void addPad() {
+        final VBox guide = new VBox(4);
+        guide.managedProperty().bind(guide.visibleProperty());
+        guide.setVisible(PadMouse.enabled());
+
+        final Button keyboard = segment(NeoText.get("pad.mode.keyboard"));
+        final Button pad = segment(NeoText.get("pad.mode.pad"));
+        final Runnable mark = () -> {
+            keyboard.pseudoClassStateChanged(SELECTED, !PadMouse.enabled());
+            pad.pseudoClassStateChanged(SELECTED, PadMouse.enabled());
+            guide.setVisible(PadMouse.enabled());
+            keyboardOnly.setVisible(!PadMouse.enabled());
+        };
+        keyboard.setOnAction(e -> {
+            cancelCapture();
+            PadMouse.setEnabled(false);
+            mark.run();
+        });
+        pad.setOnAction(e -> {
+            cancelCapture();
+            PadMouse.setEnabled(true);
+            mark.run();
+        });
+        mark.run();
+        content.getChildren().add(row(NeoText.get("pad.mode"),
+                new javafx.scene.layout.FlowPane(4, 4, keyboard, pad)));
+
+        final Label status = new Label();
+        status.getStyleClass().add("settings-note");
+        status.setWrapText(true);
+        status.setMaxWidth(UiScale.px(560));
+        status.setMinHeight(Region.USE_PREF_SIZE);
+        final Runnable look = () -> {
+            final String name = PadMouse.connectedName();
+            status.setText(PadMouse.failed() ? NeoText.get("pad.failed")
+                    : name == null ? NeoText.get("pad.none") : NeoText.get("pad.connected", name));
+        };
+        look.run();
+        // Se mira mientras esta pantalla se ve, y se para con ella (principio 11).
+        final javafx.animation.Timeline watch = new javafx.animation.Timeline(
+                new javafx.animation.KeyFrame(javafx.util.Duration.millis(500), e -> look.run()));
+        watch.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        sceneProperty().addListener((o, was, is) -> {
+            if (is == null) {
+                watch.stop();
+            } else {
+                watch.play();
+            }
+        });
+
+        guide.getChildren().add(status);
+
+        final javafx.scene.layout.FlowPane speeds = new javafx.scene.layout.FlowPane(4, 4);
+        final String[] names = {"pad.speed.slow", "pad.speed.normal", "pad.speed.fast"};
+        final double[] values = {0.6, 1, 1.5};
+        for (int i = 0; i < names.length; i++) {
+            final double v = values[i];
+            final Button b = segment(NeoText.get(names[i]));
+            b.pseudoClassStateChanged(SELECTED, Math.abs(PadSettings.speed() - v) < 0.01);
+            b.setOnAction(e -> {
+                PadSettings.setSpeed(v);
+                for (final javafx.scene.Node n : speeds.getChildren()) {
+                    n.pseudoClassStateChanged(SELECTED, n == b);
+                }
+            });
+            speeds.getChildren().add(b);
+        }
+        guide.getChildren().add(row(NeoText.get("pad.speed"), speeds));
+
+        for (final String[] line : PAD_GUIDE) {
+            final Label does = new Label(NeoText.get(line[1]));
+            does.getStyleClass().add("settings-label");
+            does.setWrapText(true);
+            guide.getChildren().add(row(line[0].startsWith("pad.") ? NeoText.get(line[0]) : line[0], does));
+        }
+        content.getChildren().add(guide);
+    }
+
+    private static Button segment(final String text) {
+        final Button b = new Button(text);
+        b.getStyleClass().add("segment");
+        b.setMinWidth(Region.USE_PREF_SIZE);
+        return b;
     }
 
     /** Vuelve a escribir las teclas de cada hueco y marca el estilo que coincida. */
@@ -278,7 +409,11 @@ public class ShortcutsPanel extends VBox {
             final double room = sc.getHeight() * 0.90 - chrome;
             final double wanted = content.prefHeight(content.getWidth() > 0
                     ? content.getWidth() : content.prefWidth(-1));
-            final double h = Math.max(160, Math.min(wanted + 2, room));
+            // El mismo alto con teclado que con mando: la guia es mas corta, y al
+            // elegirla la ventana se encogia y el boton se iba de debajo del puntero.
+            // Abierta ya con mando no hay teclas que medir: sus filas, a ojo.
+            tallest = Math.max(tallest, Math.max(wanted, UiScale.px(32) * (Action.values().length + 3)));
+            final double h = Math.max(160, Math.min(tallest + 2, room));
             if (Math.abs(h - scroll.getPrefViewportHeight()) > 1) {
                 scroll.setPrefViewportHeight(h);
             }

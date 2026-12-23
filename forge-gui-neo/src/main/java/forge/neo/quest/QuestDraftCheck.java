@@ -138,6 +138,13 @@ public final class QuestDraftCheck {
             }
         }
         ok &= check(decided == 3, "las otras tres de la primera ronda ya estan resueltas: " + decided);
+        // Lo que se guarda es la tabla: al releerla sale el mismo cuadro, tambien
+        // la de un torneo empezado antes de que Forge cambiara de clase.
+        final String[] saved = event.getStandings();
+        event.setStandings(saved);
+        ok &= check(java.util.Arrays.equals(saved, event.getStandings()),
+                "el torneo guardado se relee igual: " + java.util.Arrays.toString(event.getStandings()));
+        ok &= check(NeoQuestDrafts.nextMatch() != null, "y sigue tocandote la misma ronda");
         ok &= check(first != null && !NeoQuestDrafts.nameOf(first.rivalOfHuman(), "yo").isEmpty(),
                 "el rival tiene nombre: " + (first == null ? "-" : NeoQuestDrafts.nameOf(first.rivalOfHuman(), "yo")));
 

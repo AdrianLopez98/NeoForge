@@ -58,6 +58,8 @@ final class WindowPlacement {
         // Antes de que nadie pida un diseno: el libro de misiones (Q) cerraba
         // el Adventure en espanyol. Ver UiFileClash.
         UiFileClash.apply();
+        // La cruceta del mando en los dialogos de Forge. Ver PadDialogs.
+        PadDialogs.install();
         try {
             if (!(Gdx.graphics instanceof Lwjgl3Graphics)) {
                 return;
@@ -100,6 +102,8 @@ final class WindowPlacement {
             Gdx.app.postRunnable(() -> waitForAdventure(t0));
             return;
         }
+        // La palanca en los menus de Forge: ya existen sus oyentes. Ver MenuPointer.
+        MenuPointer.install();
         try {
             final Lwjgl3Window window = ((Lwjgl3Graphics) Gdx.graphics).getWindow();
             window.setVisible(true);

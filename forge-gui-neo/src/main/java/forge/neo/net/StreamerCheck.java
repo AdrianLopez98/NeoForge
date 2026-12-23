@@ -28,6 +28,10 @@ public final class StreamerCheck {
         hidden("[2a02:9130:84c3::12]:36743", m);
         hidden("fe80::1%eth0", m);
         hidden("::1", m);
+        // El enlace de invitacion: ni la direccion ni la llave.
+        hidden("Home link: http://192.168.1.12:36744/?token=e78297cfeaf22741",
+                "Home link: http://" + m + "/?token=••••");
+        hidden("http://[2a02:9130:84c3::12]:36744/?token=e78297cfeaf22741", "http://" + m + "/?token=••••");
         // El aviso que Forge manda al chat de TODOS cuando una conexion se cae
         // antes de presentarse (FServerManager.DeregisterClientHandler).
         hidden("/83.45.120.7:51234 timed out after 30 seconds without a network response. Closing connection.",
@@ -51,6 +55,9 @@ public final class StreamerCheck {
             check(!byIp.contains("83.45") && byIp.contains(m), "la sala del invitado, por IP: \"" + byIp + "\"");
             final String byName = StreamerMode.hide("Connected to micasa.duckdns.org:36743", "micasa.duckdns.org");
             check(!byName.contains("duckdns"), "la sala del invitado, por nombre: \"" + byName + "\"");
+            final String byLink = StreamerMode.hide("Connected to micasa.duckdns.org:36744",
+                    "http://micasa.duckdns.org:36744/?token=e78297cfeaf22741");
+            check(!byLink.contains("duckdns"), "la sala del invitado, por enlace: \"" + byLink + "\"");
             final String v6 = StreamerMode.hide("Connected to 2a02:9130::12:36743", "[2a02:9130::12]:36743");
             check(!v6.contains("2a02"), "la sala del invitado, IPv6: \"" + v6 + "\"");
         } finally {

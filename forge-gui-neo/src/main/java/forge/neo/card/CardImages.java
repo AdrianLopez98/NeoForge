@@ -405,6 +405,26 @@ public final class CardImages {
     }
 
     /**
+     * Pide la impresion exacta de una ficha, no la generica (el selector de
+     * arte de las fichas). Lo que hubiera en memoria podia ser la generica: se
+     * olvida una vez y se vuelve a buscar. Ver {@link TokenArt#wantExact}.
+     */
+    public static void wantExactToken(final String imageKey) {
+        if (TokenArt.wantExact(imageKey)) {
+            CACHE.invalidate(imageKey);
+            SCALED.asMap().keySet().removeIf(k -> k.startsWith(imageKey));
+        }
+    }
+
+    /** Suelta lo que hay en memoria de esa clave, para que se vuelva a buscar. Solo comprobadores. */
+    static void forgetForTest(final String imageKey) {
+        CACHE.invalidate(imageKey);
+        FAILED.remove(imageKey);
+        PENDING.remove(imageKey);
+        NO_IMAGE.remove(imageKey);
+    }
+
+    /**
      * Abandona esta imagen <b>por ahora</b>, no para siempre.
      *
      * <p>La diferencia es todo el arreglo: ver {@link #FAILED}.
@@ -555,6 +575,15 @@ public final class CardImages {
                             ? exactOnDisk(q, imageKey) : (q == ImageQuality.NORMAL ? findOnDisk(imageKey) : null);
                     if (exact != null && exact.exists() && !BrokenImage.discard(exact)) {
                         file = exact;
+                        // Una ficha con la impresion ELEGIDA: la generica solo
+                        // vale mientras llega la suya. Ver TokenArt.wantExact.
+                        if (TokenArt.wantsExact(imageKey)) {
+                            final File mine = TokenArt.exactFile(imageKey);
+                            fallback = mine == null || BrokenImage.discard(mine);
+                            if (!fallback) {
+                                file = mine;
+                            }
+                        }
                         break;
                     }
                     // Sin la impresion exacta: el arte bajado de antemano para
@@ -795,9 +824,15 @@ public final class CardImages {
         }
         // Una propia gana tambien a lo que acaba de bajar (una descarga que
         // estaba en marcha cuando la pusiste no la pisa). Ver OwnImage.ownFile.
-        final File own = imageKey.startsWith(ImageKeys.CARD_PREFIX) ? OwnImage.ownFile(imageKey) : null;
+        final boolean token = imageKey.startsWith(ImageKeys.TOKEN_PREFIX);
+        final File own = token || imageKey.startsWith(ImageKeys.CARD_PREFIX) ? OwnImage.ownFile(imageKey) : null;
         if (own != null) {
             return own;
+        }
+        // Una ficha con la impresion elegida: su fichero, porque ImageKeys
+        // recuerda la generica para esa clave (cachedCards). Ver TokenArt.
+        if (token) {
+            return TokenArt.wantsExact(imageKey) ? TokenArt.exactFile(imageKey) : null;
         }
         // Por calidades, como load(): la elegida primero. Solo en la normal,
         // en "alta" la imagen recien bajada (que doFetch deja en cards-large)

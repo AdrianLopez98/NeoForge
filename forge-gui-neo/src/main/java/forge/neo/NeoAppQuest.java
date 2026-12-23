@@ -1408,6 +1408,14 @@ final class NeoAppQuest {
                 }
             }
         }
+        // -Dneo.quest.demoSleeve=sprite:sleeve:3: esa funda en tu mazo, y la Quest
+        // vuelta a leer del disco. Con --quest-duel se ve en la mesa (QuestDeckTags).
+        final String demoSleeve = System.getProperty("neo.quest.demoSleeve");
+        if (demoSleeve != null && forge.neo.quest.NeoQuest.currentDeck() != null) {
+            forge.neo.look.NeoLook.setDeckSleeve(forge.neo.quest.NeoQuest.currentDeck(), demoSleeve);
+            forge.neo.quest.NeoQuest.save();
+            forge.neo.quest.NeoQuest.load("neo-demo");
+        }
         final int extra = Integer.getInteger("neo.quest.demoCredits", 0);
         if (extra > 0) {
             forge.model.FModel.getQuest().getAssets().addCredits(extra);
