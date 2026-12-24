@@ -542,6 +542,22 @@ public final class NeoSettings {
      */
     public static final String MULLIGAN_RULE = "mulliganRule";
 
+    /**
+     * Fichas que puede tener cada jugador, o 0 sin limite (Discord,
+     * 23-12-2026). La lee {@code forge.neo.match.TokenLimit}, en el PC y en
+     * Android.
+     */
+    public static final String TOKEN_LIMIT = "tokenLimit";
+
+    /**
+     * El historial de deshacer, encendido de fabrica. Apagado ahorra memoria
+     * (Discord, 24-12-2026). Lo aplica {@code forge.neo.match.TurnMemory}.
+     */
+    public static final String UNDO_HISTORY = "undoHistory";
+
+    /** Que la IA pruebe varias jugadas antes de decidir, encendido de fabrica. Ver {@code forge.neo.match.AiLookahead}. */
+    public static final String AI_LOOKAHEAD = "aiLookahead";
+
     /** Nombre por defecto, igual al de {@code MulliganDefs.getDefaultRule()}. */
     public static final String MULLIGAN_RULE_DEFAULT = "London";
 

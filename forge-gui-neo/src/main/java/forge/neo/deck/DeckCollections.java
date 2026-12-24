@@ -266,6 +266,12 @@ public final class DeckCollections {
             DeckBracket.mark(format, from, null);
             DeckBracket.mark(format, to, bracket);
         }
+        // Y la de "que no les toque a los rivales". La copia de duplicar NO la
+        // lleva: es otro mazo, y la decision era sobre este.
+        if (RivalDecks.banned(format, from)) {
+            RivalDecks.ban(format, from, false);
+            RivalDecks.ban(format, to, true);
+        }
         return null;
     }
 

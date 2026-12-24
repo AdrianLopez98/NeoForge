@@ -151,6 +151,20 @@ public final class SafeAi {
             } catch (final RuntimeException e) {
                 System.out.println("[comandante] no se ha podido enganchar: " + e);
             }
+            // Y el limite de fichas, si el jugador lo ha puesto (ver TokenLimit).
+            try {
+                TokenLimit.install(match.getGame());
+            } catch (final RuntimeException e) {
+                System.out.println("[fichas] no se ha podido poner el limite: " + e);
+            }
+            // Y que un turno con cientos de disparos no llene la memoria (ver TurnMemory).
+            try {
+                TurnMemory.install(match.getGame());
+            } catch (final RuntimeException e) {
+                System.out.println("[memoria] no se ha podido enganchar: " + e);
+            }
+            // Y que la IA no pruebe jugadas, si el jugador lo ha apagado (ver AiLookahead).
+            AiLookahead.install(match.getGame());
             if (extra != null) {
                 extra.run();
             }

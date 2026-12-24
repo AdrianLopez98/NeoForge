@@ -617,6 +617,8 @@ public final class AscentRelicCheck {
                 new Spec("mossgrown_sigil").counter(1)
                         .board("Bitterblossom", "Ophiomancer", "Verdant Force"),
                 new Spec("gilded_gear").byTrigger(),
+                new Spec("patient_shell").cannotSee(
+                        "pide un comandante en el mando y la sonda juega sin el: la prueba patiencecheck"),
                 new Spec("hungering_skull").draw(1),
                 new Spec("glass_wings").pump(2, 2),
                 new Spec("bloodsworn_blade").pump(3, 3),

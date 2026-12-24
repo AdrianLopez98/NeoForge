@@ -180,6 +180,38 @@ public final class LkiPruner {
                 turn, (rt.totalMemory() - rt.freeMemory()) >> 20);
     }
 
+    /**
+     * Solo las fotos de los REEMPLAZOS de lo que hay en juego, y vale con cosas
+     * en la pila: el motor escribe la suya justo antes de aplicar cada uno. La
+     * llama {@link TurnMemory} desde el hilo del motor, recien resuelto algo.
+     */
+    static void releaseReplacements(final Game game) {
+        if (OFF) {
+            return;
+        }
+        final LkiPruner pruner = new LkiPruner(game);
+        for (final Card c : game.getCardsInGame()) {
+            for (final ReplacementEffect re : c.getReplacementEffects()) {
+                pruner.releaseReplacement(re);
+            }
+            for (final CardStateName name : c.getStates()) {
+                final CardState st = c.getState(name);
+                if (st != null) {
+                    for (final ReplacementEffect re : st.getReplacementEffects()) {
+                        pruner.releaseReplacement(re);
+                    }
+                }
+            }
+        }
+    }
+
+    private void releaseReplacement(final ReplacementEffect re) {
+        final SpellAbility sa = re.getOverridingAbility();
+        if (sa != null && sa.getParent() == null && sa.isReplacementAbility() && hasSnapshot(sa)) {
+            release(sa);
+        }
+    }
+
     private int prune(final Game game, final int turn) {
         // Lo que NO se toca: el hechizo con el que ha entrado este turno un permanente.
         for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {

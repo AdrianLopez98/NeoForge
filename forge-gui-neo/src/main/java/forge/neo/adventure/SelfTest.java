@@ -464,9 +464,9 @@ final class SelfTest {
                         // el resultado de la ronda al volver.
                         if ("scene".equals(System.getProperty("neo.adventure.event"))) {
                             final forge.adventure.data.AdventureEventData ev = testEvent();
-                            ev.rounds = 1;
-                            ev.currentRound = 1;
-                            ev.eventStatus = forge.adventure.util.AdventureEventController.EventStatus.Started;
+                            // Sus rondas las lleva el motor de torneos de Forge (#13472, 24-12-2026).
+                            ev.eventStatus = forge.adventure.util.AdventureEventController.EventStatus.Ready;
+                            ev.startEvent();
                             testEvent = ev;
                             final forge.adventure.scene.EventScene es = forge.adventure.scene.EventScene.instance(
                                     forge.adventure.scene.GameScene.instance(), ev, null);

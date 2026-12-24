@@ -93,7 +93,7 @@ public final class ArtlessCheck {
         // Las fichas que llegan sin expansion (Discord, 23-10-2026: el Gingerbrute
         // de Ginger, Queen of Sweets salia sin imagen). Ver TokenKeys.
         final String ginger = TokenKeys.complete("t:gingerbrute");
-        check("t:gingerbrute|FRC".equals(ginger),
+        check("t:gingerbrute|FRC|12".equals(ginger),
                 "una ficha sin expansion se completa con la que la lista (" + ginger + ")",
                 "el Gingerbrute sigue sin expansion: " + ginger);
         check("t:w_1_1_soldier|M10".equals(TokenKeys.complete("t:w_1_1_soldier|M10")),
@@ -101,9 +101,11 @@ public final class ArtlessCheck {
         check("t:no_existe_esta_ficha".equals(TokenKeys.complete("t:no_existe_esta_ficha")),
                 "una ficha que nadie lista se queda como estaba", "se ha inventado una expansion");
 
+        checkTokenBackFace();
+
         // La imagen propia y las fichas que crea una carta (Discord, 23-10-2026).
         final String tokenPath = String.valueOf(OwnImage.shownPath("t:gingerbrute"));
-        check("tokens/FRC/gingerbrute.jpg".equals(tokenPath),
+        check("tokens/FRC/12_gingerbrute.jpg".equals(tokenPath),
                 "la imagen propia de una ficha va donde la buscaria el juego (" + tokenPath + ")",
                 "la ficha iria a " + tokenPath);
         final forge.item.PaperCard krenko = forge.model.FModel.getMagicDb().getCommonCards().getCard("Krenko, Mob Boss");
@@ -252,7 +254,46 @@ public final class ArtlessCheck {
 
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
+            // TokenArtCheck arranca JavaFX: sin esto, en rojo no se cierra nunca.
+            javafx.application.Platform.exit();
             throw new IllegalStateException(failed + " comprobacion(es) de las cartas sin arte han fallado");
+        }
+    }
+
+    /**
+     * La cara de atras de Incubator (Discord, 06-12-2026): la clave que da el
+     * motor tiene que encontrar el fichero que deja el descargador de Forge.
+     */
+    private static void checkTokenBackFace() {
+        final forge.item.PaperToken incubator = forge.model.FModel.getMagicDb().getAllTokens()
+                .getToken("incubator_c_0_0_a_phyrexian", "MOM");
+        final String key = incubator == null ? "" : incubator.getImageKey(true);
+        final String[] parts = key.replace("$alt", "").replace("t:", "").split("\\|");
+        check(key.endsWith("$alt") && parts.length == 3 && "phyrexian".equals(parts[0]),
+                "Incubator tiene cara de atras (" + key + ")", "la clave de su cara de atras: " + key);
+        if (parts.length != 3) {
+            return;
+        }
+        check(key.equals(TokenKeys.complete(key)), "al pedirla sigue siendo la cara de atras",
+                "se pediria la cara de delante: " + TokenKeys.complete(key));
+        final java.io.File saved = new java.io.File(forge.localinstance.properties.ForgeConstants.CACHE_TOKEN_PICS_DIR,
+                parts[1] + "/" + parts[2] + "_" + parts[0] + ".jpg");
+        final boolean mine = !saved.exists();
+        try {
+            if (mine) {
+                saved.getParentFile().mkdirs();
+                java.nio.file.Files.write(saved.toPath(), new byte[] {1});
+            }
+            forge.ImageKeys.clearMissingCards();
+            final java.io.File found = forge.ImageKeys.getImageFile(TokenKeys.fileKey(key));
+            check(found != null && found.getName().equals(saved.getName()),
+                    "y una vez bajada se encuentra (" + saved.getName() + ")", "bajada, pero no se encuentra: " + found);
+        } catch (final java.io.IOException e) {
+            check(false, "", "no se pudo probar: " + e);
+        } finally {
+            if (mine) {
+                saved.delete();
+            }
         }
     }
 

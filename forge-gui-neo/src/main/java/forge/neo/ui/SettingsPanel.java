@@ -631,6 +631,48 @@ public class SettingsPanel extends VBox {
                 }, mulliganNote)));
         getChildren().add(mulliganNote);
 
+        // --- limite de fichas (Discord, 23-12-2026) ---
+        // Cambia las reglas de verdad, asi que apagado de fabrica y con su nota.
+        final int[] tokenLimits = forge.neo.match.TokenLimit.CHOICES;
+        final String[] tokenLabels = new String[tokenLimits.length];
+        int tokenCurrent = 0;
+        for (int i = 0; i < tokenLimits.length; i++) {
+            tokenLabels[i] = tokenLimits[i] == 0
+                    ? NeoText.get("settings.tokenLimit.off") : String.valueOf(tokenLimits[i]);
+            if (tokenLimits[i] == NeoSettings.getInt(NeoSettings.TOKEN_LIMIT, 0)) {
+                tokenCurrent = i;
+            }
+        }
+        final Label tokenNote = nextGameNote();
+        getChildren().add(choiceRow(NeoText.get("settings.tokenLimit"),
+                tokenLabels, tokenLabels[tokenCurrent],
+                nextGame(v -> {
+                    for (int i = 0; i < tokenLabels.length; i++) {
+                        if (tokenLabels[i].equals(v)) {
+                            NeoSettings.setInt(NeoSettings.TOKEN_LIMIT, tokenLimits[i]);
+                        }
+                    }
+                    NeoSettings.save();
+                }, tokenNote)));
+        final Label tokenAbout = new Label(NeoText.get("settings.tokenLimit.note"));
+        tokenAbout.getStyleClass().add("settings-note");
+        tokenAbout.setWrapText(true);
+        getChildren().addAll(tokenAbout, tokenNote);
+
+        // --- poder deshacer (Discord, 24-12-2026: sin memoria con cientos de fichas) ---
+        // La fila y su nota en un bloque: el buscador esconde hijo a hijo, y
+        // buscando "fichas" salia la nota sola.
+        final Label undoAbout = new Label(NeoText.get("settings.undoHistory.note"));
+        undoAbout.getStyleClass().add("settings-note");
+        undoAbout.setWrapText(true);
+        getChildren().add(new VBox(10, toggleRow(NeoText.get("settings.undoHistory"),
+                NeoSettings.getBool(NeoSettings.UNDO_HISTORY, true),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.UNDO_HISTORY, on);
+                    NeoSettings.save();
+                    forge.neo.match.TurnMemory.applyUndo();
+                }), undoAbout));
+
         // --- jugar por apuesta (la auditoría del motor, apartado B4) ---
         //
         // Apagado de fabrica A PROPOSITO: es el unico ajuste de esta pantalla
@@ -1055,6 +1097,17 @@ public class SettingsPanel extends VBox {
                     NeoSettings.setInt(NeoSettings.AI_TIMEOUT, value);
                     NeoSettings.save();
                 }, aiNote)));
+        // Que pruebe varias jugadas antes de decidir: casi el 40 % del trabajo
+        // del motor. Fila y nota en un bloque, por el buscador.
+        final Label lookaheadAbout = new Label(NeoText.get("settings.aiLookahead.note"));
+        lookaheadAbout.getStyleClass().add("settings-note");
+        lookaheadAbout.setWrapText(true);
+        getChildren().add(new VBox(10, toggleRow(NeoText.get("settings.aiLookahead"),
+                NeoSettings.getBool(NeoSettings.AI_LOOKAHEAD, true),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.AI_LOOKAHEAD, on);
+                    NeoSettings.save();
+                }), lookaheadAbout));
         // "Agresividad de la IA contigo" (Discord, 17-10-2026): en Commander,
         // que las IA se peleen mas entre ellas. Solo en partidas libres de
         // Commander; de fabrica, Normal. Ver forge.neo.match.FriendlyAttacks.

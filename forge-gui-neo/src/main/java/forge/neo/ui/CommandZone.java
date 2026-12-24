@@ -240,12 +240,16 @@ public class CommandZone extends Pane {
         final CardView cv = n.getCard();
         final int casts = owner != null && cv != null && cv.isCommander()
                 ? owner.getCommanderCast(cv) : 0;
-        n.setCommanderTax(casts * 2);
+        final int extra = forge.neo.ascent.CommanderDiscount.extraCost(owner, cv);
+        n.setCommanderTax(extra);
         final Object old = n.getProperties().get(TAX_TIP);
-        if (casts > 0) {
+        if (casts > 0 || extra != 0) {
             final javafx.scene.control.Tooltip tip = old instanceof javafx.scene.control.Tooltip
                     ? (javafx.scene.control.Tooltip) old : new javafx.scene.control.Tooltip();
-            tip.setText(NeoText.get("zone.commanderTax", casts * 2, casts));
+            final String tax = casts > 0 ? NeoText.get("zone.commanderTax", casts * 2, casts) : "";
+            final int less = casts * 2 - extra;
+            tip.setText(less <= 0 ? tax : (tax.isEmpty() ? "" : tax + "\n")
+                    + NeoText.get("zone.commanderDiscount", less));
             if (old == null) {
                 javafx.scene.control.Tooltip.install(n, tip);
                 n.getProperties().put(TAX_TIP, tip);

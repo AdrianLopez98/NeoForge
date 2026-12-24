@@ -104,6 +104,11 @@ public class NeoGuiBase implements IGuiBase {
     }
 
     @Override
+    public String getGuiName() {
+        return "NeoForge";
+    }
+
+    @Override
     public String getCurrentVersion() {
         // "git" en la cadena hace que Forge se considere en modo desarrollo.
         return "neo-dev-git";

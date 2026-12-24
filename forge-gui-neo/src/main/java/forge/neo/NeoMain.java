@@ -696,6 +696,26 @@ public final class NeoMain {
                 banner("El detalle de un jugador");
                 forge.neo.match.DetailsCheck.run();
                 break;
+            case "patiencecheck":
+                // La reliquia que abarata al comandante. Discord, 23-12-2026.
+                banner("Patient Shell");
+                forge.neo.ascent.PatientShellCheck.run();
+                break;
+            case "tokenlimitcheck":
+                // El limite de fichas por jugador. Discord, 23-12-2026. Ver TokenLimit.
+                banner("El limite de fichas");
+                forge.neo.match.TokenLimitCheck.run();
+                break;
+            case "turnmemorycheck":
+                // Un turno con cientos de disparos sin llenar la memoria. Discord, 24-12-2026. Ver TurnMemory.
+                banner("La memoria dentro de un turno");
+                forge.neo.match.TurnMemoryCheck.run();
+                break;
+            case "sideboardcheck":
+                // Tu banquillo a la vista en la partida. Discord, 24-12-2026. Ver OwnSideboard.
+                banner("Tu banquillo");
+                forge.neo.match.SideboardCheck.run();
+                break;
             case "commandercolorcheck":
                 // El color elegido antes de empezar (Clara Oswald, The
                 // Prismatic Piper) se perdia al cambiar de zona y All Is Dust

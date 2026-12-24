@@ -1056,6 +1056,15 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
         accept.setDisable(n < min);
         accept.setText(n < min ? NeoText.get("choice.more", min - n) : NeoText.get("common.accept"));
     }
+    /** Pulsa "Entendido" si esto es solo para mirar ({@code TableScreen.pressOnlyButton}). */
+    public boolean pressUnderstood() {
+        if (!readOnly || accept.isDisabled()) {
+            return false;
+        }
+        accept.fire();
+        return true;
+    }
+
     /**
      * Pulsa "Auto" si esta a la vista: lo que hace Espacio con este dialogo
      * delante (Discord, 31-10-2026: <i>"it would be nice if spacebar selected

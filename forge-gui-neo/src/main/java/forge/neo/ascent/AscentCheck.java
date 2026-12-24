@@ -115,6 +115,7 @@ public final class AscentCheck {
             AscentThemeCheck.run((ok, what) -> check(ok, what));
             escudo();
             escudosDeSalida();
+            conchaSoloEnCommander();
             preconDeSalida();
             eventos();
             planos();
@@ -4877,6 +4878,29 @@ public final class AscentCheck {
             ok(msg);
         } else {
             fail(msg);
+        }
+    }
+
+    /**
+     * Patient Shell abarata a tu comandante: en Estandar seria un premio vacio,
+     * asi que no puede salir. El filtro en si lo prueba {@link PatientShellCheck};
+     * esto mira que el SORTEO lo use.
+     */
+    private static void conchaSoloEnCommander() {
+        final AscentRun run = demoRun(AscentRun.Mode.STANDARD);
+        if (run == null) {
+            fail("concha: no se ha podido montar la run de prueba");
+            return;
+        }
+        try {
+            boolean sale = false;
+            for (int i = 0; i < 300; i++) {
+                final AscentRelic r = AscentRewards.relic(run, AscentRelic.Rarity.RARE, new Random(i));
+                sale |= r != null && AscentRelics.PATIENT_SHELL.equals(r.getId());
+            }
+            check(!sale, "concha: la que abarata al comandante no sale en Estandar (300 sorteos)");
+        } finally {
+            run.discard();
         }
     }
 

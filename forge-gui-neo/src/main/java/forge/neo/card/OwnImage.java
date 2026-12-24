@@ -82,6 +82,44 @@ public final class OwnImage {
         return false;
     }
 
+    // De donde salio una imagen propia que NO puso el jugador a mano, sino que
+    // vino con su mazo (LinkedArt): dentro de la marca, el enlace de la imagen
+    // y el del mazo. Vacia = puesta a mano, y esa no se pisa nunca.
+
+    /** Apunta que la imagen propia de esa clave vino de {@code imageUrl}, con el mazo de {@code deckUrl}. */
+    public static void link(final String imageKey, final String imageUrl, final String deckUrl)
+            throws java.io.IOException {
+        final File own = ownFile(imageKey);
+        if (own != null) {
+            java.nio.file.Files.write(markerOf(own).toPath(), java.util.List.of(imageUrl, deckUrl),
+                    java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    /** El enlace del que vino la imagen propia de esa clave, o {@code null} (no hay, o es a mano). */
+    public static String linkedImage(final String imageKey) {
+        return markerLine(imageKey, 0);
+    }
+
+    /** El enlace del mazo con el que vino, o {@code null}. */
+    public static String linkedDeck(final String imageKey) {
+        return markerLine(imageKey, 1);
+    }
+
+    private static String markerLine(final String imageKey, final int line) {
+        final File own = ownFile(imageKey);
+        if (own == null || markerOf(own).length() == 0) {
+            return null;
+        }
+        try {
+            final java.util.List<String> lines = java.nio.file.Files.readAllLines(
+                    markerOf(own).toPath(), java.nio.charset.StandardCharsets.UTF_8);
+            return lines.size() > line ? lines.get(line) : null;
+        } catch (final java.io.IOException e) {
+            return null;
+        }
+    }
+
     /**
      * El fichero de la imagen propia de esa clave, o {@code null} si no la
      * hay. Quien pinta tiene que mirarlo ANTES que nada (Discord, 24-11-2026:

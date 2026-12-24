@@ -1,6 +1,6 @@
 // COPIA SOMBRA de forge-gui-mobile/src/forge/adventure/scene/DuelScene.java (NeoForge).
 // Va antes en el classpath y sustituye a la de Forge; el original NO se toca.
-// Dos cambios: el bloque 'NEOFORGE' de enter() y 'NEOFORGE-2' en GameEnd().
+// Tres cambios: el bloque 'NEOFORGE' de enter(), 'NEOFORGE-2' en GameEnd() y 'NEOFORGE-3' en score().
 // Si Forge cambia el original,
 // AdventureCheck se pone en rojo: hay que volver a copiarlo y reponer el bloque.
 package forge.adventure.scene;
@@ -39,6 +39,7 @@ import forge.game.GameType;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.GameOutcome;
+import forge.game.Match;
 import forge.gamemodes.match.HostedMatch;
 import forge.gamemodes.quest.QuestUtil;
 import forge.localinstance.properties.ForgePreferences;
@@ -159,6 +160,15 @@ public class DuelScene extends ForgeScene {
         return enemy;
     }
 
+    /** The games each side won in the match just played: the player's, then the opponent's. */
+    int[] score() {
+        // NEOFORGE-3: del match y no del juego, por lo mismo que NEOFORGE-2: con nuestra mesa el juego ya es null
+        // aqui, y al acabar un duelo de un torneo EventScene.setWinner reventaba (24-12-2026, Forge #13472)
+        Match match = hostedMatch.getMatch();
+        int won = match.getGamesWonBy(humanPlayer.getPlayer());
+        return new int[] {won, (int) match.getOutcomes().stream().filter(o -> !o.isDraw()).count() - won};
+    }
+
     public void GameEnd() {
         //TODO: Progress towards applicable Adventure quests also needs to be reported here.
         if (eventData != null)
@@ -169,7 +179,7 @@ public class DuelScene extends ForgeScene {
         List<PaperCard> anteLostCards = Collections.emptyList();
         try {
             // ---- NEOFORGE-2: el ganador se pregunta al MATCH, no al juego ----
-            // Segundo (y ultimo) cambio frente al DuelScene de Forge. Con nuestra
+            // Segundo cambio frente al DuelScene de Forge. Con nuestra
             // mesa, esto corre DESPUES de que HostedMatch.endCurrentGame() haya
             // puesto el juego a null (es lo que avisa a la interfaz de que el
             // duelo acabo), asi que getGame() era null: saltaba un NPE, lo
@@ -441,8 +451,8 @@ public class DuelScene extends ForgeScene {
 
     private boolean needsEnemyDeckGeneration() {
         if (chaosBattle) return false;
-        //Sealed events build an opponent's deck the first time it is faced, see AdventureEventData.generateOpponentDeck.
-        if (eventData != null && !arenaBattleChallenge) return eventData.needsOpponentDeck(eventData.nextOpponent);
+        //Sealed events build every opponent's deck before the first match, because their matches with each other are decided by deck strength.
+        if (eventData != null && !arenaBattleChallenge) return Arrays.stream(eventData.participants).anyMatch(eventData::needsOpponentDeck);
         return arenaBattleChallenge || (eventData == null && !enemy.getData().copyPlayerDeck);
     }
 
@@ -464,8 +474,9 @@ public class DuelScene extends ForgeScene {
             List<Deck> decks = new ArrayList<>();
             try {
                 if (eventData != null && !arenaBattleChallenge) {
-                    //The opponent's deck is stored on the event participant, there is nothing to hand back in the list.
-                    eventData.generateOpponentDeck(eventData.nextOpponent);
+                    //The opponents' decks are stored on the event participants, there is nothing to hand back in the list.
+                    for (AdventureEventData.AdventureEventParticipant participant : eventData.participants)
+                        eventData.generateOpponentDeck(participant);
                 } else {
                     EnemyData e = enemy.getData();
                     for (int i = 0; i < 9 && e != null; i++) {

@@ -8,6 +8,15 @@ import javafx.application.Platform;
  */
 public final class AdventureNeoMain {
 
+    static {
+        // Los informes de fallos a Forge, apagados (Ana, 24-12-2026: "que no
+        // se envie nada a su servidor"). Desde #13459 su forge.app.Main arranca
+        // Sentry, que manda cada excepcion sin preguntar al jugador. Se le dice
+        // por su configuracion externa, que BugReporter.initSentry respeta.
+        // Lo vigila AdventureCheck.
+        System.setProperty("sentry.enabled", "false");
+    }
+
     private AdventureNeoMain() {
     }
 

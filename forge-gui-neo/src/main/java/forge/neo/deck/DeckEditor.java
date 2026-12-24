@@ -3828,6 +3828,7 @@ public final class DeckEditor {
         final String now = deck.getName();
         if (savedAs != null && !savedAs.equals(now) && format.storage().contains(savedAs)) {
             format.storage().delete(savedAs);
+            moveMarks(savedAs, now);
             // "Atraxa" -> "atraxa": en Windows los dos nombres son EL MISMO
             // fichero, asi que borrar el viejo se ha llevado el nuevo que se
             // acababa de escribir. Se vuelve a escribir.
@@ -3929,6 +3930,28 @@ public final class DeckEditor {
             n++;
         }
         return b + " (" + n + ")";
+    }
+
+    /**
+     * El bracket a mano y el "no para rivales" van por NOMBRE: al renombrar se
+     * van con el mazo, como en {@link DeckCollections#renameDeck}. En Quest y
+     * en draft no hay marcas.
+     */
+    private void moveMarks(final String from, final String to) {
+        final forge.neo.match.NeoFormat f = format instanceof forge.neo.match.NeoFormat n ? n
+                : format instanceof CollectionContext c ? c.getNeoFormat() : null;
+        if (f == null) {
+            return;
+        }
+        final Integer bracket = DeckBracket.marked(f, from);
+        if (bracket != null) {
+            DeckBracket.mark(f, from, null);
+            DeckBracket.mark(f, to, bracket);
+        }
+        if (RivalDecks.banned(f, from)) {
+            RivalDecks.ban(f, from, false);
+            RivalDecks.ban(f, to, true);
+        }
     }
 
     /** Si ya existe un mazo guardado con ese nombre en este formato. */

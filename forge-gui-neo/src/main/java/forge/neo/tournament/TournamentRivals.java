@@ -130,7 +130,9 @@ public final class TournamentRivals {
                 System.err.println("[neo] torneo: mazo descartado de la lista (" + d.getName() + "): " + e);
             }
         }
-        return out;
+        // Sin los que has marcado para que no le toquen a la IA; si lo estan
+        // todos los jugables, valen todos (forge.neo.deck.RivalDecks).
+        return forge.neo.deck.RivalDecks.allowedOrAll(format, out);
     }
 
     /**

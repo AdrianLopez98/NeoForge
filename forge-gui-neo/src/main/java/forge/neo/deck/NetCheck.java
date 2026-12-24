@@ -45,6 +45,12 @@ public final class NetCheck {
         everyFormatSurvivesItsNames();
         unsupportedDeckUrlIsRejected();
         oneDownloadedDeckIsDeleted();
+        archidektCustomCardsAreRead();
+        linkedArtFindsItsPrinting();
+        final String mine = System.getProperty("neo.deck.url");
+        if (mine != null) {
+            importForReal(mine);
+        }
         final boolean online = hasLine();
         if (online) {
             downloadBringsDecks();
@@ -226,6 +232,147 @@ public final class NetCheck {
     }
 
     // ---------------------------------------------------------------
+
+    /**
+     * Las cartas personalizadas de Archidekt (Discord, 24-12-2026), con un mazo
+     * inventado y sin red: entran por su nombre, cada una a su sitio, y las que
+     * no son de Magic se cuentan.
+     */
+    private static void archidektCustomCardsAreRead() {
+        final java.util.Map<String, Object> root = java.util.Map.of(
+                "categories", List.of(
+                        java.util.Map.of("name", "Maybeboard", "includedInDeck", false),
+                        java.util.Map.of("name", "Sideboard", "includedInDeck", false),
+                        java.util.Map.of("name", "Ramp", "includedInDeck", true)),
+                "customCards", List.of(
+                        custom("Atraxa, Praetors' Voice", 1, "Commander"),
+                        custom("sol  ring", 1, "Ramp"),
+                        custom("Gaea\u2019s Cradle", 1, "Ramp"),
+                        custom("Basilisk Gate (Serpentguard Gate)", 1, "Ramp"),
+                        custom("My Cool Ring (Arcane Signet)", 1, "Ramp"),
+                        custom("Fire // Ice", 1, "Ramp"),
+                        custom("Delver of Secrets", 1, "Ramp"),
+                        custom("Forest", 7, "Ramp"),
+                        custom("Lightning Bolt", 2, "Sideboard"),
+                        custom("Counterspell", 1, "Maybeboard"),
+                        custom("Neocheck the Invented", 1, "Ramp"),
+                        custom("Island", 0, "Ramp")));
+        final List<forge.deck.ArchidektCustomCards.Entry> read = forge.deck.ArchidektCustomCards.read(root);
+        check("personalizadas: las del maybeboard y las de cero no entran", read.size() == 10, read.size() + "");
+        final forge.deck.NeoDeckUrlLoader.Loaded got = forge.deck.NeoDeckUrlLoader.addCustom(new Deck("x"), read, "");
+        final Deck deck = got.deck();
+        check("personalizadas: el comandante, a la zona de mando",
+                deck.getCommanders().size() == 1, deck.getCommanders() + "");
+        check("personalizadas: el principal, por su nombre de verdad",
+                deck.getMain().countAll() == 13
+                        && List.of("Sol Ring", "Gaea's Cradle", "Basilisk Gate", "Arcane Signet", "Delver of Secrets", "Forest")
+                                .stream().allMatch(n -> deck.getMain().countByName(n) > 0),
+                deck.getMain().countAll() + ": " + deck.getMain());
+        check("personalizadas: el banquillo, al banquillo",
+                deck.has(forge.deck.DeckSection.Sideboard)
+                        && deck.get(forge.deck.DeckSection.Sideboard).countAll() == 2, "");
+        check("personalizadas: la inventada se dice",
+                got.unknown().equals(List.of("1 Neocheck the Invented")), got.unknown() + "");
+        check("un mazo sin personalizadas no cambia nada",
+                forge.deck.ArchidektCustomCards.read(java.util.Map.of("cards", List.of())).isEmpty(), "");
+    }
+
+    /**
+     * En que impresion cae cada dibujo ({@link LinkedArt.Printings}), sin red y
+     * con imagenes de mentira: una propia es de la IMPRESION, asi que no puede
+     * caer en una que uses en otro mazo ni donde pusiste una a mano.
+     */
+    private static void linkedArtFindsItsPrinting() {
+        final String base = "https://storage.googleapis.com/topdekt-user/images/uploads/";
+        final String a = base + "neocheck-a.png";
+        final String b = base + "neocheck-b.png";
+        final String deckUrl = "https://archidekt.com/decks/0/neocheck";
+        check("dibujos: solo se piden al almacen de Archidekt",
+                LinkedArt.isTrusted(a) && !LinkedArt.isTrusted("http" + a.substring(5))
+                        && !LinkedArt.isTrusted("https://storage.googleapis.com/otro/x.png")
+                        && !LinkedArt.isTrusted("https://storage.googleapis.com.example.com/topdekt-user/x.png")
+                        && !LinkedArt.isTrusted("https://storage.googleapis.com@example.com/topdekt-user/x.png")
+                        && !LinkedArt.isTrusted("https://192.168.1.1/topdekt-user/x.png")
+                        && !LinkedArt.isTrusted("nada de nada"), "");
+        final forge.item.PaperCard forest = forge.deck.ArchidektCustomCards.realCard("Forest");
+        final java.util.Set<String> both = java.util.Set.of(a, b);
+        final forge.util.storage.IStorage<Deck> decks = forge.neo.match.NeoFormat.COMMANDER.storage();
+        final Deck other = new Deck("neocheck otro mazo");
+        other.getMain().add(forest, 1);
+        final List<String> touched = new java.util.ArrayList<>();
+        try {
+            decks.add(other);
+            LinkedArt.Printings p = new LinkedArt.Printings(deckUrl, both, new Deck("x"));
+            final forge.item.PaperCard one = p.choose(forest, a, null);
+            final forge.item.PaperCard two = p.choose(forest, b, null);
+            check("dibujos: no en la impresion de otro mazo tuyo",
+                    !one.getImageKey(false).equals(forest.getImageKey(false)), one.getImageKey(false));
+            check("dibujos: dos dibujos de la misma carta, dos impresiones",
+                    !one.getImageKey(false).equals(two.getImageKey(false)), two.getImageKey(false));
+            check("dibujos: el mismo dibujo dos veces, la misma",
+                    p.choose(forest, a, null) == one && p.arts().size() == 2, p.arts().size() + "");
+            check("dibujos: sin dibujo o de otro sitio, la carta de siempre",
+                    p.choose(forest, null, null) == forest
+                            && p.choose(forest, "https://example.com/x.png", null) == forest, "");
+
+            final Deck deck = new Deck("x");
+            deck.getMain().add(one, 1);
+            check("dibujos: solo faltan los de cartas que estan en el mazo",
+                    LinkedArt.pending(p.arts(), deck).size() == 1 && LinkedArt.pending(p.arts(), null).size() == 2, "");
+            final byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0, 0, 0, 0, 0};
+            touched.add(one.getImageKey(false));
+            forge.neo.card.OwnImage.install(one.getImageKey(false), new java.io.ByteArrayInputStream(png), ".png");
+            forge.neo.card.OwnImage.link(one.getImageKey(false), a, deckUrl);
+            check("dibujos: el que ya esta puesto no se vuelve a pedir",
+                    LinkedArt.pending(p.arts(), deck).isEmpty(), "");
+
+            p = new LinkedArt.Printings(deckUrl, both, new Deck("x"));
+            check("dibujos: al actualizar cae en la misma impresion",
+                    p.choose(forest, a, null).getImageKey(false).equals(one.getImageKey(false)), "");
+            p = new LinkedArt.Printings(deckUrl, java.util.Set.of(b), new Deck("x"));
+            final forge.item.PaperCard changed = p.choose(forest, b, null);
+            check("dibujos: si cambia el dibujo, se cambia en la suya",
+                    changed.getImageKey(false).equals(one.getImageKey(false))
+                            && LinkedArt.pending(p.arts(), null).size() == 1, changed.getImageKey(false));
+
+            forge.neo.card.OwnImage.install(one.getImageKey(false), new java.io.ByteArrayInputStream(png), ".png");
+            check("dibujos: una puesta a mano despues no se pisa",
+                    LinkedArt.pending(p.arts(), null).isEmpty(), "");
+            p = new LinkedArt.Printings(deckUrl, both, new Deck("x"));
+            check("dibujos: ni se elige su impresion",
+                    !p.choose(forest, a, null).getImageKey(false).equals(one.getImageKey(false)), "");
+        } catch (final java.io.IOException e) {
+            check("dibujos: se pueden escribir", false, e.toString());
+        } finally {
+            decks.delete(other.getName());
+            touched.forEach(forge.neo.card.OwnImage::restore);
+        }
+    }
+
+    /** {@code -Dneo.deck.url=...}: importa ESE mazo de verdad, con sus dibujos. */
+    private static void importForReal(final String url) {
+        try {
+            final forge.deck.NeoDeckUrlLoader.Loaded got = forge.deck.NeoDeckUrlLoader.loadAll(url);
+            System.out.println("  " + got.deck().getName() + ": " + got.deck().getMain().countAll() + " en el principal, mando "
+                    + got.deck().getCommanders() + ", sin reconocer " + got.unknown().size());
+            final List<LinkedArt.Art> pending = LinkedArt.pending(got.art(), got.deck());
+            pending.forEach(x -> System.out.println("    " + x.key()));
+            final long t0 = System.currentTimeMillis();
+            final int done = LinkedArt.download(pending, (key, image, ext) ->
+                    forge.neo.card.OwnImage.install(key, new java.io.ByteArrayInputStream(image), ext) != null);
+            check("los dibujos de " + url, done == pending.size(),
+                    done + " de " + pending.size() + " en " + (System.currentTimeMillis() - t0) / 1000 + " s");
+            check("y la segunda vez no pide ninguno", LinkedArt.pending(
+                    forge.deck.NeoDeckUrlLoader.loadAll(url).art(), got.deck()).isEmpty(), "");
+        } catch (final java.io.IOException e) {
+            check("importar " + url, false, e.toString());
+        }
+    }
+
+    private static java.util.Map<String, Object> custom(final String name, final int quantity, final String category) {
+        return java.util.Map.of("quantity", quantity, "categories", List.of(category),
+                "card", java.util.Map.of("frontName", name));
+    }
 
     /**
      * Borrar UN mazo bajado (Discord, 04-11-2026), sin red: se deja un .dck en

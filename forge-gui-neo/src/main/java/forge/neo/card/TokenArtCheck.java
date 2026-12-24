@@ -29,6 +29,47 @@ final class TokenArtCheck {
     private TokenArtCheck() {
     }
 
+    /** Emblemas y cartas recordatorio (Discord, 24-12-2026): misma eleccion, otra seccion de Forge. */
+    private static void emblems(final BiConsumer<Boolean, String> check, final StaticData data) throws Exception {
+        for (final String[] c : new String[][] {{"Daretti, Scrap Savant", "emblem_daretti_scrap_savant", "4"},
+                {"Dovin Baan", "emblem_dovin_baan", "1"}, {"Palace Jailer", "monarch", "16"},
+                {"Frodo, Sauron's Bane", "the_ring", "1"}, {"Bonecrusher Giant", "adventure", "3"},
+                {"Tendershoot Dryad", "blessing", "8"}, {"Behold the Multiverse", "foretell", "2"},
+                {"Willbender", "morph", "5"}, {"Whisperwood Elemental", "manifest", "8"},
+                {"Seasoned Dungeoneer", "initiative", "1"}}) {
+            final PaperCard card = data.getCommonCards().getCard(c[0]);
+            final Map<String, CardView> all = card == null ? Map.of() : TokenArt.tokensOf(card);
+            final List<TokenArt.Printing> prints = TokenArt.printingsOf(c[1]);
+            check.accept(all.containsKey(c[1]) && prints.size() >= Integer.parseInt(c[2]), c[0] + ": " + all.keySet()
+                    + ", " + prints.size() + " artes de " + c[1]);
+            // La clave del motor (la que pinta la mesa) tiene que ser una de la lista.
+            final String engine = TokenKeys.complete(data.getOtherImageKey(c[1], card == null ? "" : card.getEdition()));
+            check.accept(TokenArt.find(prints, engine) != null, "  y la del motor esta entre ellas " + engine);
+            check.accept(engine.split("\\|").length == 3, "  con su numero, que sin el no se descarga");
+            final File file = File.createTempFile("neo-emblema", ".dck");
+            try {
+                final Deck deck = new Deck("prueba");
+                final TokenArt.Printing pick = prints.get(prints.size() - 1);
+                TokenArt.choose(deck, c[1], pick);
+                DeckSerializer.writeDeck(deck, file);
+                final Deck back = DeckSerializer.fromFile(file);
+                final PlayerView me = new PlayerView(1, new Tracker());
+                final CardView mine = all.get(c[1]);
+                mine.set(TrackableProperty.Owner, me);
+                TokenArt.play(back, me);
+                check.accept(pick.imageKey().equals(TokenArt.keyFor(mine, engine)) && pick.view() != null,
+                        "  elegido, guardado y leido, sale en la mesa " + TokenArt.keyFor(mine, engine));
+            } finally {
+                TokenArt.play(null, null);
+                file.delete();
+            }
+        }
+        final PaperCard bolt = data.getCommonCards().getCard("Lightning Bolt");
+        check.accept(TokenArt.tokensOf(bolt).isEmpty(), "una carta sin nada de eso no ofrece nada");
+        final PaperCard giant = data.getCommonCards().getCard("Bonecrusher Giant");
+        check.accept(CardTokens.emblemsOf(giant, false).isEmpty(), "y al ampliar una aventura no sale su recordatorio");
+    }
+
     static void run(final BiConsumer<Boolean, String> check) throws Exception {
         final StaticData data = StaticData.instance();
         final List<TokenArt.Printing> every = new ArrayList<>();
@@ -91,6 +132,8 @@ final class TokenArtCheck {
             check.accept(c0 != null && TokenArt.tokensOf(c0).containsKey(c[1]), c[0] + " crea " + c[1]
                     + (c0 == null ? " (no esta)" : " " + TokenArt.tokensOf(c0).keySet()));
         }
+
+        emblems(check, data);
 
         // La casilla "Automatico" ensenya la ficha con la clave del motor; tu imagen puesta ahi tiene que
         // caer en el fichero de una impresion de la lista, que es la que queda elegida (Android la busca asi).

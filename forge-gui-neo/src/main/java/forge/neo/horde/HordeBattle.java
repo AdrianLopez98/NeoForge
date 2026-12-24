@@ -160,7 +160,8 @@ public final class HordeBattle implements NeoGame.Seating {
     public static Deck randomAlly(final NeoFormat format, final Random random) {
         final List<Deck> stock = new ArrayList<>();
         final List<Deck> mine = new ArrayList<>();
-        for (final Deck d : format.decks()) {
+        // Sin los que has marcado para que no le toquen a la IA (RivalDecks).
+        for (final Deck d : forge.neo.deck.RivalDecks.allowedOrAll(format, format.decks())) {
             (format.isMine(d) ? mine : stock).add(d);
         }
         final List<Deck> from = stock.isEmpty() ? mine : stock;

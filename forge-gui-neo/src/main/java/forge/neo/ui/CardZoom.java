@@ -551,7 +551,11 @@ public final class CardZoom {
             return java.util.List.of();
         }
         final forge.item.PaperCard pc = TOKENS_PAPER.apply(card);
-        return pc == null ? java.util.List.of() : TOKENS.computeIfAbsent(pc, forge.neo.card.CardTokens::of);
+        return pc == null ? java.util.List.of() : TOKENS.computeIfAbsent(pc, p -> {
+            final java.util.List<CardView> all = new java.util.ArrayList<>(forge.neo.card.CardTokens.of(p));
+            all.addAll(forge.neo.card.CardTokens.emblemsOf(p, false));
+            return all;
+        });
     }
 
     /** Las fichas ya calculadas por carta: se pregunta en cada carta que pasa por la rueda. */
@@ -579,7 +583,8 @@ public final class CardZoom {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private static Region tokensBlock(final CardView card, final double width) {
-        return cardsBlock(tokensOf(card), "zoom.tokens", width);
+        final java.util.List<CardView> all = tokensOf(card);
+        return cardsBlock(all, all.stream().anyMatch(CardView::isEmblem) ? "zoom.tokensAndEmblems" : "zoom.tokens", width);
     }
 
     /** Una fila de cartas con su titulo, cada una ampliable: las fichas, el spellbook. */

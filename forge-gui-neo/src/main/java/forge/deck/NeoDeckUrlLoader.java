@@ -2,12 +2,14 @@ package forge.deck;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 import forge.deck.DeckRecognizer.Token;
 import forge.deck.DeckRecognizer.TokenType;
+import forge.item.PaperCard;
 
 /**
  * <b>Importar un mazo por enlace sin que una impresion rara lo tumbe.</b>
@@ -41,13 +43,30 @@ public final class NeoDeckUrlLoader {
     private NeoDeckUrlLoader() {
     }
 
+    /**
+     * Lo que trae un enlace.
+     *
+     * @param unknown las cartas personalizadas de Archidekt que no son ninguna
+     *                carta de Magic: no entran, y hay que decirlo
+     * @param art     los dibujos propios de las que si. Aqui no se baja ninguno:
+     *                se pregunta antes ({@link forge.neo.deck.LinkedArt#pending})
+     */
+    public record Loaded(Deck deck, List<String> unknown, List<forge.neo.deck.LinkedArt.Art> art) {
+    }
+
     /** El mazo de ese enlace (Moxfield, Archidekt, TappedOut, MTGGoldfish). */
     public static Deck load(final String deckUrl) throws IOException {
+        return loadAll(deckUrl).deck();
+    }
+
+    /** {@link #load}, con lo que no ha podido entrar. */
+    public static Loaded loadAll(final String deckUrl) throws IOException {
+        final String url = normalize(deckUrl);
+        final DeckUrlProvider provider = provider(url);
         try {
-            return DeckUrlLoader.load(deckUrl).getDeck();
+            final Deck deck = DeckUrlLoader.load(deckUrl).getDeck();
+            return addCustom(deck, customCards(provider, url), deckUrl);
         } catch (final IOException first) {
-            final String url = normalize(deckUrl);
-            final DeckUrlProvider provider = provider(url);
             if (provider == null) {
                 throw first;
             }
@@ -57,11 +76,62 @@ public final class NeoDeckUrlLoader {
             } catch (final IOException | RuntimeException again) {
                 throw first;
             }
-            return importLenient(remote, first);
+            // Antes que el mazo: si TODAS son personalizadas, para Forge no
+            // trae ninguna carta y eso es un fallo; para nosotros no.
+            final List<ArchidektCustomCards.Entry> custom = customCards(provider, url);
+            final Loaded loaded = addCustom(importLenient(remote, custom.isEmpty() ? first : null), custom, deckUrl);
+            if (isEmpty(loaded.deck())) {
+                throw first;
+            }
+            return loaded;
         }
     }
 
-    /** Lo de {@code DeckUrlLoader.importDeck}, quitando las impresiones que no conoce. */
+    /**
+     * Las personalizadas, con UNA peticion mas y solo si es de Archidekt. Si
+     * falla, el mazo se importa como siempre: nunca lo estropea.
+     */
+    private static List<ArchidektCustomCards.Entry> customCards(final DeckUrlProvider provider, final String url) {
+        if (!(provider instanceof ArchidektDeckUrlProvider)) {
+            return List.of();
+        }
+        try {
+            return ArchidektCustomCards.read(DeckUrlLoader.readJsonObject(
+                    "https://archidekt.com/api/decks/" + ArchidektDeckUrlProvider.getDeckId(url) + "/", "Archidekt"));
+        } catch (final IOException | RuntimeException e) {
+            System.out.println("[neo] sin las cartas personalizadas de " + url + ": " + e);
+            return List.of();
+        }
+    }
+
+    /** Mete en el mazo las que son cartas de verdad y apunta las que no. */
+    public static Loaded addCustom(final Deck deck, final List<ArchidektCustomCards.Entry> custom,
+                                   final String deckUrl) {
+        final java.util.Set<String> images = new java.util.HashSet<>();
+        custom.forEach(e -> images.add(e.front()));
+        final forge.neo.deck.LinkedArt.Printings printings =
+                new forge.neo.deck.LinkedArt.Printings(deckUrl, images, deck);
+        final List<String> unknown = new ArrayList<>();
+        for (final ArchidektCustomCards.Entry e : custom) {
+            final PaperCard card = ArchidektCustomCards.realCard(e.name());
+            if (card == null) {
+                unknown.add(e.quantity() + " " + e.name());
+            } else {
+                deck.getOrCreate(e.section()).add(printings.choose(card, e.front(), e.back()), e.quantity());
+            }
+        }
+        return new Loaded(deck, List.copyOf(unknown), printings.arts());
+    }
+
+    private static boolean isEmpty(final Deck deck) {
+        return deck.getMain().isEmpty() && !deck.has(DeckSection.Commander);
+    }
+
+    /**
+     * Lo de {@code DeckUrlLoader.importDeck}, quitando las impresiones que no
+     * conoce. Sin ninguna carta lanza {@code first}; con {@code first} null
+     * devuelve el mazo vacio.
+     */
     static Deck importLenient(final DeckUrlProvider.RemoteDeck remote, final IOException first)
             throws IOException {
         final DeckRecognizer recognizer = new DeckRecognizer();
@@ -81,7 +151,7 @@ public final class NeoDeckUrlLoader {
             }
             deck.getOrCreate(token.getTokenSection()).add(token.getCard(), token.getQuantity());
         }
-        if (deck.getMain().isEmpty() && !deck.has(DeckSection.Commander)) {
+        if (first != null && isEmpty(deck)) {
             throw first;
         }
         deck.setDeckFormat(remote.format());

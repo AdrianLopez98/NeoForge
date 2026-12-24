@@ -51,8 +51,43 @@ public final class TokenKeys {
         if (name.isEmpty()) {
             return imageKey;
         }
+        name = fixCase(name);
         final String set = SETS.computeIfAbsent(name, TokenKeys::newestSetListing);
         return set.isEmpty() ? imageKey : ImageKeys.TOKEN_PREFIX + name + "|" + set + back;
+    }
+
+    /**
+     * La clave con la que se BUSCA EN EL DISCO la cara de atras de una ficha
+     * (SinbadEV, Discord, 06-12-2026: el Pirexiano de Incubator, siempre sin
+     * imagen). El motor da {@code t:phyrexian|MOM|17$alt}; el descargador de
+     * Forge quita el {@code $alt} y guarda {@code MOM/17_phyrexian.jpg}, pero
+     * {@code ImageKeys.getImageFile} lo deja en el numero y busca
+     * {@code MOM/17$alt_phyrexian}: se bajaba y no se encontraba nunca.
+     *
+     * <p>Solo para buscar. Al PEDIRLA hace falta el {@code $alt}
+     * ({@link #complete}), que es lo que pide a Scryfall la cara de atras.
+     */
+    public static String fileKey(final String imageKey) {
+        final String key = complete(imageKey);
+        if (key == null || !key.startsWith(ImageKeys.TOKEN_PREFIX) || !key.endsWith(ImageKeys.BACKFACE_POSTFIX)) {
+            return key;
+        }
+        final String front = key.substring(0, key.length() - ImageKeys.BACKFACE_POSTFIX.length());
+        final int set = front.indexOf('|');
+        if (set < 0) {
+            return key;
+        }
+        // Con numero, el nombre ya es el de la otra cara. Sin el, "_back".
+        return front.indexOf('|', set + 1) >= 0 ? front
+                : front.substring(0, set) + "_back" + front.substring(set);
+    }
+
+    /**
+     * Unos pocos guiones escriben su emblema con mayuscula ("Emblem_dovin_baan")
+     * y las listas de Forge lo llevan en minuscula: salia sin imagen.
+     */
+    static String fixCase(final String name) {
+        return name.startsWith("Emblem_") ? name.toLowerCase(java.util.Locale.ROOT) : name;
     }
 
     private static String newestSetListing(final String tokenName) {
@@ -73,7 +108,18 @@ public final class TokenKeys {
                     best = e;
                 }
             }
-            return best == null ? "" : best.getCode();
+            if (best == null) {
+                return "";
+            }
+            if (!best.getTokens().get(tokenName).isEmpty()) {
+                return best.getCode();
+            }
+            // En [other] hace falta el numero: sin el, el descargador de Forge
+            // solo mira [tokens] y dice "No download URLs" (24-12-2026, el
+            // emblema de Daretti salia siempre en gris).
+            final java.util.Collection<String> numbers = TokenArt.othersOf(best, tokenName);
+            final String number = numbers.isEmpty() ? "" : numbers.iterator().next();
+            return number.isEmpty() ? best.getCode() : best.getCode() + "|" + number;
         } catch (final RuntimeException e) {
             return "";
         }

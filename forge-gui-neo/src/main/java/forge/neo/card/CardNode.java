@@ -2580,13 +2580,18 @@ public class CardNode extends StackPane {
      * resto de la carta.
      */
     public void setCommanderTax(final int tax) {
-        final int t = Math.max(0, tax);
+        final int t = tax;
         if (t == commanderTax) {
             return;
         }
         commanderTax = t;
-        taxBadge.setText("+" + t);
-        taxBadge.setVisible(t > 0);
+        taxBadge.setText(t > 0 ? "+" + t : String.valueOf(t));
+        // En negativo es una rebaja (Patient Shell, de Ascenso): azul.
+        taxBadge.getStyleClass().remove("card-commander-discount");
+        if (t < 0) {
+            taxBadge.getStyleClass().add("card-commander-discount");
+        }
+        taxBadge.setVisible(t != 0);
     }
 
     /**

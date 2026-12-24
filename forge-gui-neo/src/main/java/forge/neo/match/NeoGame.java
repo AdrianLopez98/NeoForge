@@ -484,7 +484,7 @@ public final class NeoGame {
         // ese fue el fallo de la primera version, que blindaba las partidas del
         // lobby y de la aventura y dejaba fuera las normales. Ver SafeAi.
         final Runnable rig = devExileCommander ? () -> exileCommander(match.getGame())
-                : devCommanderCasts > 0 ? () -> commanderCasts(match.getGame())
+                : devCommanderCasts > 0 || devCommanderCharges > 0 ? () -> commanderCasts(match.getGame())
                 : devPlayFromGraveyard != null ? () -> putInGraveyard(match.getGame())
                 : devSpeed > 0 ? () -> riggedSpeed(match.getGame())
                 : devFilterLand ? () -> riggedFilterLand(match.getGame())
@@ -856,6 +856,16 @@ public final class NeoGame {
         devCommanderCasts = n;
     }
 
+    /**
+     * Solo para PROBAR: y con <i>Patient Shell</i> y N cargas, o sea con la
+     * rebaja puesta ({@code --commander-charges=N}; se puede sumar a la otra).
+     */
+    private static volatile int devCommanderCharges;
+
+    public static void setDevCommanderCharges(final int n) {
+        devCommanderCharges = n;
+    }
+
     private static void commanderCasts(final forge.game.Game game) {
         if (game == null) {
             return;
@@ -863,6 +873,13 @@ public final class NeoGame {
         for (final forge.game.player.Player p : game.getPlayers()) {
             if (p.isAI()) {
                 continue;
+            }
+            if (devCommanderCharges > 0) {
+                forge.neo.ascent.AscentRelics.install();
+                put(game, p, forge.neo.ascent.AscentRelics.byId(
+                        forge.neo.ascent.AscentRelics.PATIENT_SHELL).getCardName(),
+                        forge.game.zone.ZoneType.Command);
+                p.addCounterInternal(forge.game.card.CounterEnumType.CHARGE, devCommanderCharges, p, false, null, null);
             }
             for (final forge.game.card.Card c : p.getCommanders()) {
                 System.out.println("  [dev] " + c + " ya lanzado " + devCommanderCasts + " veces");

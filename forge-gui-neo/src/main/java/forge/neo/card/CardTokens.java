@@ -71,21 +71,7 @@ public final class CardTokens {
         }
         final Set<String> scripts = new LinkedHashSet<>();
         final Set<String> named = new LinkedHashSet<>();
-        for (final ICardFace face : card.getRules().getAllFaces()) {
-            if (face == null) {
-                continue;
-            }
-            collect(face.getAbilities(), scripts, named);
-            collect(face.getTriggers(), scripts, named);
-            collect(face.getStaticAbilities(), scripts, named);
-            collect(face.getReplacements(), scripts, named);
-            collect(face.getKeywords(), scripts, named);
-            final List<String> vars = new ArrayList<>();
-            for (final Map.Entry<String, String> v : face.getVariables()) {
-                vars.add(v.getValue());
-            }
-            collect(vars, scripts, named);
-        }
+        collect(linesOf(card), scripts, named);
         final StaticData data = StaticData.instance();
         for (final String script : scripts) {
             try {
@@ -116,6 +102,114 @@ public final class CardTokens {
             }
         }
         return out;
+    }
+
+    /** Todos los renglones del guion, de todas sus caras. */
+    private static List<String> linesOf(final PaperCard card) {
+        final List<String> out = new ArrayList<>();
+        for (final ICardFace face : card.getRules().getAllFaces()) {
+            if (face == null) {
+                continue;
+            }
+            final List<Iterable<String>> parts = new ArrayList<>();
+            parts.add(face.getAbilities());
+            parts.add(face.getTriggers());
+            parts.add(face.getStaticAbilities());
+            parts.add(face.getReplacements());
+            parts.add(face.getKeywords());
+            for (final Iterable<String> part : parts) {
+                if (part != null) {
+                    part.forEach(out::add);
+                }
+            }
+            for (final Map.Entry<String, String> v : face.getVariables()) {
+                out.add(v.getValue());
+            }
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------
+    // Emblemas y cartas recordatorio (Discord, 24-12-2026: "can we get the same
+    // for emblems and/or reminder cards (The Ring, On an Adventure, etc.) too?")
+    // ---------------------------------------------------------------
+
+    private static final Pattern EMBLEM = Pattern.compile("(?:^|\\|)\\s*Name\\$\\s*(Emblem[^|]*)");
+    private static final Pattern EMBLEM_IMAGE = Pattern.compile("\\|\\s*Image\\$\\s*([^|]+)");
+    private static final Pattern EMBLEM_TEXT = Pattern.compile("emblem with \"(.+)\"");
+
+    /** Una carta recordatorio: como se reconoce en el guion, su imagen en Forge y el nombre que le pone el motor. */
+    private record Reminder(Pattern script, String image, String name, boolean shown) {
+    }
+
+    private static final List<Reminder> REMINDERS = List.of(
+            new Reminder(Pattern.compile("\\$\\s*RingTemptsYou\\b"), "the_ring", "The Ring", true),
+            new Reminder(Pattern.compile("\\$\\s*BecomeMonarch\\b"), "monarch", "The Monarch", true),
+            new Reminder(Pattern.compile("\\$\\s*TakeInitiative\\b"), "initiative", "The Initiative", true),
+            new Reminder(Pattern.compile("\\$\\s*Radiation\\b"), "radiation", "Radiation", true),
+            new Reminder(Pattern.compile("^Ascend\\b"), "blessing", "City's Blessing", true),
+            // Estas visten la carta boca abajo o de viaje: tienen arte que elegir,
+            // pero en la carta ampliada no explican nada.
+            new Reminder(Pattern.compile("^Foretell\\b"), "foretell", "Foretell", false),
+            new Reminder(Pattern.compile("^(?:Morph|Megamorph)\\b"), "morph", "Morph", false),
+            new Reminder(Pattern.compile("^Disguise\\b|\\$\\s*Cloak\\b"), "cloaked", "Cloaked", false),
+            new Reminder(Pattern.compile("\\$\\s*Manifest(?:Dread)?\\b"), "manifest", "Manifest", false));
+
+    /**
+     * Los emblemas que da esta carta y las cartas recordatorio que saca (el
+     * Anillo, el Monarca...), con la imagen que les pone el motor.
+     *
+     * @param all tambien las que solo visten otra carta (Morph, De aventura...):
+     *            para elegir su arte, no para ensenyarlas al ampliar
+     */
+    public static List<CardView> emblemsOf(final PaperCard card, final boolean all) {
+        final Map<String, CardView> out = new java.util.LinkedHashMap<>();
+        if (card == null || card.getRules() == null) {
+            return List.of();
+        }
+        final Map<String, String[]> found = new java.util.LinkedHashMap<>();
+        for (final String line : linesOf(card)) {
+            if (line == null) {
+                continue;
+            }
+            final Matcher m = EMBLEM.matcher(line);
+            if (m.find()) {
+                final String name = m.group(1).trim();
+                final Matcher image = EMBLEM_IMAGE.matcher(line);
+                final Matcher text = EMBLEM_TEXT.matcher(line);
+                // Igual que EffectEffect: la imagen dicha, o el nombre hecho clave.
+                found.putIfAbsent(TokenKeys.fixCase(image.find() ? image.group(1).trim()
+                        : name.toLowerCase(Locale.ROOT).replace(" \u2014 ", "_").replace(",", "").replace(" ", "_")),
+                        new String[] {name, text.find() ? text.group(1) : ""});
+            }
+            for (final Reminder r : REMINDERS) {
+                if ((all || r.shown()) && r.script().matcher(line).find()) {
+                    found.putIfAbsent(r.image(), new String[] {r.name(), ""});
+                }
+            }
+        }
+        if (all && card.getRules().getSplitType() == forge.card.CardSplitType.Adventure) {
+            found.putIfAbsent("adventure", new String[] {"On an Adventure", ""});
+        }
+        for (final Map.Entry<String, String[]> e : found.entrySet()) {
+            try {
+                out.put(e.getKey(), effectView(e.getValue()[0], e.getValue()[1], TokenKeys.complete(
+                        StaticData.instance().getOtherImageKey(e.getKey(), card.getEdition()))));
+            } catch (final RuntimeException ex) {
+                // Un guion raro no puede romper la carta ampliada.
+            }
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    /** Una carta suelta que solo tiene nombre, texto e imagen: un emblema no es de ningun papel. */
+    static CardView effectView(final String name, final String text, final String imageKey) {
+        final Card c = new Card(-1, null);
+        c.setName(name);
+        c.setEmblem(true);
+        c.setOracleText(text);
+        c.setImageKey(imageKey);
+        return c.getView();
     }
 
     private static void collect(final Iterable<String> lines, final Set<String> scripts, final Set<String> named) {

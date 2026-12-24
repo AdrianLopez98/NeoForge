@@ -194,6 +194,40 @@ public class TableScreen extends Pane {
      * "Repetir acciones": el bucle de las macros de Forge. Desde #13234
      * (11-12-2026) no hay boton de grabar: el motor apunta solo lo del turno.
      */
+    /**
+     * TU BANQUILLO (Discord, 24-12-2026: para los mazos de deseos). Aqui, en la
+     * columna de la esquina, y no como otro contador de la barra: lo usan
+     * pocos mazos y no puede quitarle sitio a la mesa. Solo sale si tu mazo
+     * lleva banquillo.
+     */
+    private final Button sideboardButton = new Button();
+    private PlayerView sideboardOwner;
+    private int sideboardGame = -1;
+
+    /**
+     * Cuantas cartas te quedan en el banquillo ({@code OwnSideboard}). Una vez
+     * que ha salido se queda toda la partida aunque los deseos lo vacien.
+     */
+    public void setSideboard(final PlayerView owner, final int size, final int gameId) {
+        sideboardOwner = owner;
+        if (size > 0) {
+            sideboardGame = gameId;
+        }
+        final boolean shown = size > 0 || sideboardGame == gameId;
+        if (shown) {
+            sideboardButton.setText(ZoneViewer.nameOf(forge.game.zone.ZoneType.Sideboard) + "  \u00b7  " + size);
+        }
+        if (sideboardButton.isVisible() != shown) {
+            sideboardButton.setVisible(shown);
+            requestLayout();
+        }
+    }
+
+    /** Para pulsarlo en las pruebas. */
+    public Button getSideboardButton() {
+        return sideboardButton;
+    }
+
     private final Button macroPlayButton = new Button(NeoText.get("macro.play"));
 
     /** "Scryfall nos ha limitado, vuelve en Ns." Ver {@link ImageCooldownBadge}. */
@@ -450,6 +484,10 @@ public class TableScreen extends Pane {
         promptBanner = new PromptBanner(cardWidth * 1.55);
         turnBanner = new TurnBanner();
         logButton.getStyleClass().add("log-button");
+        sideboardButton.getStyleClass().add("log-button");
+        sideboardButton.setFocusTraversable(false);
+        sideboardButton.setVisible(false);
+        sideboardButton.setOnAction(e -> showZone(sideboardOwner, forge.game.zone.ZoneType.Sideboard));
         macroPlayButton.getStyleClass().addAll("log-button", "macro-button");
         // Sin foco: el Espacio siguiente es un atajo de partida, no "pulsar esto".
         macroPlayButton.setFocusTraversable(false);
@@ -580,7 +618,7 @@ public class TableScreen extends Pane {
         // que crece al pasarle el raton se metia DEBAJO de el. Arriba da igual:
         // nada de la mano llega hasta alli.
         getChildren().addAll(opponentTabs, opponentBar, viewport, phaseRail,
-                selfBar, hand, commandZone, side, combatOverlay, impactLayer, attachFan, logButton, turnButton, viewButton, menuButton, chatButton, macroPlayButton, cooldownBadge,
+                selfBar, hand, commandZone, side, combatOverlay, impactLayer, attachFan, logButton, turnButton, viewButton, menuButton, chatButton, macroPlayButton, sideboardButton, cooldownBadge,
                 stackChip, promptBanner, notices, turnBanner, coinFlip, diceRoll, playerDetails, zoomBadge, macroBadge, spotlight,
                 handPeek, overlay, menuOverlay, zoomOverlay, curtain);
         curtain.getStyleClass().add("hotseat-curtain");
@@ -650,7 +688,7 @@ public class TableScreen extends Pane {
                 return;
             }
             if (!splitPeek && (isInside(t, overlay)
-                    || isInside(t, logButton) || isInside(t, turnButton) || isInside(t, viewButton) || isInside(t, menuButton)
+                    || isInside(t, logButton) || isInside(t, sideboardButton) || isInside(t, turnButton) || isInside(t, viewButton) || isInside(t, menuButton)
                     || isInside(t, chatButton)
                     || isZoneOpener(t))) {
                 return;
@@ -866,11 +904,8 @@ public class TableScreen extends Pane {
         // El boton del registro, en la esquina de abajo a la izquierda: es la
         // zona mas muerta de la mesa (la mano empieza mas a la derecha).
         final double lbW = logButton.prefWidth(-1);
-        final double lbH = logButton.prefHeight(lbW);
-        logButton.resizeRelocate(PAD, h - lbH - PAD, lbW, lbH);
         // Las macros, apiladas encima y del mismo ancho: una columna se lee
         // como un grupo, y a lo ancho se meterian en la mano.
-        double cornerTop = h - lbH - PAD;
         double mbW = Math.max(Math.max(lbW, chatButton.prefWidth(-1)),
                 macroPlayButton.prefWidth(-1));
         if (turnButton.isVisible()) {
@@ -879,28 +914,17 @@ public class TableScreen extends Pane {
         if (viewButton.isVisible()) {
             mbW = Math.max(mbW, viewButton.prefWidth(-1));
         }
+        if (sideboardButton.isVisible()) {
+            mbW = Math.max(mbW, sideboardButton.prefWidth(-1));
+        }
         // El de la pausa solo cuenta si esta puesto: si no, su texto ensancharia
         // la columna en los modos donde ni siquiera sale.
         if (menuButton.isVisible()) {
             mbW = Math.max(mbW, menuButton.prefWidth(-1));
         }
-        for (final Button b : List.of(turnButton, viewButton, menuButton, chatButton, macroPlayButton)) {
-            if (b.isVisible()) {
-                final double bh = b.prefHeight(mbW);
-                cornerTop -= bh + 4;
-                b.resizeRelocate(PAD, cornerTop, mbW, bh);
-            }
-        }
+        // Donde van, mas abajo (layoutCorner): hace falta el alto de la mano.
         combatOverlay.resizeRelocate(0, 0, w, h);
         impactLayer.resizeRelocate(0, 0, w, h);
-
-        // Encima del boton del registro: la misma esquina muerta, y solo
-        // aparece cuando hace falta.
-        if (cooldownBadge.isVisible()) {
-            final double cbW = cooldownBadge.prefWidth(-1);
-            final double cbH = cooldownBadge.prefHeight(cbW);
-            cooldownBadge.resizeRelocate(PAD, cornerTop - cbH - 6, cbW, cbH);
-        }
 
         // El cartel de turno, centrado y ARRIBA del todo del area de juego: en
         // el centro exacto taparia las criaturas justo cuando hay que mirarlas.
@@ -980,6 +1004,8 @@ public class TableScreen extends Pane {
         if (fixed + handH + minFields > h) {
             handH = Math.max(cardWidth * 0.7, h - fixed - minFields);
         }
+
+        layoutCorner(h, lbW, mbW, handH);
 
         final double fieldsH = Math.max(0, h - fixed - handH);
         // Con un rival, mitad y mitad. Con varios, la fila de arriba lleva
@@ -1194,6 +1220,85 @@ public class TableScreen extends Pane {
         spotlight.setHeight(y1 - y0);
         spotlight.setVisible(true);
     }
+
+    /** Los botones de la esquina, apretados: ver {@link #layoutCorner}. */
+    private static final javafx.css.PseudoClass TIGHT = javafx.css.PseudoClass.getPseudoClass("tight");
+
+    /**
+     * La columna de botones de la esquina, de abajo arriba. Flota sobre la
+     * franja de la mano y <b>no le quita ni un pixel a la mesa ni a la mano</b>.
+     *
+     * <p>Con el banquillo hay uno mas. Si asi la columna se saliera de la
+     * franja de la mano y tapara tu barra (en red a cuatro: chat, "Todos"...),
+     * se aprietan todos para que quepan. Pedido asi por Ana, 24-12-2026. Sin
+     * banquillo, exactamente como siempre.
+     */
+    private void layoutCorner(final double h, final double lbW, final double mbW, final double handH) {
+        // -Dneo.table.cornerTest=all enciende los siete: el peor caso (en red a cuatro).
+        if ("all".equals(System.getProperty("neo.table.cornerTest"))) {
+            viewButton.setText(NeoText.get("table.view.all"));
+            for (final Button b : List.of(viewButton, menuButton, chatButton)) {
+                b.setVisible(true);
+            }
+        }
+        final List<Button> column = new ArrayList<>();
+        for (final Button b : List.of(turnButton, viewButton, menuButton, chatButton, macroPlayButton, sideboardButton)) {
+            if (b.isVisible()) {
+                column.add(b);
+            }
+        }
+        final double lbH = logButton.prefHeight(lbW);
+        final double room = handH - PAD - 4;
+        double natural = lbH;
+        for (final Button b : column) {
+            natural += b.prefHeight(mbW) + 4;
+        }
+        // Ya apretados piden menos: se compara siempre con lo que piden sueltos.
+        if (!cornerTight) {
+            cornerNatural = natural;
+        }
+        final boolean tight = sideboardButton.isVisible() && Math.max(natural, cornerNatural) > room;
+        // Tambien si sigue apretada: puede haber salido un boton nuevo.
+        if (tight || cornerTight) {
+            cornerTight = tight;
+            logButton.pseudoClassStateChanged(TIGHT, tight);
+            for (final Button b : column) {
+                b.pseudoClassStateChanged(TIGHT, tight);
+            }
+        }
+        final double gap = tight ? 2 : 4;
+        final double each = tight ? (room - gap * column.size()) / (column.size() + 1) : 0;
+        final double logH = tight ? Math.min(lbH, each) : lbH;
+        double top = h - logH - PAD;
+        logButton.resizeRelocate(PAD, top, lbW, logH);
+        for (final Button b : column) {
+            final double bh = tight ? Math.min(b.prefHeight(mbW), each) : b.prefHeight(mbW);
+            top -= bh + gap;
+            b.resizeRelocate(PAD, top, mbW, bh);
+        }
+        // Encima de la columna: la misma esquina muerta, y solo aparece
+        // cuando hace falta.
+        if (cooldownBadge.isVisible()) {
+            final double cbW = cooldownBadge.prefWidth(-1);
+            final double cbH = cooldownBadge.prefHeight(cbW);
+            cooldownBadge.resizeRelocate(PAD, top - cbH - 6, cbW, cbH);
+        }
+        // -Dneo.table.cornerTest=true dice las medidas, para compararlas con y
+        // sin banquillo.
+        if (System.getProperty("neo.table.cornerTest") != null) {
+            final String now = String.format(java.util.Locale.ROOT, "[esquina] botones=%d%s arriba=%.0f franja de la mano=%.0f"
+                    + " mano=%.0f mesa=%.0f ancho=%.0f", column.size() + 1, tight ? " (apretados)" : "", top, h - handH,
+                    handH, viewport.getHeight(), mbW);
+            if (!now.equals(cornerSaid)) {
+                cornerSaid = now;
+                System.out.println(now);
+            }
+        }
+    }
+
+    private boolean cornerTight;
+    private double cornerNatural;
+    private String cornerSaid;
 
     private Region spotTarget(final String name) {
         if (name == null) {
@@ -3719,6 +3824,7 @@ public class TableScreen extends Pane {
         box.setPadding(new Insets(22, 26, 20, 26));
         box.setMaxWidth(Region.USE_PREF_SIZE);
         box.setMaxHeight(Region.USE_PREF_SIZE);
+        box.getProperties().put(ONLY_BUTTON, ok);
         menuOverlay.show(box);
     }
 
@@ -4213,6 +4319,37 @@ public class TableScreen extends Pane {
         }
         return overlay.getContent() instanceof ChoiceDialog<?> dialog && dialog.pressAuto();
     }
+
+    /**
+     * El boton de lo que haya delante, <b>solo si no hay otro</b>: "Entendido" en
+     * lo que se revela y en los avisos. Es el triangulo (Y) del mando (Discord,
+     * 24-12-2026: <i>"it would be nice if the Y button on controller also pressed
+     * the confirm/resolve button on these kinds of modals"</i>). Con dos botones
+     * no se toca nada: seria contestar al motor sin querer.
+     */
+    public boolean pressOnlyButton() {
+        if (zoomOverlay.isShowing()) {
+            return false;
+        }
+        if (menuOverlay.isShowing()) {
+            return menuOverlay.getContent() != null
+                    && menuOverlay.getContent().getProperties().get(ONLY_BUTTON)
+                            instanceof javafx.scene.control.Button b && press(b);
+        }
+        if (!overlay.isShowing() || overlay.isPeeking()) {
+            return false;
+        }
+        final Region content = overlay.getContent();
+        return content instanceof ChoiceDialog<?> choice ? choice.pressUnderstood()
+                : content instanceof ConfirmDialog confirm && confirm.pressOnly();
+    }
+
+    private static boolean press(final javafx.scene.control.Button b) {
+        b.fire();
+        return true;
+    }
+
+    private static final String ONLY_BUTTON = "neo-only-button";
 
     /** Lo que se CONSULTA (menu de pausa, carta ampliada) esta encima de la pregunta del motor. */
     public boolean isConsultShowing() {

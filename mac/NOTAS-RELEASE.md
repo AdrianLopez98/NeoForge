@@ -1,11 +1,13 @@
-**NeoForge para macOS 1.0.79 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.80 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Invita con un enlace**: tus amigos juegan desde el navegador, en el móvil o el ordenador, sin instalar nada. El mismo enlace vale en Neo Forge.
-- **Mando**: la palanca mueve el puntero y los botones son los clics. Viene apagado; se enciende en Ajustes → General. En Mac pide permiso para mover el puntero.
-- **Elige el arte de las fichas** de cada mazo, o ponles una imagen tuya.
-- **Rogue Commander**: se puede cambiar el arte de las cartas de la run, también el del comandante.
-- **Quest**: la funda de un mazo se guarda al cerrar el juego.
+- **Límite de fichas por jugador**, opcional y apagado de fábrica.
+- **Reliquia nueva de Ascenso**, *Patient Shell*.
+- **Importar de Archidekt**: entran también las cartas personalizadas, con sus dibujos si quieres.
+- **Tu banquillo, a un clic** durante la partida.
+- **Elige el arte de los emblemas** y las cartas recordatorio.
+- **Mazos que no les tocan a los rivales al azar.**
+- Dos ajustes para ordenadores justos: deshacer y cuánto piensa la IA.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:

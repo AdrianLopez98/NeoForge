@@ -429,6 +429,20 @@ public class PromptBanner extends VBox {
      */
     public void showAlert(final String message, final String okLabel, final Runnable onContinue,
                           final int seconds) {
+        showAlert(null, message, okLabel, onContinue, seconds);
+    }
+
+    /**
+     * El aviso <b>con la carta delante</b>, como el cartel del stack pero con su
+     * boton. Discord, 24-12-2026: <i>"Would it be possible to combine these two
+     * popups? ... I cannot read the cards fast enough before the popup naturally
+     * disappears"</i>. Lo que paraba la partida era solo texto, y la carta salia
+     * despues, en el cartel que se va solo.
+     *
+     * @param source la carta, o null para el aviso de solo texto
+     */
+    public void showAlert(final CardView source, final String message, final String okLabel,
+                          final Runnable onContinue, final int seconds) {
         stopCountdown();
         if (message == null || message.isBlank()) {
             hide();
@@ -438,7 +452,7 @@ public class PromptBanner extends VBox {
         final String label = withKey(okLabel == null || okLabel.isBlank()
                 ? NeoText.get("banner.understood") : okLabel);
         ok.setText(label);
-        layoutContent(null, message, true);
+        layoutContent(source, message, true);
         if (seconds > 0) {
             final int[] left = {seconds};
             ok.setText(label + " · " + left[0]);
@@ -534,6 +548,11 @@ public class PromptBanner extends VBox {
 
     public boolean isAlerting() {
         return onOk != null;
+    }
+
+    /** true si el cartel lleva una carta delante (el piloto de pruebas, {@code -Dneo.alert.stay}). */
+    public boolean showsCard() {
+        return isVisible() && body.getChildren().contains(card);
     }
 
     private void layoutContent(final CardView source, final String message,

@@ -263,8 +263,8 @@ public final class WebGateCheck {
 
     /** Huellas de los originales copiados. Al volver a copiarlos, reponer los bloques NEOFORGE y poner estas. */
     private static final java.util.Map<String, String> SHADOWS = java.util.Map.of(
-            "WebHub", "6806f821506522681fe9fcc3a8ae8f11f34a3bc3493915e6f300de88fbbdafb8",
-            "WebServer", "ae4fbdfa3af9eb8888fa200934b333ad722bb28440648758648b820678d1086f");
+            "WebHub", "2b7a422b806ab92853e8b74233001f9084d58ce9b53efa6c95aba6911ede6dd5",
+            "WebServer", "86bb163b0eaae563141c916c2385dde52ef9ca725d355fd2133f04a1344a5a2b");
 
     /** Las dos copias de Forge siguen al dia y se cargan las nuestras. Ver {@code forge.web.NeoGate}. */
     private static void shadowsAreFresh() {

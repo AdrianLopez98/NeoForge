@@ -739,11 +739,15 @@ et}) y no se tocan.
         final Thread t = new Thread(() -> {
             forge.neo.deck.DeckImportNew.Result r = null;
             List<String> unknown = List.of();
+            List<forge.neo.deck.LinkedArt.Art> art = List.of();
             String failure = null;
             try {
                 Deck loaded;
                 if (url) {
-                    loaded = forge.deck.NeoDeckUrlLoader.load(text);
+                    final forge.deck.NeoDeckUrlLoader.Loaded all = forge.deck.NeoDeckUrlLoader.loadAll(text);
+                    loaded = all.deck();
+                    unknown = all.unknown();
+                    art = all.art();
                 } else {
                     final forge.neo.deck.DeckImporter.Result parsed =
                             forge.neo.deck.DeckImporter.importCommander(text, fallback);
@@ -758,6 +762,7 @@ et}) y no se tocan.
             }
             final forge.neo.deck.DeckImportNew.Result got = r;
             final List<String> lost = unknown;
+            final List<forge.neo.deck.LinkedArt.Art> drawings = art;
             final String why = failure;
             javafx.application.Platform.runLater(() -> {
                 importing = false;
@@ -768,47 +773,61 @@ et}) y no se tocan.
                             + (why == null ? NeoText.get("deck.import.failed.detail") : why));
                     return;
                 }
-                if (got.saved() == null) {
-                    // Lleva algo que no vale: al constructor, con la lista dentro.
-                    if (onEditImported != null) {
-                        onEditImported.accept(got.editor());
-                        Toast.show(NeoText.get("home.import.fix", got.editor().getName()));
-                    } else {
-                        showProblem(got.editor().blockingProblem());
-                    }
-                    return;
-                }
-                final Deck saved = got.saved();
-                if (inCollection != null) {
-                    collections.computeIfAbsent(inCollection, k -> new ArrayList<>()).add(saved);
-                    decks.add(saved);
-                } else {
-                    reloadMine();
-                    if (showing != Tab.MINE) {
-                        showing = Tab.MINE;
-                        collection = null;
-                        markTabs();
-                    }
-                }
-                retitleTabs();
-                pager.reset();
-                fillGrid();
-                select(findSame(saved));
-                if (lost.isEmpty()) {
-                    Toast.show(NeoText.get("home.import.done", saved.getName(), got.added()));
-                } else {
-                    final StringBuilder sb = new StringBuilder(
-                            NeoText.get("home.import.done", saved.getName(), got.added()));
-                    sb.append("\n\n").append(NeoText.get("deck.import.unknown", lost.size())).append(':');
-                    for (int i = 0; i < Math.min(15, lost.size()); i++) {
-                        sb.append("\n  ").append(lost.get(i));
-                    }
-                    showProblem(sb.toString());
-                }
+                LinkedArtOffer.then(overlay, drawings,
+                        got.saved() != null ? got.saved() : got.editor().getDeck(),
+                        () -> finishImport(got, lost, inCollection));
             });
         }, "neo-home-import");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** El mazo importado, a la rejilla (o al editor si le falta algo). */
+    private void finishImport(final forge.neo.deck.DeckImportNew.Result got, final List<String> lost,
+                              final String inCollection) {
+        if (got.saved() == null) {
+            // Lleva algo que no vale: al constructor, con la lista dentro.
+            if (onEditImported != null) {
+                onEditImported.accept(got.editor());
+                Toast.show(NeoText.get("home.import.fix", got.editor().getName())
+                        + (lost.isEmpty() ? "" : "\n" + NeoText.get("deck.import.unknown", lost.size())
+                                + ": " + String.join(", ", lost.subList(0, Math.min(5, lost.size())))));
+            } else {
+                showProblem(got.editor().blockingProblem());
+            }
+            return;
+        }
+        final Deck saved = got.saved();
+        if (inCollection != null) {
+            collections.computeIfAbsent(inCollection, k -> new ArrayList<>()).add(saved);
+            decks.add(saved);
+        } else {
+            reloadMine();
+            if (showing != Tab.MINE) {
+                showing = Tab.MINE;
+                collection = null;
+                markTabs();
+            }
+        }
+        retitleTabs();
+        pager.reset();
+        fillGrid();
+        select(findSame(saved));
+        if (lost.isEmpty()) {
+            Toast.show(NeoText.get("home.import.done", saved.getName(), got.added()));
+        } else {
+            showProblem(withLost(NeoText.get("home.import.done", saved.getName(), got.added()), lost));
+        }
+    }
+
+    /** Un aviso, con las cartas de la lista que no han entrado debajo. */
+    private static String withLost(final String done, final List<String> lost) {
+        final StringBuilder sb = new StringBuilder(done);
+        sb.append("\n\n").append(NeoText.get("deck.import.unknown", lost.size())).append(':');
+        for (int i = 0; i < Math.min(15, lost.size()); i++) {
+            sb.append("\n  ").append(lost.get(i));
+        }
+        return sb.toString();
     }
 
     /** El objeto de la lista que es este mazo (reloadMine los cambia por los del almacen). */
@@ -880,14 +899,16 @@ et}) y no se tocan.
         refreshUpdateLink();
         final forge.neo.deck.DeckContext where = contextFor(deck);
         final Thread t = new Thread(() -> {
-            Deck loaded = null;
+            forge.deck.NeoDeckUrlLoader.Loaded all = null;
             String failure = null;
             try {
-                loaded = forge.deck.NeoDeckUrlLoader.load(url);
+                all = forge.deck.NeoDeckUrlLoader.loadAll(url);
             } catch (final java.io.IOException | RuntimeException e) {
                 failure = forge.neo.deck.DeckUrlFailure.explain(url, e.getMessage());
             }
-            final Deck got = loaded;
+            final Deck got = all == null ? null : all.deck();
+            final List<String> lost = all == null ? List.of() : all.unknown();
+            final List<forge.neo.deck.LinkedArt.Art> drawings = all == null ? List.of() : all.art();
             final String why = failure;
             javafx.application.Platform.runLater(() -> {
                 updatingLink = false;
@@ -915,7 +936,14 @@ et}) y no se tocan.
                 replaceDeck(deck, r.saved());
                 select(r.saved());
                 fillGrid();
-                Toast.show(NeoText.get("home.updateLink.done", r.saved().getName(), r.added()));
+                LinkedArtOffer.then(overlay, drawings, r.saved(), () -> {
+                    final String done = NeoText.get("home.updateLink.done", r.saved().getName(), r.added());
+                    if (lost.isEmpty()) {
+                        Toast.show(done);
+                    } else {
+                        showProblem(withLost(done, lost));
+                    }
+                });
             });
         }, "neo-update-link");
         t.setDaemon(true);
@@ -1694,6 +1722,9 @@ et}) y no se tocan.
                         forge.neo.deck.DeckBracket.marked(format, deck) != null,
                         anchor -> showBracketMenu(deck, anchor));
             }
+            if (forge.neo.deck.RivalDecks.banned(format, deck)) {
+                tile.setRivalBanned();
+            }
             tile.setOnMouseClicked(e -> {
                 select(deck);
                 // Doble click = elegir y empezar, como en cualquier lanzador.
@@ -1720,7 +1751,8 @@ et}) y no se tocan.
             // (Discord, 21 y 22-11-2026). Duplicar vale tambien para uno de
             // Forge (la copia va a "Mis mazos"); renombrar y notas, solo los
             // tuyos. Nada de esto en draft y sellado (no hay colecciones).
-            if (canRename(deck) || canDuplicate(deck) || canCompare(deck)) {
+            if (canRename(deck) || canDuplicate(deck) || canCompare(deck)
+                    || forge.neo.deck.DeckCollections.isSupported(format)) {
                 tile.setOnMore(anchor -> {
                     select(deck);
                     showMoreMenu(deck, anchor);
@@ -1786,6 +1818,27 @@ et}) y no se tocan.
      */
     private void maybeShowDeleteTest() {
         maybeImportTest();
+        // -Dneo.home.drawTest=N: sortea N veces los rivales por el camino de
+        // JUGAR y dice cuantos mazos distintos salen y cuantos estan vetados
+        // (forge.neo.deck.RivalDecks). No empieza ninguna partida.
+        final int draws = Integer.getInteger("neo.home.drawTest", 0);
+        if (draws > 0) {
+            final java.util.Set<String> seen = new java.util.TreeSet<>();
+            int banned = 0;
+            int missing = 0;
+            for (int i = 0; i < draws; i++) {
+                for (final Deck d : resolvedOpponentDecks()) {
+                    if (d == null) {
+                        missing++;
+                        continue;
+                    }
+                    seen.add(d.getName());
+                    banned += forge.neo.deck.RivalDecks.banned(format, d) ? 1 : 0;
+                }
+            }
+            System.out.println("[sorteo] " + draws + " veces: distintos=" + seen.size() + " vetados=" + banned
+                    + " sin mazo=" + missing + (seen.size() <= 5 ? " " + seen : ""));
+        }
         // -Dneo.home.renameTo=X (con -Dneo.home.renameAt=ms, 1500 si no):
         // renombra el mazo elegido a X por el mismo camino que el OK del
         // dialogo. SOLO con un -Dneo.dataDir de prueba: cambia el disco.
@@ -1864,7 +1917,18 @@ et}) y no se tocan.
                     final javafx.scene.Node b = t == null ? null : t.lookup("#deck-tile-more");
                     if (b != null) {
                         b.setVisible(true);
-                        showMoreMenu(selected, b);
+                        final javafx.scene.control.ContextMenu open = showMoreMenu(selected, b);
+                        // -Dneo.home.moreMenuFire=ID: pulsa esa opcion (deck-rival-ban).
+                        final String fire = System.getProperty("neo.home.moreMenuFire");
+                        for (final javafx.scene.control.MenuItem it : List.copyOf(open.getItems())) {
+                            if (fire != null && fire.equals(it.getId())) {
+                                System.out.println("[menu] pulso: " + it.getText());
+                                it.fire();
+                                open.hide();
+                                System.out.println("[menu] vetado ahora: "
+                                        + forge.neo.deck.RivalDecks.banned(format, selected));
+                            }
+                        }
                     }
                 }
             });
@@ -1950,7 +2014,7 @@ et}) y no se tocan.
      * El menu de "Mas..." de una baldosa: Renombrar, Duplicar y Notas. Lo que
      * no aplica a ese mazo no sale (un preconstruido de Forge solo se duplica).
      */
-    private void showMoreMenu(final Deck deck, final javafx.scene.Node anchor) {
+    private javafx.scene.control.ContextMenu showMoreMenu(final Deck deck, final javafx.scene.Node anchor) {
         final javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
         menu.getStyleClass().add("card-menu");
         if (canRename(deck)) {
@@ -1977,7 +2041,21 @@ et}) y no se tocan.
             compare.setOnAction(e -> askCompare(deck));
             menu.getItems().add(compare);
         }
+        if (forge.neo.deck.DeckCollections.isSupported(format)) {
+            // Que la IA no lo saque al azar. Tambien en los de Forge y los de
+            // internet, que son los que mas se repiten.
+            final boolean banned = forge.neo.deck.RivalDecks.banned(format, deck);
+            final javafx.scene.control.MenuItem ban = new javafx.scene.control.MenuItem(
+                    NeoText.get("deck.rivalBan") + (banned ? "  \u2713" : ""));
+            ban.setId("deck-rival-ban");
+            ban.setOnAction(e -> {
+                forge.neo.deck.RivalDecks.ban(format, deck.getName(), !banned);
+                fillGrid();
+            });
+            menu.getItems().add(ban);
+        }
         menu.show(anchor, javafx.geometry.Side.BOTTOM, 0, 4);
+        return menu;
     }
 
     /** Si hay con que compararlo: cualquier mazo, mientras haya otro (DeckDiffView). */
@@ -2922,9 +3000,13 @@ et}) y no se tocan.
         // 505 preconstruidos de Estandar que trae Forge, 392 son de antes de
         // 2018, asi que un sorteo plano saca casi siempre un rival de hace
         // veinte anyos y con escaneos que a tamanyo de mesa no se leen.
+        // Menos los que has marcado para que no les toquen (Discord, 24-12-2026:
+        // "blacklist decks from the ai's random pool"). Sin ninguno marcado es
+        // la misma lista. Solo el azar: elegido a mano sigue saliendo.
+        final List<Deck> bag = forge.neo.deck.RivalDecks.allowedOrAll(format, decks);
         final List<Deck> pool = NeoSettings.getBool(NeoSettings.MODERN_RIVALS, true)
-                ? forge.neo.deck.DeckAge.shuffleFavouringModern(decks, new java.util.Random())
-                : new ArrayList<>(decks);
+                ? forge.neo.deck.DeckAge.shuffleFavouringModern(bag, new java.util.Random())
+                : new ArrayList<>(bag);
         if (!NeoSettings.getBool(NeoSettings.MODERN_RIVALS, true)) {
             java.util.Collections.shuffle(pool);
         }
@@ -2948,9 +3030,10 @@ et}) y no se tocan.
             }
             // Al azar DE UNA LISTA (tus mazos, los de Forge, los de internet o
             // una coleccion): el sorteo, dentro de ella. Si se ha quedado vacia
-            // (borrada o sin mazos), cae al azar de siempre.
+            // (borrada, sin mazos o con todos marcados), cae al azar de siempre.
             final String poolKey = opponentPools.get(i);
-            final List<Deck> fromPool = poolKey == null ? null : poolOf(poolKey);
+            final List<Deck> fromPool = poolKey == null ? null
+                    : forge.neo.deck.RivalDecks.allowed(format, poolOf(poolKey));
             if (fromPool != null && !fromPool.isEmpty()) {
                 // Los de Forge, como el azar de siempre: los modernos antes si
                 // el ajuste lo pide (ver DeckAge). Los tuyos, tal cual.

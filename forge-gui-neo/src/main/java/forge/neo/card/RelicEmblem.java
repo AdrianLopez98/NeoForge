@@ -201,6 +201,7 @@ public final class RelicEmblem {
         put("mossgrown_sigil", Motif.SIGIL, Accent.NATURE);
         put("shattering_ward", Motif.WARD);
         put("gilded_gear", Motif.GEAR, Accent.GILDED);
+        put("patient_shell", Motif.SHELL, Accent.NATURE);
         put("hungering_skull", Motif.SKULL, Accent.BLOOD);
         put("glass_wings", Motif.WINGS, Accent.ICE);
         put("bloodsworn_blade", Motif.BLADE, Accent.BLOOD);

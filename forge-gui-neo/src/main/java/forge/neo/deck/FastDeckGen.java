@@ -4,6 +4,7 @@ import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.ObjectInputStream;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -91,6 +92,7 @@ public final class FastDeckGen {
                 final HashMap<String, List<Map.Entry<PaperCard, Integer>>> map =
                         read(CardThemedMatrixIO.getMatrixFile(name));
                 if (map != null) {
+                    share(map);
                     CardRelationMatrixGenerator.cardPools.put(name, map);
                 } else {
                     CardRelationMatrixGenerator.initializeFormat(f);
@@ -118,6 +120,37 @@ public final class FastDeckGen {
             System.err.println("[neo] deckgen: " + e);
         }
         System.out.println("        deck generator: " + (System.currentTimeMillis() - t0) + " ms");
+    }
+
+    /**
+     * Lo que se repite, una sola vez en memoria (24-12-2026, medido en una
+     * partida: 39 MB de tablas). El fichero trae medio millon de parejas
+     * carta-numero, con un objeto para cada numero aunque se repitan, y una
+     * copia de cada carta que ya esta en el catalogo. Mismas listas, mismo orden
+     * y objetos {@code equals}: los mazos salen identicos ({@code deckgencheck}
+     * los compara con los de la tabla que lee Forge, carta por carta).
+     */
+    static void share(final Map<String, List<Map.Entry<PaperCard, Integer>>> map) {
+        final Map<PaperCard, PaperCard> cards = new HashMap<>();
+        final Map<Integer, Integer> numbers = new HashMap<>();
+        for (final List<Map.Entry<PaperCard, Integer>> list : map.values()) {
+            for (int i = 0; i < list.size(); i++) {
+                final Map.Entry<PaperCard, Integer> e = list.get(i);
+                final Integer number = numbers.computeIfAbsent(e.getValue(), v -> v);
+                final PaperCard card = cards.computeIfAbsent(e.getKey(), FastDeckGen::ofCatalogue);
+                list.set(i, new AbstractMap.SimpleEntry<>(card, number));
+            }
+            if (list instanceof ArrayList<?> array) {
+                array.trimToSize();
+            }
+        }
+    }
+
+    /** La misma impresion del catalogo si es igual en todo; si no, la que venia. */
+    private static PaperCard ofCatalogue(final PaperCard card) {
+        final PaperCard own = FModel.getMagicDb().getCommonCards()
+                .getCard(card.getName(), card.getEdition(), card.getArtIndex());
+        return card.equals(own) && card.getRules() == own.getRules() && card.getRarity() == own.getRarity() ? own : card;
     }
 
     @SuppressWarnings("unchecked")

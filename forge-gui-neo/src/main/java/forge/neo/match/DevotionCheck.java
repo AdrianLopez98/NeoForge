@@ -196,6 +196,7 @@ public final class DevotionCheck {
     private static void play(final String title, final String permanent, final String inHand,
                              final boolean probeEngine) {
         System.out.println("  Mesa: " + title);
+        waitForPreviousGame();
         HiddenMana.resetForTest(probeEngine);
         final TutorialLesson lesson = new TutorialLesson("devotion", Arrays.asList(
                 "turn=3", "activeplayer=human", "activephase=MAIN1",
@@ -214,6 +215,7 @@ public final class DevotionCheck {
     /** El rival con un removal en el stack contra la criatura de fuerza 7 del jugador. */
     private static void stack(final String title, final String hand) {
         System.out.println("  Mesa: " + title);
+        waitForPreviousGame();
         HiddenMana.resetForTest(false);
         TargetedRebate.resetForTest();
         final TutorialLesson lesson = new TutorialLesson("devotion", Arrays.asList(
@@ -235,6 +237,7 @@ public final class DevotionCheck {
     private static void table(final String title, final String battlefield, final String hand,
                               final String graveyard, final boolean probeEngine, final String... extra) {
         System.out.println("  Mesa: " + title);
+        waitForPreviousGame();
         HiddenMana.resetForTest(probeEngine);
         final List<String> state = new java.util.ArrayList<>(Arrays.asList(
                 "turn=3", "activeplayer=human", "activephase=MAIN1",
@@ -250,6 +253,36 @@ public final class DevotionCheck {
         final TutorialLesson lesson = new TutorialLesson("devotion", state, List.of());
         NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()),
                 NeoMatchUI.Mode.AUTO_PLAY, SECONDS, null, false, null);
+    }
+
+    /**
+     * Que la mesa anterior haya terminado de verdad. {@code playTutorial} deja
+     * de esperar a los {@link #SECONDS}, pero en un PC cargado la partida sigue
+     * jugando sola por debajo y apuntaba SU veredicto en la mesa siguiente
+     * (rojo intermitente del 22 y el 23-12-2026: "devocion cero" con el Lotus
+     * de la mesa de Gisa, y dos GAME OVER en el mismo registro).
+     */
+    private static void waitForPreviousGame() {
+        final long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(90);
+        while (System.nanoTime() < until && aGameIsRunning()) {
+            try {
+                Thread.sleep(100);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    private static boolean aGameIsRunning() {
+        for (final StackTraceElement[] stack : Thread.getAllStackTraces().values()) {
+            for (final StackTraceElement e : stack) {
+                if ("forge.game.Match".equals(e.getClassName()) && "startGame".equals(e.getMethodName())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void check(final boolean ok, final String what) {

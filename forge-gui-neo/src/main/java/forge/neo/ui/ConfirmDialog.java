@@ -95,6 +95,15 @@ public class ConfirmDialog extends VBox implements NumberedChoice {
         return index >= 0 && index < options.size() ? options.get(index) : null;
     }
 
+    /** Pulsa su boton si solo tiene uno: con dos ya es una pregunta. */
+    public boolean pressOnly() {
+        if (options.size() != 1 || options.get(0).isDisabled()) {
+            return false;
+        }
+        options.get(0).fire();
+        return true;
+    }
+
     /**
      * Un mensaje largo va dentro de un visor con tope de alto.
      *

@@ -233,6 +233,9 @@ public final class DuelControls {
             currentUi.undoLast();
             return;
         }
+        if (pad == forge.neo.pad.PadAction.PASS && table.pressOnlyButton()) {
+            return;
+        }
         run(pad == forge.neo.pad.PadAction.PASS ? NeoShortcuts.Action.PASS_PRIORITY
                 : NeoShortcuts.Action.GAME_LOG, table, currentUi);
     }

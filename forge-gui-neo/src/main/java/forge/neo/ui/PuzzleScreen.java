@@ -34,11 +34,13 @@ public class PuzzleScreen extends BorderPane {
                         final Runnable onBack) {
         getStyleClass().addAll("table-root", "home");
 
+        final long solved = puzzles.stream().filter(Puzzle::getCompleted).count();
         final Label title = new Label(NeoText.get("puzzles.title"));
         title.getStyleClass().add("home-title");
         final Label subtitle = new Label(puzzles.isEmpty()
                 ? NeoText.get("puzzles.none")
-                : NeoText.get("puzzles.count", puzzles.size()));
+                : NeoText.get("puzzles.count", puzzles.size())
+                        + (solved > 0 ? "   ·   \u2713 " + solved : ""));
         subtitle.getStyleClass().add("home-subtitle");
         final VBox header = new VBox(2, title, subtitle);
         header.setAlignment(Pos.CENTER);
@@ -64,7 +66,18 @@ public class PuzzleScreen extends BorderPane {
             goal.getStyleClass().add("mode-tile-desc");
             goal.setWrapText(true);
 
-            final VBox row = new VBox(2, name, goal);
+            // La marca de resuelto (Discord, 24-12-2026): hasta ahora solo se
+            // iban al final de la lista, sin decir por que.
+            final VBox texts = new VBox(2, name, goal);
+            HBox.setHgrow(texts, Priority.ALWAYS);
+            final HBox row = new HBox(14, texts);
+            row.setAlignment(Pos.CENTER_LEFT);
+            if (puzzle.getCompleted()) {
+                final Label done = new Label("\u2713");
+                done.getStyleClass().add("puzzle-done");
+                done.setMinWidth(Region.USE_PREF_SIZE);
+                row.getChildren().add(done);
+            }
             row.getStyleClass().add("puzzle-row");
             row.setPadding(new Insets(10, 16, 10, 16));
             row.setMaxWidth(Double.MAX_VALUE);

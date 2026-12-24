@@ -1350,7 +1350,8 @@ public final class NeoLobby {
         }
         final List<Deck> stock = new ArrayList<>();
         final List<Deck> any = new ArrayList<>();
-        for (final Deck d : format.decks()) {
+        // Sin los que has marcado para que no le toquen a la IA (RivalDecks).
+        for (final Deck d : forge.neo.deck.RivalDecks.allowedOrAll(format, format.decks())) {
             any.add(d);
             if (!format.isMine(d)) {
                 stock.add(d);

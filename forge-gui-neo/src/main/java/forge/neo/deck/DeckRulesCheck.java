@@ -70,6 +70,7 @@ public final class DeckRulesCheck {
         generatedDeckFitsTheCommandZone();
         generatesARandomOpponentDeck();
         unfinishedDecksAreNotRivals();
+        bannedDecksAreNotRivals();
         adventureIgnoresTheBanList();
         newestFirstOrdersByAcquisition();
         adventureOffersTheFiveBasics();
@@ -2378,6 +2379,109 @@ public final class DeckRulesCheck {
         // por arrastre: un fallo de verdad contado tres veces.
         if (problem == null) {
             generatedDecksDropGleemox(generated);
+        }
+    }
+
+    /**
+     * Los que has marcado para que no les toquen a los rivales (Discord,
+     * 24-12-2026: "blacklist decks from the ai's random pool"). Con los
+     * preconstruidos de verdad y por los sorteos de la sala y de la Horda, que
+     * son los del juego; el del inicio usa las mismas dos funciones.
+     */
+    private static void bannedDecksAreNotRivals() {
+        final forge.neo.match.NeoFormat cmd = forge.neo.match.NeoFormat.COMMANDER;
+        final java.util.List<Deck> all = cmd.decks();
+        final java.util.List<String> stock = new java.util.ArrayList<>();
+        for (final Deck d : all) {
+            if (!cmd.isMine(d) && !stock.contains(d.getName())) {
+                stock.add(d.getName());
+            }
+        }
+        final java.util.List<String> touched = new java.util.ArrayList<>();
+        for (final String n : stock) {
+            if (!RivalDecks.banned(cmd, n)) {
+                touched.add(n);
+            }
+        }
+        try {
+            if (touched.size() == stock.size()) {
+                final java.util.List<Deck> two = java.util.List.of(new Deck("neo-ban-a"), new Deck("neo-ban-b"));
+                check("Rival vetado: sin ninguno marcado, la lista es la misma",
+                        RivalDecks.allowed(cmd, two) == two && RivalDecks.allowedOrAll(cmd, two) == two);
+            }
+            // Todos menos dos: el sorteo solo puede dar uno de esos dos.
+            final java.util.List<String> left = touched.subList(0, Math.min(2, touched.size()));
+            for (final String n : touched) {
+                if (!left.contains(n)) {
+                    RivalDecks.ban(cmd, n, true);
+                }
+            }
+            boolean lobby = true;
+            boolean horde = true;
+            final java.util.Random rnd = new java.util.Random(24);
+            for (int i = 0; i < 40; i++) {
+                final Deck a = forge.neo.net.NeoLobby.randomAiDeck(cmd);
+                final Deck b = forge.neo.horde.HordeBattle.randomAlly(cmd, rnd);
+                lobby &= a != null && !RivalDecks.banned(cmd, a);
+                horde &= b != null && !RivalDecks.banned(cmd, b);
+            }
+            check("Rival vetado: de " + stock.size() + " con " + (touched.size() - left.size())
+                    + " marcados, la IA de la sala nunca saca uno", lobby);
+            check("Rival vetado: ni un aliado de la Horda", horde);
+            final java.util.List<Deck> torneo = forge.neo.tournament.TournamentRivals.playable(all, cmd);
+            check("Rival vetado: ni un torneo (" + torneo.size() + " jugables)",
+                    !torneo.isEmpty() && torneo.stream().noneMatch(d -> RivalDecks.banned(cmd, d)));
+            check("Rival vetado: es por formato, en Brawl no cuenta",
+                    touched.size() < 3 || !RivalDecks.banned(forge.neo.match.NeoFormat.BRAWL, touched.get(2)));
+            // Marcados TODOS: nadie se queda sin mazo.
+            for (final String n : left) {
+                RivalDecks.ban(cmd, n, true);
+            }
+            final java.util.List<Deck> onlyStock = new java.util.ArrayList<>();
+            for (final Deck d : all) {
+                if (stock.contains(d.getName())) {
+                    onlyStock.add(d);
+                }
+            }
+            check("Rival vetado: con todos marcados no queda ninguno, y entonces vale la lista entera",
+                    RivalDecks.allowed(cmd, onlyStock).isEmpty()
+                            && RivalDecks.allowedOrAll(cmd, onlyStock) == onlyStock
+                            && forge.neo.net.NeoLobby.randomAiDeck(cmd) != null);
+        } finally {
+            for (final String n : touched) {
+                RivalDecks.ban(cmd, n, false);
+            }
+        }
+        // Renombrar se la lleva; la copia de duplicar, no.
+        final String from = "neo-ban-origen";
+        final String to = "neo-ban-destino";
+        final String copy = "neo-ban-copia";
+        try {
+            final Deck d = new Deck(from);
+            cmd.storage().add(d);
+            RivalDecks.ban(cmd, from, true);
+            DeckCollections.duplicateDeck(cmd, null, true, cmd.storage().get(from), copy);
+            check("Rival vetado: la copia de duplicar no lleva la marca", !RivalDecks.banned(cmd, copy));
+            DeckCollections.renameDeck(cmd, null, cmd.storage().get(from), to);
+            check("Rival vetado: al renombrar, la marca va con el mazo",
+                    RivalDecks.banned(cmd, to) && !RivalDecks.banned(cmd, from));
+            // Y desde el editor (nombre nuevo + Guardar), con el bracket puesto a mano.
+            DeckBracket.mark(cmd, to, 4);
+            final DeckEditor editor = new DeckEditor(cmd, new Deck(cmd.storage().get(to), to));
+            editor.setName(from);
+            editor.save();
+            check("Rival vetado: renombrar desde el editor se lleva la marca y el bracket",
+                    RivalDecks.banned(cmd, from) && !RivalDecks.banned(cmd, to)
+                            && Integer.valueOf(4).equals(DeckBracket.marked(cmd, from))
+                            && DeckBracket.marked(cmd, to) == null);
+        } finally {
+            for (final String n : java.util.List.of(from, to, copy)) {
+                RivalDecks.ban(cmd, n, false);
+                DeckBracket.mark(cmd, n, null);
+                if (cmd.storage().contains(n)) {
+                    cmd.storage().delete(n);
+                }
+            }
         }
     }
 

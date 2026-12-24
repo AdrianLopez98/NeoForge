@@ -3759,6 +3759,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      */
     private final List<String> pendingNews = new ArrayList<>();
 
+    /** Lo ultimo que un rival ha metido en el stack y aun no se ha avisado: el aviso lleva su carta. */
+    private volatile StackItemView newsCast;
+
     /**
      * Cuanto hay que frenar el turno del rival.
      *
@@ -3850,6 +3853,8 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             news = new ArrayList<>(pendingNews);
             pendingNews.clear();
         }
+        final StackItemView cast = newsCast;
+        newsCast = null;
         if (table == null) {
             return false;
         }
@@ -3868,9 +3873,19 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
         // askUser bloquea el hilo del MOTOR hasta que se pulsa OK, que es
         // justamente lo que se quiere: la partida se detiene de verdad.
+        // Con la carta delante si es UNA cosa del stack (Discord, 24-12-2026).
+        // Quien ha quitado el cartel del stack no quiere la carta en medio: a
+        // ese le sigue saliendo solo el texto.
+        final boolean withCard = news.size() == 1 && cast != null && cast.getSourceCard() != null
+                && forge.neo.NeoSettings.stackBanner();
         askUser(done -> {
-            table.getPromptBanner().showAlert(text, NeoText.get("banner.understood"), () -> {
+            table.getPromptBanner().showAlert(withCard ? cast.getSourceCard() : null,
+                    withCard ? stackText(cast) : text, NeoText.get("banner.understood"), () -> {
                 table.getPromptBanner().hide();
+                if (withCard) {
+                    // Ya se ha leido aqui: el cartel del stack no la repite.
+                    dismissedStackKey = String.valueOf(cast.getKey());
+                }
                 done.accept(Boolean.TRUE);
             }, forge.neo.NeoSettings.getInt(forge.neo.NeoSettings.NEWS_AUTOCLOSE, 0));
             table.requestLayout();
@@ -3894,6 +3909,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             final StackItemView si = e.si();
             if (si != null && si.getActivatingPlayer() != null
                     && !me.equals(si.getActivatingPlayer())) {
+                newsCast = si;
                 return NeoText.get("alert.casts",
                         PlayerName.of(si.getActivatingPlayer()),
                         si.getText() == null || si.getText().isBlank()

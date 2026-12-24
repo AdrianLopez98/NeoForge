@@ -119,6 +119,9 @@ public final class AscentRelics {
         CATALOGUE.put(id, new Entry(rarity, colors, false));
     }
 
+    /** La que abarata a tu comandante mientras espera. Ver {@link CommanderDiscount}. */
+    public static final String PATIENT_SHELL = "patient_shell";
+
     /** Una MALDITA: pega fuerte y cobra algo. Al rival no se le da nunca. */
     private static void addCursed(final String id, final AscentRelic.Rarity rarity, final byte colors) {
         CATALOGUE.put(id, new Entry(rarity, colors, true));
@@ -303,6 +306,12 @@ public final class AscentRelics {
         // Bloodsworn Blade es Crown of the Eternal (legendaria) por 1 vida
         // cada turno; Hungering Skull es Phyrexian Arena. Al rival no se le
         // dan (AscentBattle.relicsFor): son un trato que eliges tu.
+        // De un jugador (Discord, 23-12-2026): el comandante que espera en el
+        // mando se abarata. Rara y no legendaria: se vacia al lanzarlo y no
+        // baja el mana de color. Solo con comandante y si hay que rebajar: ver
+        // fitsCommander.
+        add(PATIENT_SHELL, AscentRelic.Rarity.RARE);
+
         addCursed("hungering_skull", AscentRelic.Rarity.RARE, B);
         addCursed("glass_wings", AscentRelic.Rarity.RARE, COLOURLESS);
         addCursed("bloodsworn_blade", AscentRelic.Rarity.BOSS, B);
@@ -602,6 +611,34 @@ public final class AscentRelics {
      * premio normal seria lo que todo el mundo coge siempre.
      */
     public static final String SHIELD = "shattering_ward";
+
+    /**
+     * Lo generico que tiene que costar un comandante para que la concha le
+     * sirva de algo: con menos, seria un premio vacio.
+     */
+    private static final int PATIENT_MIN_GENERIC = 3;
+
+    /**
+     * Si esa reliquia le sirve a ese mazo por su comandante. Todas menos
+     * {@link #PATIENT_SHELL} valen siempre; esa pide jugar Commander y que
+     * alguno de tus comandantes tenga {@link #PATIENT_MIN_GENERIC} de mana
+     * generico: el de color no baja nunca.
+     */
+    public static boolean fitsCommander(final AscentRelic relic, final AscentRun.Mode mode,
+                                        final forge.deck.Deck deck) {
+        if (relic == null || !PATIENT_SHELL.equals(relic.getId())) {
+            return true;
+        }
+        if (mode != AscentRun.Mode.COMMANDER || deck == null) {
+            return false;
+        }
+        for (final PaperCard c : deck.getCommanders()) {
+            if (c.getRules().getManaCost().getGenericCost() >= PATIENT_MIN_GENERIC) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** Si es el escudo. */
     public static boolean isShield(final AscentRelic relic) {

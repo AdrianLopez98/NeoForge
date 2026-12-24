@@ -16,7 +16,7 @@ on:
 env:
   # El commit de Forge sobre el que se ha probado este codigo. El MISMO que en
   # macos.yml: se suben los dos a la vez cuando se rebasa.
-  FORGE_REF: 59f88f8f8e79f15e79fb993e5833ef74e2a562d0
+  FORGE_REF: 16a4481bfee22f3f9a43fc8a709b990ca57794bc
   # La version NO va aqui: linux/empaquetar.sh la lee de <neo.version> del pom.
 
 jobs:

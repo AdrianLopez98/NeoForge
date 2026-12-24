@@ -2410,6 +2410,14 @@ final class NeoAppDebug {
                     if (clickAPortrait()) {
                         return;
                     }
+                    // -Dneo.alert.stay=true: se planta en el primer aviso del
+                    // rival que traiga su carta, para poder capturarlo.
+                    if (Boolean.getBoolean("neo.alert.stay") && app.table != null
+                            && app.table.getPromptBanner().isAlerting()
+                            && app.table.getPromptBanner().showsCard()) {
+                        System.out.println("[alert] aviso con su carta: me quedo aqui");
+                        return;
+                    }
                     // ANTES que nada de la mesa: si hay una pregunta de
                     // "seguro que dejas tu fase principal?", se contesta que
                     // si. El piloto pulsa el primer .btn-primary que ve, y ahi

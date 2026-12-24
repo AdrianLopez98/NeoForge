@@ -275,7 +275,7 @@ final class TokenArtPanel extends VBox {
             node.setCard(tokens.get(script));
         } else {
             CardImages.wantExactToken(printing.imageKey());
-            node.setCard(CardView.getCardForUi(printing.token()));
+            node.setCard(printing.view());
         }
         node.setSelectable(isCurrent);
 

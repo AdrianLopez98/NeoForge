@@ -1271,7 +1271,7 @@ public final class AscentRewards {
      */
     public static AscentRelic relic(final AscentRun run, final AscentRelic.Rarity rarity,
                                     final Random rnd, final boolean shield) {
-        return pickRelic(owned(run), colorsOf(run), rollRarity(rarity, rnd), rnd, shield);
+        return pickRelic(run, owned(run), colorsOf(run), rollRarity(rarity, rnd), rnd, shield);
     }
 
     /** Si el escudo se le puede ofrecer todavia: ni lo llevas, ni se rompio, ni lo vendiste. */
@@ -1365,7 +1365,7 @@ public final class AscentRewards {
         // cuando una de ellas es legendaria. Tirarla una sola vez daria tres
         // legendarias juntas o ninguna, que son los dos extremos malos.
         while (out.size() < howMany) {
-            final AscentRelic pick = pickRelic(taken, mios, rollRarity(rarity, rnd), rnd, false);
+            final AscentRelic pick = pickRelic(run, taken, mios, rollRarity(rarity, rnd), rnd, false);
             if (pick == null) {
                 break;
             }
@@ -1398,13 +1398,15 @@ public final class AscentRewards {
      * el catalogo entero <i>mas</i> las blancas — mas variedad relevante, no
      * menos. Por eso tampoco hace falta red por si no encaja ninguna.
      */
-    private static AscentRelic pickRelic(final Set<String> taken, final ColorSet colors,
+    private static AscentRelic pickRelic(final AscentRun run, final Set<String> taken, final ColorSet colors,
                                          final AscentRelic.Rarity rarity, final Random rnd,
                                          final boolean shield) {
+        final Deck deck = AscentDecks.load(run);
         for (final AscentRelic.Rarity tier : tiersFrom(rarity)) {
             final List<AscentRelic> pool = new ArrayList<>();
             for (final AscentRelic r : AscentRelics.all()) {
                 if (r.getRarity() == tier && !taken.contains(r.getId()) && r.fitsColors(colors)
+                        && AscentRelics.fitsCommander(r, run.getMode(), deck)
                         && (shield || !AscentRelics.isShield(r))) {
                     pool.add(r);
                 }

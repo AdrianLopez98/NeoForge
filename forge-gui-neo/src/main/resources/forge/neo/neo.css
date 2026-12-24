@@ -1519,6 +1519,11 @@
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 4, 0.2, 0, 1);
 }
 
+/* La rebaja (Patient Shell): el mismo sitio y tamanyo, en azul. */
+.card-commander-discount {
+    -fx-background-color: -neo-accent;
+}
+
 /* ---------- pestanyas de rival (partidas a 3 o 4) ---------- */
 
 .opponent-tabs {
@@ -2298,6 +2303,18 @@
     -fx-cursor: hand;
 }
 
+.deck-tile-ban {
+    -fx-background-color: rgba(18,22,28,0.88);
+    -fx-background-radius: 5;
+    -fx-border-color: -neo-warn;
+    -fx-border-radius: 5;
+    -fx-border-width: 1;
+    -fx-text-fill: -neo-warn;
+    -fx-font-size: 0.78em;
+    -fx-font-weight: bold;
+    -fx-padding: 2 7 2 7;
+}
+
 .deck-tile-bracket.deck-tile-bracket-marked {
     -fx-background-color: -neo-accent;
     -fx-text-fill: #12161C;
@@ -2686,6 +2703,12 @@
     -fx-border-radius: 6;
     -fx-border-width: 2;
     -fx-cursor: hand;
+}
+
+.puzzle-done {
+    -fx-text-fill: -neo-valid;
+    -fx-font-size: 1.7em;
+    -fx-font-weight: bold;
 }
 
 .puzzle-row:hover {
@@ -3109,6 +3132,9 @@
 }
 
 .log-button:hover { -fx-opacity: 1; -fx-text-fill: -neo-text; }
+
+/* La columna no cabe en la franja de la mano: TableScreen.layoutCorner. */
+.log-button:tight { -fx-padding: 2 12 2 12; }
 
 /* Con novedades sin leer llama la atencion, pero sin gritar */
 .log-button:unread {

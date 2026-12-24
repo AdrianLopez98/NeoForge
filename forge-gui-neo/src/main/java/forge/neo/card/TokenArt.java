@@ -21,7 +21,9 @@ import forge.game.player.PlayerView;
 import forge.item.PaperToken;
 
 /**
- * El arte de las fichas que crea TU mazo (Discord, 23-12-2026: <i>"its possible
+ * El arte de las fichas <b>y de los emblemas y cartas recordatorio</b>
+ * (24-12-2026: el Monarca, el Anillo, De aventura...; en Forge son la seccion
+ * {@code [other]} de cada expansion y llevan la misma clase de clave) que crea TU mazo (Discord, 23-12-2026: <i>"its possible
  * to select the printing of the tokens my deck produce?"</i>).
  *
  * <p><b>Solo cambia la imagen que se pinta.</b> El motor elige la impresion de
@@ -45,7 +47,10 @@ public final class TokenArt {
 
     private static final String TAG = "neo-token=";
 
-    /** Una impresion de una ficha. {@code number} vacio si la expansion no lo da. */
+    /**
+     * Una impresion de una ficha. {@code number} vacio si la expansion no lo da;
+     * {@code token} null en un emblema o recordatorio, que no es carta de papel.
+     */
     public record Printing(String script, String set, String number, PaperToken token) {
 
         /**
@@ -54,7 +59,17 @@ public final class TokenArt {
          * ROE 1a), esa sortea el ultimo tramo en cada llamada.
          */
         public String imageKey() {
+            if (token == null) {
+                // La forma exacta de StaticData.getOtherImageKey.
+                return ImageKeys.getTokenKey(script + "|" + set + "|" + number);
+            }
             return ImageKeys.getTokenKey(token.getImageFilename(1).replace(" ", "_"));
+        }
+
+        /** La carta para pintarla en el selector. */
+        public CardView view() {
+            return token != null ? CardView.getCardForUi(token)
+                    : CardTokens.effectView(titleOf(script), "", imageKey());
         }
 
         public boolean sameAs(final Printing other) {
@@ -91,8 +106,44 @@ public final class TokenArt {
         final int bar = imageKey.indexOf('|');
         final String name = bar < 0 ? imageKey.substring(ImageKeys.TOKEN_PREFIX.length())
                 : imageKey.substring(ImageKeys.TOKEN_PREFIX.length(), bar);
-        return name.isEmpty() ? null : name;
+        return name.isEmpty() ? null : TokenKeys.fixCase(name);
     }
+
+    /** "emblem_dovin_baan" -> "Emblem Dovin Baan": lo que se lee mientras no llega su foto. */
+    private static String titleOf(final String script) {
+        final StringBuilder sb = new StringBuilder();
+        for (final String word : script.split("_")) {
+            if (!word.isEmpty()) {
+                sb.append(sb.length() == 0 ? "" : " ").append(Character.toUpperCase(word.charAt(0)))
+                        .append(word.substring(1));
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Los numeros con los que esa expansion trae ese emblema o recordatorio.
+     *
+     * <p>Forge no publica la lista: {@code findOther} da UNO, al azar si hay
+     * varios (Commander Masters trae dos Daretti). Se pregunta hasta tenerlos
+     * todos; con tres, fallar uno en {@link #ASKS} intentos es uno entre cien
+     * mil millones.
+     */
+    static Collection<String> othersOf(final CardEdition e, final String name) {
+        final java.util.TreeSet<String> out = new java.util.TreeSet<>();
+        if (!e.getCode().equals(e.getOtherSet(name))) {
+            return out;
+        }
+        for (int i = 0; i < ASKS; i++) {
+            final CardEdition.EditionEntry t = e.findOther(name);
+            if (t != null) {
+                out.add(t.collectorNumber() == null ? "" : t.collectorNumber());
+            }
+        }
+        return out;
+    }
+
+    private static final int ASKS = 64;
 
     /**
      * Todas las impresiones de una ficha, la mas nueva primero. Vacio para las
@@ -107,13 +158,20 @@ public final class TokenArt {
         }
         final List<CardEdition> sets = new ArrayList<>();
         for (final CardEdition e : data.getEditions()) {
-            if (e.getType() != CardEdition.Type.CUSTOM_SET && e.getTokens().containsKey(script)) {
+            if (e.getType() != CardEdition.Type.CUSTOM_SET && (e.getTokens().containsKey(script)
+                    || e.getCode().equals(e.getOtherSet(script)))) {
                 sets.add(e);
             }
         }
         sets.sort(Comparator.comparing((CardEdition e) -> e.getDate() == null ? new java.util.Date(0) : e.getDate())
                 .reversed().thenComparing(CardEdition::getCode));
         for (final CardEdition e : sets) {
+            if (!e.getTokens().containsKey(script)) {
+                for (final String number : othersOf(e, script)) {
+                    out.add(new Printing(script, e.getCode(), number, null));
+                }
+                continue;
+            }
             final PaperToken any = anyOf(script, e);
             if (any == null) {
                 continue;
@@ -192,6 +250,9 @@ public final class TokenArt {
                     return any == null ? null : printing(any.getRules(), e, parts[0], t);
                 }
             }
+            if (e != null && othersOf(e, parts[0]).contains(parts[2])) {
+                return new Printing(parts[0], e.getCode(), parts[2], null);
+            }
         } catch (final RuntimeException ex) {
             // Una etiqueta rara no puede romper un mazo.
         }
@@ -222,7 +283,7 @@ public final class TokenArt {
                 }
                 put(keys, p.script(), p.imageKey());
                 // La otra cara de una ficha que se transforma lleva SU nombre en la clave.
-                if (p.token().hasBackFace()) {
+                if (p.token() != null && p.token().hasBackFace()) {
                     final String back = p.token().getImageKey(true);
                     put(keys, scriptOf(back), back);
                 }
@@ -344,10 +405,12 @@ public final class TokenArt {
         return null;
     }
 
-    /** Las fichas que crea una carta, una por guion: clave de su imagen -> carta. */
+    /** Las fichas que crea una carta, sus emblemas y sus recordatorios, uno por guion: clave de su imagen -> carta. */
     public static Map<String, CardView> tokensOf(final forge.item.PaperCard card) {
         final Map<String, CardView> out = new LinkedHashMap<>();
-        for (final CardView t : CardTokens.of(card)) {
+        final List<CardView> all = new ArrayList<>(CardTokens.of(card));
+        all.addAll(CardTokens.emblemsOf(card, true));
+        for (final CardView t : all) {
             final String key = t.getCurrentState() == null ? null : t.getCurrentState().getImageKey(null);
             final String script = scriptOf(key);
             if (script != null) {

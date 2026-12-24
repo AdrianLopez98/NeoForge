@@ -131,7 +131,7 @@ public final class CardImages {
     private static String toFilename(final String imageKey) {
         if (imageKey == null || !imageKey.startsWith(ImageKeys.CARD_PREFIX)) {
             // Una ficha sin expansion se busca con la suya: ver TokenKeys.
-            return TokenKeys.complete(imageKey);
+            return TokenKeys.fileKey(imageKey);
         }
         try {
             final PaperCard pc = ImageUtil.getPaperCardFromImageKey(imageKey);

@@ -997,6 +997,11 @@ public class TableBinder {
                 p.getZoneSize(ZoneType.Graveyard),
                 p.getZoneSize(ZoneType.Exile),
                 p.getZoneSize(ZoneType.Command));
+        // Tu banquillo, para los mazos de deseos (OwnSideboard). El de un rival, no.
+        if (!opponent) {
+            final NeoMatchUI ui = matchUi;
+            table.setSideboard(p, ui == null ? 0 : OwnSideboard.count(p, ui::mayView), gv.getId());
+        }
         bar.setCommandShown(gv == null || gv.isCommander() || p.getZoneSize(ZoneType.Command) > 0);
 
         // Contadores del jugador: veneno, energia, experiencia, radiacion,

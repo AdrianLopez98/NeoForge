@@ -4173,14 +4173,20 @@ public class DeckBuilderScreen extends StackPane {
         importer.setText(NeoText.get("deck.import.url.working"));
 
         final Thread t = new Thread(() -> {
-            Deck deck = null;
+            forge.deck.NeoDeckUrlLoader.Loaded got = null;
             String failure = null;
             try {
-                deck = forge.deck.NeoDeckUrlLoader.load(url);
+                got = forge.deck.NeoDeckUrlLoader.loadAll(url);
             } catch (final java.io.IOException | RuntimeException e) {
                 failure = explainUrlFailure(url, e.getMessage());
             }
-            final Deck loaded = deck;
+            final Deck loaded = got == null ? null : got.deck();
+            // Las personalizadas de Archidekt que no son cartas de Magic.
+            final List<String> unknown = got == null ? List.of() : got.unknown();
+            // En la Quest el arte es uno que TIENES (DeckEditor.ownedArt): la
+            // carta entra con el suyo, y no hay donde poner el del mazo.
+            final List<forge.neo.deck.LinkedArt.Art> art = got == null || editor.getFormat().allowsMissing()
+                    ? List.of() : got.art();
             final String why = failure;
             javafx.application.Platform.runLater(() -> {
                 busyImportingUrl = false;
@@ -4191,26 +4197,32 @@ public class DeckBuilderScreen extends StackPane {
                             why == null ? NeoText.get("deck.import.failed.detail") : why);
                     return;
                 }
-                if (replacing) {
-                    editor.clearForUpdate();
-                }
-                applyImportedDeck(loaded, 0, List.of());
-                // De donde salio, para "Actualizar desde el enlace" (DeckSource).
-                editor.setSource(url);
-                refreshUpdateFromUrl();
-                // Y su nombre, como en Android (itch.io, 12-10-2026: "When
-                // importing a deck on pc, bring the name with it"). A un mazo
-                // aun sin guardar, o al ACTUALIZARLO desde su enlace, que ya se
-                // ha preguntado (Discord, 04-12-2026: "Update from link should
-                // also update the name of the deck"). Importar una lista encima
-                // de uno tuyo no se lo cambia. Sin pisar otro: "(2)", "(3)"...
-                if ((editor.getSavedAs() == null || replacing) && editor.adoptName(loaded.getName())) {
-                    refreshDeck();
-                }
+                LinkedArtOffer.then(overlay, art, loaded, () -> applyFromUrl(loaded, unknown, url, replacing));
             });
         }, "Game-neo-deckurl");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** El mazo de un enlace, ya bajado y con lo de los dibujos contestado. */
+    private void applyFromUrl(final Deck loaded, final List<String> unknown, final String url,
+                              final boolean replacing) {
+        if (replacing) {
+            editor.clearForUpdate();
+        }
+        applyImportedDeck(loaded, unknown.size(), unknown);
+        // De donde salio, para "Actualizar desde el enlace" (DeckSource).
+        editor.setSource(url);
+        refreshUpdateFromUrl();
+        // Y su nombre, como en Android (itch.io, 12-10-2026: "When
+        // importing a deck on pc, bring the name with it"). A un mazo
+        // aun sin guardar, o al ACTUALIZARLO desde su enlace, que ya se
+        // ha preguntado (Discord, 04-12-2026: "Update from link should
+        // also update the name of the deck"). Importar una lista encima
+        // de uno tuyo no se lo cambia. Sin pisar otro: "(2)", "(3)"...
+        if ((editor.getSavedAs() == null || replacing) && editor.adoptName(loaded.getName())) {
+            refreshDeck();
+        }
     }
 
     /**

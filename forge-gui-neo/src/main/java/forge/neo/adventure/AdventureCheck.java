@@ -36,7 +36,7 @@ public final class AdventureCheck {
     }
 
     /** Huella del original copiado. Actualizar al volver a copiar. */
-    static final String DUEL_SCENE_SHA256 = "e5d5c9893faf0dc4216505d89575baa4aad30370f1c6b32f211b8c5b0e60f406";
+    static final String DUEL_SCENE_SHA256 = "65bbae5f64b9128c4f9c758da2d88c3c808b0ea739df10cfd9a03944438459e9";
     static final String DECK_EDIT_SCENE_SHA256 = "facd2fe22237a3dabc2d45c2a6574d20ae246e4d2892ae7c3da36ed74778f4b3";
 
     private static int ok;
@@ -54,6 +54,10 @@ public final class AdventureCheck {
                 source("DuelScene").contains("NeoDuelBridge.play("));
         check("DuelScene lleva el bloque NEOFORGE-2 (el ganador, del match)",
                 source("DuelScene").contains("hostedMatch.getMatch().getWinner()"));
+        check("DuelScene lleva el bloque NEOFORGE-3 (el marcador de un torneo, del match)",
+                source("DuelScene").contains("Match match = hostedMatch.getMatch();")
+                        && !source("DuelScene").contains("hostedMatch.getGame().getMatch();"));
+        noCrashReports();
         check("DeckEditScene lleva el bloque NEOFORGE",
                 source("DeckEditScene").contains("NeoDeckBridge.open("));
         duelHasAWayOut();
@@ -152,6 +156,23 @@ public final class AdventureCheck {
             return Files.readString(new File("src/main/java/" + path).toPath());
         } catch (final Exception e) {
             return "";
+        }
+    }
+
+    /**
+     * Los fallos de la Aventura no se mandan al servidor de Forge (Ana,
+     * 24-12-2026). Arranca Sentry como lo hace su forge.app.Main y mira que se
+     * ha quedado apagado: si Forge cambia la manera de encenderlo, sale aqui.
+     */
+    private static void noCrashReports() throws Exception {
+        final Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        Class.forName(AdventureNeoMain.class.getName());
+        try {
+            forge.gui.error.BugReporter.initSentry();
+            check("los informes de fallos a Forge estan apagados en la Aventura", !io.sentry.Sentry.isEnabled());
+        } finally {
+            io.sentry.Sentry.close();
+            Thread.setDefaultUncaughtExceptionHandler(before);
         }
     }
 

@@ -286,6 +286,29 @@ public final class DeckTile extends VBox {
         StackPane.setAlignment(pill, Pos.TOP_LEFT);
         StackPane.setMargin(pill, new Insets(artWidth * 0.16 + 6, 0, 0, 8));
         box.getChildren().add(pill);
+        hasBracket = true;
+    }
+
+    private boolean hasBracket;
+
+    /**
+     * La pastilla de "no para rivales" ({@code forge.neo.deck.RivalDecks}):
+     * debajo de la del bracket, encima del arte, asi que la baldosa mide lo
+     * mismo. No recoge clics: se quita desde "Mas...". Llamar DESPUES de
+     * {@link #setBracket}.
+     */
+    public void setRivalBanned() {
+        if (!(getChildren().get(0) instanceof StackPane box)) {
+            return;
+        }
+        final Label ban = new Label(NeoText.get("deck.rivalBan.badge"));
+        ban.getStyleClass().add("deck-tile-ban");
+        ban.setId("deck-tile-ban");
+        ban.setMouseTransparent(true);
+        ban.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        StackPane.setAlignment(ban, Pos.TOP_LEFT);
+        StackPane.setMargin(ban, new Insets(artWidth * 0.16 + 6 + (hasBracket ? UiScale.px(28) : 0), 0, 0, 8));
+        box.getChildren().add(ban);
     }
 
     /** Si el mazo lleva comandante de verdad, no una portada de repuesto. */

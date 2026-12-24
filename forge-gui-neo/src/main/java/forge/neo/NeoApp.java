@@ -610,6 +610,10 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 if (casts != null) {
                     NeoGame.setDevCommanderCasts(Integer.parseInt(casts.trim()));
                 }
+                final String charges = optionOf(args, "--commander-charges");
+                if (charges != null) {
+                    NeoGame.setDevCommanderCharges(Integer.parseInt(charges.trim()));
+                }
                 final String rigSpeed = optionOf(args, "--speed");
                 if (rigSpeed != null) {
                     NeoGame.setDevSpeed(Integer.parseInt(rigSpeed));
@@ -1058,7 +1062,14 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 if (args.contains("--mock-alert")) {
                     // El OTRO cartel: el aviso de "esto te acaba de pasar", que
                     // si lleva boton porque el motor esta parado esperandolo.
-                    table.getPromptBanner().showAlert(
+                    // -Dneo.alert.card=true: con la carta de lo que lanza el rival.
+                    if (Boolean.getBoolean("neo.alert.card") && !table.selfFieldNodes().isEmpty()) {
+                        table.getPromptBanner().showAlert(table.selfFieldNodes().get(0).getCard(),
+                                "IA-2\nAsesinato\nDestruye la criatura objetivo. Su controlador"
+                                + " pierde 2 vidas.\n" + NeoText.get("stack.targets", "Grizzly Bears"),
+                                "Entendido", () -> table.getPromptBanner().hide(),
+                                Integer.getInteger("neo.alert.autoclose", 0));
+                    } else table.getPromptBanner().showAlert(
                             "Has perdido Gravecrawler." + System.lineSeparator()
                             + "Te han hecho 4 de daño con Blightning.",
                             "Entendido", () -> table.getPromptBanner().hide(),
@@ -2655,6 +2666,21 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             t.play();
         }
 
+        // Abre TU BANQUILLO con su boton de la esquina (OwnSideboard).
+        if (args.contains("--sideboard-open")) {
+            final PauseTransition t = new PauseTransition(Duration.millis(
+                    Long.getLong("neo.sideboard.openAt", 8000L)));
+            t.setOnFinished(e -> {
+                if (table == null || !table.getSideboardButton().isVisible()) {
+                    System.out.println("[banquillo] no hay boton");
+                    return;
+                }
+                table.getSideboardButton().fire();
+                System.out.println("[banquillo] abierto: " + table.getSideboardButton().getText());
+            });
+            t.play();
+        }
+
         // Abre el REGISTRO de la partida, que no tiene otra forma de mirarse
         // sin raton: es un boton de la barra, no una maqueta. Hace falta para
         // comprobar con una captura que las lineas van en orden y que se abre
@@ -3607,6 +3633,24 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         // -Dneo.overlay.peekAt=N aparta el dialogo de la mesa ("Ver la mesa") a
         // los N ms, por el mismo metodo que la pastilla. Para capturarlo.
         final long peekAt = Long.getLong("neo.overlay.peekAt", -1L);
+        // -Dneo.pad.passAt=N: a los N ms, el triangulo del mando. Se dice que
+        // habia delante y que queda.
+        final long passAt = Long.getLong("neo.pad.passAt", -1L);
+        if (passAt >= 0) {
+            final PauseTransition t = new PauseTransition(Duration.millis(passAt));
+            t.setOnFinished(e -> {
+                if (table != null) {
+                    final javafx.scene.layout.Region was = table.getOverlay().getContent();
+                    System.out.println("[mando] triangulo con " + (was == null ? "nada"
+                            : was.getClass().getSimpleName()) + " aviso=" + table.getPromptBanner().isAlerting());
+                    padAction(forge.neo.pad.PadAction.PASS);
+                    System.out.println("[mando] despues: dialogo=" + table.getOverlay().isShowing()
+                            + " aviso=" + table.getPromptBanner().isAlerting());
+                }
+            });
+            t.play();
+        }
+
         if (peekAt >= 0) {
             final PauseTransition t = new PauseTransition(Duration.millis(peekAt));
             t.setOnFinished(e -> {
@@ -3908,6 +3952,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     /** Un boton del mando que es de la partida. Fuera de ella no hace nada. */
     private void padAction(final forge.neo.pad.PadAction pad) {
         if (table == null || table.getScene() == null || table.isCurtainUp()) {
+            return;
+        }
+        if (pad == forge.neo.pad.PadAction.PASS && table.pressOnlyButton()) {
             return;
         }
         runShortcut(pad == forge.neo.pad.PadAction.PASS ? forge.neo.NeoShortcuts.Action.PASS_PRIORITY

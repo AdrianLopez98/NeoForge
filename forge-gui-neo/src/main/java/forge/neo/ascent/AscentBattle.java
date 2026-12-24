@@ -417,7 +417,8 @@ public final class AscentBattle {
             headStartCount += endlessHeadStart(endless);
         }
 
-        final List<PaperCard> opponentRelics = relicsFor(kind, act, rnd, endlessRelics(kind, endless));
+        final List<PaperCard> opponentRelics = relicsFor(kind, act, rnd, endlessRelics(kind, endless), Set.of(),
+                run.getMode(), deck);
         if (kind == AscentNode.Kind.BOSS && act == AscentRun.ACTS && run.getAscension() >= 10) {
             // Ascension 10: el jefe del acto 3 tiene una "segunda fase". No es
             // una regla de Magic — hay que inventar que significa — y se hace
@@ -546,7 +547,8 @@ public final class AscentBattle {
             deck = withoutBanned(AscentGenerated.orPrecon(run, node, kind, act, i, deck, decks),
                     run.getMode(), act, run.isEndless());
             decks.add(name(deck));
-            final List<PaperCard> relics = relicsFor(kind, act, rnd, endlessRelics(kind, endless), relicNames);
+            final List<PaperCard> relics = relicsFor(kind, act, rnd, endlessRelics(kind, endless), relicNames,
+                    run.getMode(), deck);
             for (final PaperCard c : relics) {
                 relicNames.add(c.getName());
             }
@@ -1180,15 +1182,10 @@ public final class AscentBattle {
         return kind == AscentNode.Kind.COMBAT ? (level + 1) / 2 : level;
     }
 
-    /** Las reliquias que le tocan al rival de ese nodo. */
+    /** Las reliquias que le tocan al rival de ese nodo, sin las que ya lleva otro de la misma mesa ({@code taken}, por nombre). */
     private static List<PaperCard> relicsFor(final AscentNode.Kind kind, final int act,
-                                             final Random rnd, final int extra) {
-        return relicsFor(kind, act, rnd, extra, Set.of());
-    }
-
-    /** Igual, sin las que ya lleva otro rival de la misma mesa ({@code taken}, por nombre). */
-    private static List<PaperCard> relicsFor(final AscentNode.Kind kind, final int act,
-                                             final Random rnd, final int extra, final Set<String> taken) {
+                                             final Random rnd, final int extra, final Set<String> taken,
+                                             final AscentRun.Mode mode, final Deck deck) {
         final int howMany = Math.min(ENDLESS_MAX_RELICS, extra + (kind == AscentNode.Kind.ELITE ? 1
                 : kind == AscentNode.Kind.BOSS ? bossRelics(act) : 0));
         final List<PaperCard> out = new ArrayList<>();
@@ -1225,7 +1222,9 @@ public final class AscentBattle {
             // rival. Ver AscentRelic#isCursed.
             // Ni el ESCUDO: actua en tu run, no en la partida (AscentRelics#SHIELD).
             if (!AscentRelics.growsHand(relic) && relic.getColors() == AscentRelics.COLOURLESS
-                    && !relic.isCursed() && !AscentRelics.isShield(relic)) {
+                    && !relic.isCursed() && !AscentRelics.isShield(relic)
+                    // La que abarata al comandante, solo si el suyo es caro.
+                    && AscentRelics.fitsCommander(relic, mode, deck)) {
                 pool.add(relic);
             }
         }

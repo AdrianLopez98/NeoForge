@@ -5,6 +5,8 @@ import java.util.List;
 
 import forge.deck.Deck;
 import forge.game.GameType;
+import forge.neo.NeoSettings;
+import forge.neo.match.NeoFormat;
 
 /**
  * <b>Un rival al azar no puede salir con un mazo a medio hacer.</b>
@@ -26,6 +28,62 @@ import forge.game.GameType;
 public final class RivalDecks {
 
     private RivalDecks() {
+    }
+
+    // ------------------------------------------------------------------
+    //  Los que no quieres que le toquen a la IA (Discord, 24-12-2026)
+    // ------------------------------------------------------------------
+
+    private static String banKey(final NeoFormat format, final String deckName) {
+        return "rivalBan." + (format == null ? "" : format.name()) + "." + deckName;
+    }
+
+    /**
+     * Si ese mazo esta marcado para que <b>no salga al azar</b> en la IA. Por
+     * formato y por NOMBRE, como la marca de bracket ({@link DeckBracket}):
+     * Android trabaja con resumenes, no con el Deck. Dos mazos que se llamen
+     * igual en el mismo formato (uno tuyo y uno de Forge) comparten la marca.
+     */
+    public static boolean banned(final NeoFormat format, final String deckName) {
+        return deckName != null && !deckName.isEmpty()
+                && NeoSettings.getBool(banKey(format, deckName), false);
+    }
+
+    public static boolean banned(final NeoFormat format, final Deck deck) {
+        return deck != null && banned(format, deck.getName());
+    }
+
+    /** Marcarlo o quitar la marca. Se guarda en el acto. Elegirlo a mano sigue valiendo. */
+    public static void ban(final NeoFormat format, final String deckName, final boolean on) {
+        if (deckName == null || deckName.isEmpty()) {
+            return;
+        }
+        NeoSettings.set(banKey(format, deckName), on ? "true" : null);
+        NeoSettings.save();
+    }
+
+    /**
+     * Los mazos de la lista sin los marcados, en el mismo orden. Sin ninguno
+     * marcado devuelve <b>la misma lista</b>: el sorteo de siempre, intacto.
+     * Puede quedar vacia; para no dejar a nadie sin mazo, {@link #allowedOrAll}.
+     */
+    public static List<Deck> allowed(final NeoFormat format, final List<Deck> decks) {
+        if (decks == null) {
+            return null;
+        }
+        final List<Deck> out = new ArrayList<>(decks.size());
+        for (final Deck d : decks) {
+            if (!banned(format, d)) {
+                out.add(d);
+            }
+        }
+        return out.size() == decks.size() ? decks : out;
+    }
+
+    /** Como {@link #allowed}, pero si los has marcado TODOS vale la lista entera: antes eso que un rival sin mazo. */
+    public static List<Deck> allowedOrAll(final NeoFormat format, final List<Deck> decks) {
+        final List<Deck> out = allowed(format, decks);
+        return out == null || out.isEmpty() ? decks : out;
     }
 
     /** Si ese mazo vale para que lo juegue la IA en este formato. */
