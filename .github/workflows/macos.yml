@@ -96,5 +96,5 @@ jobs:
             gh release create "$TAG" dmg/*.dmg --draft --prerelease \
               --target "$GITHUB_SHA" \
               --title "NeoForge para macOS (beta)" \
-              --notes-file mac/NOTAS-RELEASE.md
+              --notes-file mac/NOTAS-RELEASE.txt
           fi

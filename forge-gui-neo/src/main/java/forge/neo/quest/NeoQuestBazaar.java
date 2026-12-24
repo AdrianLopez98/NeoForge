@@ -429,7 +429,7 @@ public final class NeoQuestBazaar {
      * El zepelin de Forge (ICO_QUEST_ZEP, y el BIG tambien) es una CALAVERA en
      * la lamina de serie: a quien lo compra para presumir de zepelin no se le
      * ensenya eso. El nuestro (25-10-2026) va en el jar, pintado con la IA
-     * local al estilo de los demas iconos del bazar (ver su PROCEDENCIA.md), y
+     * local al estilo de los demas iconos del bazar (ver su PROCEDENCIA.txt), y
      * se saca a un fichero una vez: {@link OwnedUpgrade} habla de ficheros,
      * porque Android recorta con {@code BitmapFactory.decodeFile}.
      */

@@ -16,7 +16,7 @@ import forge.neo.NeoSettings;
  *
  * <p>Generados en local con Stable Audio 3 ({@code D:\AI_LOCAL\Scripts\generar_sfx.py})
  * y elegidos uno a uno por Ana; de donde sale cada fichero, en
- * {@code resources/forge/neo/sound/PROCEDENCIA.md}. Antes se probaron los
+ * {@code resources/forge/neo/sound/PROCEDENCIA.txt}. Antes se probaron los
  * paquetes CC0 de Kenney y gustaron mas los de Forge.
  *
  * <p>Cada evento tiene un <b>monton</b> de variantes y suena una al azar: lo que

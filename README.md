@@ -12,7 +12,7 @@ presentation. **Not one line of the rules is ours.**
 🎮 **Download and play:** [dokkodolabs.itch.io/neo-forge](https://dokkodolabs.itch.io/neo-forge)
 — free, for Windows, macOS, Linux and Android, nothing to install.
 
-🛠️ **Build it yourself:** [BUILDING.md](BUILDING.md) — from source on Windows, macOS or Linux.
+🛠️ **Build it yourself:** [from source](#building-from-source) on Windows, macOS or Linux.
 
 💬 **Discord:** [discord.gg/fF5Tn7Z2pv](https://discord.gg/fF5Tn7Z2pv) — bugs, ideas and people
 to play online with.
@@ -205,22 +205,33 @@ from this module instead of patched.
 
 ## Building from source
 
-**[BUILDING.md](BUILDING.md)** has the step-by-step guide for Windows, macOS and Linux: get
-Forge at the tested commit, drop this module inside, build and play, online included. No
-itch.io download needed.
-
-The short version, for people who already know Maven. You need **JDK 17** and Maven 3.9:
+You need **JDK 17**, **Maven 3.9** and Git. On Windows, run
+`git config --global core.longpaths true` first: some of Forge's paths are very long.
 
 ```bash
+git clone https://github.com/AdrianLopez98/NeoForge.git
 git clone --filter=blob:none https://github.com/Card-Forge/forge.git
 cd forge
-git checkout <FORGE_REF from .github/workflows/macos.yml>
-cp -r ../NeoForge/forge-gui-neo .
+git checkout <FORGE_REF from NeoForge/.github/workflows/macos.yml>
+cp -R ../NeoForge/forge-gui-neo forge-gui-neo
 # add <module>forge-gui-neo</module> to pom.xml, next to the other modules
-mvn -B package -DskipTests -pl forge-gui-neo -am
-cd forge-gui-neo
-java -Dfile.encoding=UTF-8 -Xmx2g -cp "target/classes:target/lib/*" forge.neo.NeoMain ui
+mvn -B package -DskipTests -Pweb -pl forge-gui-neo -am
 ```
+
+To play, from inside `forge-gui-neo` (on Windows use `;` instead of `:` in `-cp`):
+
+```bash
+cd forge-gui-neo
+java -Dfile.encoding=UTF-8 -Xmx2g -Dneo.dataDir="$HOME/neoforge-data" \
+  --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED \
+  --add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.text=ALL-UNNAMED \
+  --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.math=ALL-UNNAMED \
+  --add-opens=java.base/java.net=ALL-UNNAMED \
+  -cp "target/classes:target/lib/*" forge.neo.NeoMain ui
+```
+
+`-Dneo.dataDir` keeps your decks and saves in their own folder. Without it, they are shared with
+a regular Forge installation.
 
 > **`-am` is not optional.** Forge binds the *flatten* plugin to the `deploy` phase, not to
 > `install`, so the POMs left in `~/.m2` keep `${revision}` unresolved and the modules can't be

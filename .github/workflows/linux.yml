@@ -108,5 +108,5 @@ jobs:
             gh release create "$TAG" tgz/*.tar.gz --draft --prerelease \
               --target "$GITHUB_SHA" \
               --title "NeoForge para Linux (beta)" \
-              --notes-file linux/NOTAS-RELEASE.md
+              --notes-file linux/NOTAS-RELEASE.txt
           fi
