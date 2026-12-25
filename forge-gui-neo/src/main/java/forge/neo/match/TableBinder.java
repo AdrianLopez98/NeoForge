@@ -633,6 +633,11 @@ public class TableBinder {
                     return image;
                 }
             }
+            // Y el que tiene de cara una carta, cuando su imagen ha llegado.
+            final javafx.scene.image.Image card = cardFace(forge.neo.look.NeoPlayers.cardFaceOf(p.getName()));
+            if (card != null) {
+                return card;
+            }
             return forge.neo.look.NeoLook.builtInAvatar(p.getAvatarIndex()).image();
         } catch (final RuntimeException e) {
             // Sin cara se juega igual; con la mesa caida, no.
@@ -650,6 +655,30 @@ public class TableBinder {
      */
     private final java.util.Map<String, java.util.Optional<javafx.scene.image.Image>> customFaces =
             new java.util.HashMap<>();
+
+    /** Las caras sacadas de una carta, ya recortadas: una por partida. */
+    private final java.util.Map<String, javafx.scene.image.Image> cardFaces = new java.util.HashMap<>();
+
+    private javafx.scene.image.Image cardFace(final String key) {
+        if (key == null) {
+            return null;
+        }
+        final javafx.scene.image.Image known = cardFaces.get(key);
+        if (known != null) {
+            return known;
+        }
+        final javafx.scene.image.Image full = forge.neo.card.CardImages.get(key);
+        if (full == null || full.getPixelReader() == null) {
+            return null; // aun no ha bajado: se vuelve a preguntar en el siguiente refresco
+        }
+        // El cuadrado de arriba del dibujo, que es donde estan las caras.
+        final boolean crop = full.getWidth() > full.getHeight();
+        final int side = (int) (crop ? full.getHeight() : full.getHeight() * 0.36);
+        final javafx.scene.image.Image face = new javafx.scene.image.WritableImage(full.getPixelReader(),
+                (int) ((full.getWidth() - side) / 2), crop ? 0 : (int) (full.getHeight() * 0.125), side, side);
+        cardFaces.put(key, face);
+        return face;
+    }
 
     /** Las fundas importadas de los rivales, ya leidas: una por partida, como las caras. */
     private final java.util.Map<String, java.util.Optional<javafx.scene.image.Image>> customSleeves =

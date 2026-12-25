@@ -15,7 +15,7 @@ on:
 env:
   # El commit de Forge sobre el que se ha probado este codigo. Se sube a la vez
   # que se rebasa el arbol de trabajo.
-  FORGE_REF: 16a4481bfee22f3f9a43fc8a709b990ca57794bc
+  FORGE_REF: adde6b7fc9d842add3fe0cfb99856257df3e618d
   # La version NO va aqui: mac/empaquetar.sh la lee de <neo.version> del pom.
 
 jobs:

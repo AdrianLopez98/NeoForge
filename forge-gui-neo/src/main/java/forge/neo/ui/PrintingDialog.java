@@ -226,8 +226,23 @@ public class PrintingDialog extends VBox {
         HBox.setHgrow(gap2, Priority.ALWAYS);
         final HBox footer = new HBox(10, count, setBox, fullArt, gap, pager, gap2, cancel);
         footer.setAlignment(Pos.CENTER_LEFT);
+        this.footer = footer;
 
         getChildren().addAll(heading, hint, scroll, footer);
+    }
+
+    private HBox footer;
+
+    /** Un boton mas junto a Cancelar ("Todo el mazo..." del editor). */
+    public PrintingDialog withExtra(final String id, final String text, final String tip, final Runnable action) {
+        final Button b = new Button(text);
+        b.setId(id);
+        b.getStyleClass().add("btn-secondary");
+        b.setMinWidth(Region.USE_PREF_SIZE);
+        b.setTooltip(new javafx.scene.control.Tooltip(tip));
+        b.setOnAction(e -> action.run());
+        footer.getChildren().add(footer.getChildren().size() - 1, b);
+        return this;
     }
 
     /** Cuantas copias se cambian: de fabrica todas, que es lo que hacia siempre. */

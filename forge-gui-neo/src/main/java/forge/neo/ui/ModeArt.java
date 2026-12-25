@@ -76,7 +76,8 @@ public final class ModeArt {
         LOOK(GOLD, new Color[] {U, G}),
         ACHIEVEMENTS(GOLD, new Color[] {W, B}),
         ROGUE(U, new Color[] {U, B, R}),
-        HORDE(B, new Color[] {B, G});
+        HORDE(B, new Color[] {B, G}),
+        CONQUEST(GOLD, new Color[] {W, U, G});
 
         private final Color ink;
         private final Color[] colors;
@@ -134,8 +135,9 @@ public final class ModeArt {
             case LIBRARY -> book(t);
             case LOOK -> palette(t);
             case ACHIEVEMENTS -> trophy(t);
-            case ROGUE -> portal(t);
+            case ROGUE -> rogue(t);
             case HORDE -> crowd(t);
+            case CONQUEST -> planet(t);
             default -> {
             }
         }
@@ -417,19 +419,72 @@ public final class ModeArt {
     }
 
     /**
-     * Rogue Commander: una carta de plano apaisada con un portal, y encima la
-     * ruta de la run (tres paradas). Los planos son lo que distingue sus duelos.
+     * Rogue Commander: un encapuchado con corona, el picaro que es tu comandante.
+     * Era una carta de plano con un portal, y no se entendia (Discord,
+     * 25-12-2026: <i>"I don't get what that logo even resembles"</i>).
      */
-    private static void portal(final Pen t) {
-        card(t, 0, 0.12, 0.84, 0.58);
-        ring(t, t.outline, t.s * 0.17, 0, 0.12, t.line);
-        ring(t, t.outline(0.5), t.s * 0.09, 0, 0.12, t.thin);
-        dot(t, t.outline, t.s * 0.035, 0, 0.12);
-        line(t, t.outline(0.6), -0.26, -0.30, 0, -0.40, t.thin);
-        line(t, t.outline(0.6), 0, -0.40, 0.26, -0.30, t.thin);
-        dot(t, t.outline, t.s * 0.04, -0.26, -0.30);
-        dot(t, t.outline, t.s * 0.04, 0, -0.40);
-        dot(t, t.outline, t.s * 0.04, 0.26, -0.30);
+    private static void rogue(final Pen t) {
+        final double s = t.s;
+        // La capa y la capucha, de un trazo.
+        t.g.beginPath();
+        t.g.moveTo(-0.42 * s, 0.44 * s);
+        t.g.quadraticCurveTo(-0.40 * s, 0.20 * s, -0.22 * s, 0.13 * s);
+        t.g.quadraticCurveTo(-0.33 * s, -0.12 * s, 0, -0.27 * s);
+        t.g.quadraticCurveTo(0.33 * s, -0.12 * s, 0.22 * s, 0.13 * s);
+        t.g.quadraticCurveTo(0.40 * s, 0.20 * s, 0.42 * s, 0.44 * s);
+        t.g.closePath();
+        shape(t);
+        // La cara en sombra, con los ojos: es lo que la hace un encapuchado.
+        t.g.beginPath();
+        t.g.moveTo(0, -0.17 * s);
+        t.g.quadraticCurveTo(0.21 * s, -0.04 * s, 0.13 * s, 0.12 * s);
+        t.g.quadraticCurveTo(0.08 * s, 0.20 * s, 0, 0.22 * s);
+        t.g.quadraticCurveTo(-0.08 * s, 0.20 * s, -0.13 * s, 0.12 * s);
+        t.g.quadraticCurveTo(-0.21 * s, -0.04 * s, 0, -0.17 * s);
+        t.g.closePath();
+        t.g.setFill(t.hole(0.92));
+        t.g.fill();
+        strokePath(t, t.outline(0.7), t.thin);
+        for (final double dir : new double[] {1, -1}) {
+            line(t, t.outline, 0.035 * dir, 0.055, 0.085 * dir, 0.025, t.line);
+            // El vuelo de la capa.
+            line(t, t.outline(0.5), 0.10 * dir, 0.24, 0.16 * dir, 0.42, t.thin);
+        }
+        // La corona, encima.
+        poly(t, -0.15, -0.31, -0.18, -0.48, -0.08, -0.40, 0, -0.52, 0.08, -0.40, 0.18, -0.48, 0.15, -0.31);
+        shape(t);
+    }
+
+    /**
+     * Planar Conquest: un plano con su orbita y la bandera de quien lo ha
+     * conquistado clavada arriba.
+     */
+    private static void planet(final Pen t) {
+        t.g.save();
+        t.g.translate(0, 0.05 * t.s);
+        t.g.scale(1.15, 1.15);
+        ring(t, t.outline, t.s * 0.25, 0, 0.12, t.line);
+        // Dos meridianos, para que sea una esfera y no una moneda.
+        t.g.beginPath();
+        t.g.moveTo(-0.235 * t.s, 0.04 * t.s);
+        t.g.quadraticCurveTo(0, 0.14 * t.s, 0.235 * t.s, 0.04 * t.s);
+        strokePath(t, t.outline(0.5), t.thin);
+        t.g.beginPath();
+        t.g.moveTo(-0.21 * t.s, 0.255 * t.s);
+        t.g.quadraticCurveTo(0, 0.34 * t.s, 0.21 * t.s, 0.255 * t.s);
+        strokePath(t, t.outline(0.5), t.thin);
+        // La orbita, por delante y por detras.
+        t.g.beginPath();
+        t.g.moveTo(-0.26 * t.s, 0.20 * t.s);
+        t.g.quadraticCurveTo(-0.52 * t.s, 0.36 * t.s, -0.10 * t.s, 0.30 * t.s);
+        t.g.quadraticCurveTo(0.52 * t.s, 0.18 * t.s, 0.42 * t.s, 0.01 * t.s);
+        t.g.quadraticCurveTo(0.38 * t.s, -0.05 * t.s, 0.23 * t.s, 0.0);
+        strokePath(t, t.outline(0.7), t.thin);
+        // La bandera.
+        line(t, t.outline, 0, -0.13, 0, -0.50, t.line);
+        poly(t, 0, -0.50, 0.21, -0.42, 0, -0.33);
+        fillPath(t, t.outline);
+        t.g.restore();
     }
 
     /** Draft: tres cartas en abanico, que es como se pasan los sobres. */

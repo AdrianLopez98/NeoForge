@@ -1423,7 +1423,7 @@ public final class DeckEditor {
      */
     public int catalogueHave(final PaperCard card) {
         if (pooledPrinting(card)) {
-            return deck.getMain().count(card);
+            return deck.getMain().count(card) + inConspiracies(card);
         }
         return countOf(card);
     }
@@ -1435,7 +1435,7 @@ public final class DeckEditor {
      */
     public int catalogueOf(final PaperCard card) {
         if (pooledPrinting(card)) {
-            return deck.getMain().count(card) + poolLeft(card);
+            return deck.getMain().count(card) + inConspiracies(card) + poolLeft(card);
         }
         return owned(card);
     }
@@ -1580,7 +1580,7 @@ public final class DeckEditor {
             return;
         }
         // Una Atraccion se quita de su mazo aparte, que es donde la puso add.
-        final DeckSection extra = extraSectionOf(card);
+        final DeckSection extra = inConspiracies(card) > 0 ? DeckSection.Conspiracy : extraSectionOf(card);
         final CardPool from = extra != null && deck.has(extra) && deck.get(extra).count(card) > 0
                 ? deck.get(extra) : deck.getMain();
         final int had = from.count(card);
@@ -1622,7 +1622,29 @@ public final class DeckEditor {
     /** Las secciones que van aparte, en el orden en que se ensenyan. */
     public static final DeckSection[] EXTRA_SECTIONS =
             {DeckSection.Attractions, DeckSection.Contraptions, DeckSection.Stickers,
-             DeckSection.Schemes, DeckSection.Planes};
+             DeckSection.Schemes, DeckSection.Planes, DeckSection.Conspiracy};
+
+    // Y LAS CONSPIRACIONES, solo en limitado (Discord, 24-12-2026: "Is there a
+    // way to add a conspiracy to command zone in a draft?"). Se drafteaban y
+    // solo se podian meter en la biblioteca, donde no sirven de nada. El motor
+    // lo trae hecho (DeckSection.Conspiracy); faltaba llevarlas ahi, y que la
+    // partida las sentara. Fuera de limitado no valen en ningun formato, asi
+    // que alli todo sigue igual: extraSectionOf no las conoce.
+
+    /** Si esta carta, en ESTE mazo, va a la zona de mando como conspiracion. */
+    private boolean goesToConspiracies(final PaperCard card) {
+        return format.playsConspiracies() && isConspiracy(card);
+    }
+
+    /** Si es una carta de conspiracion. */
+    public static boolean isConspiracy(final PaperCard card) {
+        return card != null && card.getRules() != null && card.getRules().getType().isConspiracy();
+    }
+
+    /** Cuantas de esta impresion hay en la zona de conspiraciones. */
+    private int inConspiracies(final PaperCard card) {
+        return deck.has(DeckSection.Conspiracy) ? deck.get(DeckSection.Conspiracy).count(card) : 0;
+    }
 
     /** Si es un esquema, un plano o un fenomeno: cartas de mazo aparte que valen en cualquier formato. */
     public static boolean isVariantSide(final PaperCard card) {
@@ -1636,7 +1658,7 @@ public final class DeckEditor {
             return null;
         }
         for (final DeckSection s : EXTRA_SECTIONS) {
-            if (s.validate(card)) {
+            if (s != DeckSection.Conspiracy && s.validate(card)) {
                 return s;
             }
         }
@@ -1645,6 +1667,9 @@ public final class DeckEditor {
 
     /** Donde cae esta carta al anyadirla: su mazo aparte, o el principal. */
     private DeckSection sectionFor(final PaperCard card) {
+        if (goesToConspiracies(card)) {
+            return DeckSection.Conspiracy;
+        }
         final DeckSection extra = extraSectionOf(card);
         return extra != null && !format.poolInSideboard() ? extra : DeckSection.Main;
     }
@@ -1672,6 +1697,9 @@ public final class DeckEditor {
         }
         if (section == DeckSection.Planes) {
             return forge.neo.NeoText.get("deck.planes");
+        }
+        if (section == DeckSection.Conspiracy) {
+            return forge.neo.NeoText.get("deck.conspiracies");
         }
         return forge.neo.NeoText.get(section == DeckSection.Stickers ? "deck.stickers" : "deck.contraptions");
     }
@@ -1732,6 +1760,13 @@ public final class DeckEditor {
             backToPool(e.getKey(), e.getValue());
         }
         main.clear();
+        if (format.playsConspiracies() && deck.has(DeckSection.Conspiracy)) {
+            for (final Map.Entry<PaperCard, Integer> e : entries(deck.get(DeckSection.Conspiracy))) {
+                moved += e.getValue();
+                backToPool(e.getKey(), e.getValue());
+            }
+            deck.get(DeckSection.Conspiracy).clear();
+        }
         if (moved > 0) {
             dirty = true;
         }
@@ -1765,7 +1800,8 @@ public final class DeckEditor {
             return -1;
         }
         final List<PaperCard> pool = new ArrayList<>();
-        for (final CardPool section : new CardPool[] {deck.get(DeckSection.Sideboard), deck.getMain()}) {
+        for (final CardPool section : new CardPool[] {deck.get(DeckSection.Sideboard), deck.getMain(),
+                deck.get(DeckSection.Conspiracy)}) {
             if (section == null) {
                 continue;
             }
@@ -1799,6 +1835,7 @@ public final class DeckEditor {
             for (final Map.Entry<PaperCard, Integer> e : whole.getMain()) {
                 added += addAnyway(e.getKey(), e.getValue());
             }
+            added += addPoolConspiracies();
             dirty = true;
             return added;
         }
@@ -1811,7 +1848,26 @@ public final class DeckEditor {
         for (final Map.Entry<PaperCard, Integer> e : built) {
             added += addAnyway(e.getKey(), e.getValue());
         }
+        added += addPoolConspiracies();
         dirty = true;
+        return added;
+    }
+
+    /**
+     * Las conspiraciones drafteadas, todas: es lo que hace el motor con los
+     * rivales (LimitedDeckBuilder), y no ocupan sitio en la biblioteca. Menos
+     * Sovereign's Realm, que prohibe las tierras basicas y te deja con cinco
+     * cartas en la mano: esa cambia el mazo entero y la elige el jugador.
+     */
+    private int addPoolConspiracies() {
+        int added = 0;
+        if (format.playsConspiracies() && deck.has(DeckSection.Sideboard)) {
+            for (final Map.Entry<PaperCard, Integer> e : entries(deck.get(DeckSection.Sideboard))) {
+                if (isConspiracy(e.getKey()) && !"Sovereign's Realm".equals(e.getKey().getName())) {
+                    added += addAnyway(e.getKey(), e.getValue());
+                }
+            }
+        }
         return added;
     }
 
@@ -2261,6 +2317,7 @@ public final class DeckEditor {
      * enlace no lo trae (solo el companero, que se vuelve a poner).
      */
     public void clearForUpdate() {
+        artSwaps.clear();
         deck.getMain().clear();
         for (final PaperCard c : new ArrayList<>(commanders())) {
             removeCommander(c);
@@ -2489,6 +2546,13 @@ public final class DeckEditor {
         for (final Map.Entry<PaperCard, Integer> e : deck.getMain()) {
             if (normalized(e.getKey().getName()).equals(key)) {
                 sum += e.getValue();
+            }
+        }
+        if (goesToConspiracies(card) && deck.has(DeckSection.Conspiracy)) {
+            for (final Map.Entry<PaperCard, Integer> e : deck.get(DeckSection.Conspiracy)) {
+                if (normalized(e.getKey().getName()).equals(key)) {
+                    sum += e.getValue();
+                }
             }
         }
         return sum;
@@ -3265,6 +3329,75 @@ public final class DeckEditor {
         return out;
     }
 
+    // ---------------------------------------------------------------
+    // El arte de todo el mazo (Reddit, 25-12-2026). Ver DeckArtSwap.
+
+    /** Los cambios hechos en esta sesion, el ultimo arriba: para volver atras. */
+    private final java.util.ArrayDeque<List<DeckArtSwap.Change>> artSwaps = new java.util.ArrayDeque<>();
+
+    /**
+     * Si se ofrece cambiar el arte de golpe: solo donde los artes son libres.
+     * En la Quest, la Aventura, un draft o un sellado son los que te han salido.
+     */
+    public boolean canSwapAllArt() {
+        return !format.isLimited() && !format.poolInSideboard() && !format.allowsMissing();
+    }
+
+    /** Que expansiones hay y cuantas cartas cambiaria cada una, con el mazo de ahora. */
+    public DeckArtSwap artSwap() {
+        return new DeckArtSwap(this, deck);
+    }
+
+    /**
+     * Pone a cada carta su impresion de esas expansiones, si la tiene. Como
+     * {@link #setAllFoil}, <b>no lo recuerda como arte preferido</b>: serian
+     * cien escrituras, y cambiaria el arte de los demas mazos que hagas.
+     *
+     * @return cuantas copias han cambiado
+     */
+    public int swapAllArt(final DeckArtSwap swap, final java.util.Collection<String> codes) {
+        if (!canSwapAllArt()) {
+            return 0;
+        }
+        final List<DeckArtSwap.Change> done = applyArt(swap.changes(codes));
+        if (!done.isEmpty()) {
+            artSwaps.push(done);
+        }
+        return copiesIn(done);
+    }
+
+    /** Si hay un cambio de golpe que deshacer. */
+    public boolean canUndoArtSwap() {
+        return !artSwaps.isEmpty();
+    }
+
+    /** Deshace el ultimo cambio de golpe. Devuelve cuantas copias han vuelto. */
+    public int undoArtSwap() {
+        return artSwaps.isEmpty() ? 0 : copiesIn(applyArt(DeckArtSwap.back(artSwaps.pop())));
+    }
+
+    private List<DeckArtSwap.Change> applyArt(final List<DeckArtSwap.Change> changes) {
+        final PaperCard companion = chosenCompanion;
+        final List<DeckArtSwap.Change> done = DeckArtSwap.apply(deck, changes);
+        for (final DeckArtSwap.Change c : done) {
+            if (c.section == DeckSection.Sideboard && c.from.equals(companion)) {
+                chosenCompanion = c.to;
+            }
+        }
+        if (!done.isEmpty()) {
+            dirty = true;
+        }
+        return done;
+    }
+
+    private static int copiesIn(final List<DeckArtSwap.Change> changes) {
+        int n = 0;
+        for (final DeckArtSwap.Change c : changes) {
+            n += c.copies;
+        }
+        return n;
+    }
+
     /** Deja esta impresion como la preferida para esa carta, en todo Forge. */
     private static void rememberArt(final PaperCard card) {
         try {
@@ -3938,8 +4071,7 @@ public final class DeckEditor {
      * en draft no hay marcas.
      */
     private void moveMarks(final String from, final String to) {
-        final forge.neo.match.NeoFormat f = format instanceof forge.neo.match.NeoFormat n ? n
-                : format instanceof CollectionContext c ? c.getNeoFormat() : null;
+        final forge.neo.match.NeoFormat f = neoFormat();
         if (f == null) {
             return;
         }
@@ -3952,6 +4084,13 @@ public final class DeckEditor {
             RivalDecks.ban(f, from, false);
             RivalDecks.ban(f, to, true);
         }
+        DeckRecord.rename(f, from, to);
+    }
+
+    /** El formato de las marcas por nombre, o null en Quest y draft. */
+    private forge.neo.match.NeoFormat neoFormat() {
+        return format instanceof forge.neo.match.NeoFormat n ? n
+                : format instanceof CollectionContext c ? c.getNeoFormat() : null;
     }
 
     /** Si ya existe un mazo guardado con ese nombre en este formato. */
@@ -3961,6 +4100,10 @@ public final class DeckEditor {
 
     public void delete() {
         format.storage().delete(deck.getName());
+        final forge.neo.match.NeoFormat f = neoFormat();
+        if (f != null) {
+            DeckRecord.clear(f, deck.getName());
+        }
     }
 
     /**

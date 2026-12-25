@@ -31,6 +31,7 @@ public final class LookCheck {
         spritesAreSliced();
         listsMixBothOrigins();
         importCopiesTheFile();
+        webpNamedPng();
         musicGoesWhereTheEngineLooks();
         importedMusicIsKept();
         aiNamesAreRealAndStable();
@@ -276,6 +277,45 @@ public final class LookCheck {
             }
         }
         check("Tapetes: los del skin existen en disco", anyFile);
+    }
+
+    /**
+     * Un WebP con nombre .png, como los dan las tiendas y Google Imagenes: salia
+     * un "?" y la mesa sin tapete (25-12-2026). Y quitarlo lo quita de verdad.
+     */
+    private static void webpNamedPng() {
+        LookItem brought = null;
+        final String before = forge.neo.NeoSettings.get(NeoLook.PLAYMAT, null);
+        // Leer una imagen pide JavaFX arrancado, y esta prueba va sin ventana.
+        final java.util.concurrent.CountDownLatch fx = new java.util.concurrent.CountDownLatch(1);
+        try {
+            javafx.application.Platform.startup(fx::countDown);
+            fx.await(20, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (final IllegalStateException | InterruptedException e) {
+            // Ya estaba arrancado.
+        }
+        try {
+            final File temp = File.createTempFile("neo-look-", ".png");
+            java.nio.file.Files.write(temp.toPath(), java.util.Base64.getDecoder().decode(
+                    "UklGRh4AAABXRUJQVlA4TBEAAAAvB8AAAAdQlCIXpf+BiOh/AAA="));
+            brought = NeoLook.importInto(NeoLook.playmatsDir(), temp);
+            temp.delete();
+            final javafx.scene.image.Image img = brought == null ? null : brought.image();
+            check("Tapete: un WebP con nombre .png se ve", img != null && img.getWidth() == 8 && img.getHeight() == 4);
+            if (brought != null) {
+                forge.neo.NeoSettings.set(NeoLook.PLAYMAT, brought.getId());
+                check("Tapete: sale el elegido", NeoLook.currentPlaymat().getId().equals(brought.getId()));
+                check("Tapete: se puede quitar", NeoLook.delete(brought) && !brought.getFile().exists());
+                check("Tapete: y al quitar el elegido, la mesa de siempre", NeoLook.currentPlaymat().isNone());
+            }
+        } catch (final java.io.IOException e) {
+            check("Tapete: un WebP con nombre .png se ve (" + e + ")", false);
+        } finally {
+            forge.neo.NeoSettings.set(NeoLook.PLAYMAT, before == null ? "" : before);
+            if (brought != null) {
+                brought.getFile().delete();
+            }
+        }
     }
 
     /**

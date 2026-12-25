@@ -243,6 +243,41 @@ public final class NeoQuest {
     public static void start(final String name, final Modalidad modalidad,
                              final Dificultad dificultad, final Deck startingDeck,
                              final String worldName, final forge.neo.ascent.AscentPool pool) {
+        Deck deck = startingDeck;
+        if (pool != null && !pool.isAll() && deck != null) {
+            deck = pool.restrict(deck, modalidad == Modalidad.COMMANDER
+                    ? forge.neo.ascent.AscentRun.Mode.COMMANDER : forge.neo.ascent.AscentRun.Mode.STANDARD,
+                    new java.util.Random(name == null ? 0 : name.hashCode()));
+        }
+        create(name, modalidad, dificultad, deck, worldName, pool);
+    }
+
+    /**
+     * Empieza una Quest de Estandar con lo que ha salido de los sobres
+     * ({@link QuestSealedStart}): el mazo montado, y todo lo demas en la
+     * coleccion. El mazo entra TAL CUAL, sin {@code pool.restrict}: un sobre
+     * trae a veces cartas de otra expansion (las laminas de regalo) y se
+     * cambiarian por otras que no te han tocado.
+     */
+    public static void startSealed(final String name, final Dificultad dificultad,
+                                   final QuestSealedStart opened, final String worldName,
+                                   final forge.neo.ascent.AscentPool pool) {
+        create(name, Modalidad.ESTANDAR, dificultad, opened.getDeck(), worldName, pool);
+        FModel.getQuest().getCards().addAllCards(opened.leftovers());
+        FModel.getQuest().getCards().resetNewList();
+        save();
+    }
+
+    /** Lo ultimo de un mazo de salida: el maximo de copias y el minimo de cartas. */
+    static void finishStarter(final Deck deck) {
+        final forge.deck.DeckFormat format = forge.game.GameType.Quest.getDeckFormat();
+        trimCopies(deck.getMain(), format);
+        fillWithBasics(deck, format.getMainRange().getMinimum());
+    }
+
+    private static void create(final String name, final Modalidad modalidad,
+                               final Dificultad dificultad, final Deck deck,
+                               final String worldName, final forge.neo.ascent.AscentPool pool) {
         // Una Quest nueva con el nombre de otra: lo que aquella dejo junto a la
         // partida (los rivales del Coliseo, el sobre del dia) no es de esta.
         NeoColosseum.deleteSaved(name);
@@ -260,12 +295,6 @@ public final class NeoQuest {
         QuestPurchases.deleteSaved(name);
         final boolean limited = pool != null && !pool.isAll();
         final forge.game.GameFormat format = limited ? formatOf(pool) : null;
-        Deck deck = startingDeck;
-        if (limited && deck != null) {
-            deck = pool.restrict(deck, modalidad == Modalidad.COMMANDER
-                    ? forge.neo.ascent.AscentRun.Mode.COMMANDER : forge.neo.ascent.AscentRun.Mode.STANDARD,
-                    new java.util.Random(name == null ? 0 : name.hashCode()));
-        }
         final StartingPoolPreferences prefs = new StartingPoolPreferences(
                 StartingPoolPreferences.PoolType.BALANCED,
                 Collections.emptyList(),   // sin colores preferidos: que salga de todo

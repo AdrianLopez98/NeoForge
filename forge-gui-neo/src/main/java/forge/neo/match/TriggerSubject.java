@@ -342,6 +342,23 @@ public final class TriggerSubject {
             super(player, lobby, owner);
         }
 
+        /**
+         * "Guerra o paz" (Archangel of Strife) SIN SU CARTA, otra vez (Discord,
+         * 25-12-2026). El motor avisa de la carta ({@code setCard}) en
+         * chooseSingleSpellForEffect, pero las elecciones de una lista
+         * (GenericChoice, VillainousChoice) pasaron a preguntar por aqui, que
+         * no avisa. Se avisa igual, y las dos interfaces la ensenyan.
+         */
+        @Override
+        public List<SpellAbility> chooseSpellAbilitiesForEffect(final List<SpellAbility> spells,
+                final SpellAbility sa, final String title, final int num,
+                final java.util.Map<String, Object> params) {
+            if (sa != null && sa.getHostCard() != null) {
+                getGui().setCard(CardView.get(sa.getHostCard()));
+            }
+            return super.chooseSpellAbilitiesForEffect(spells, sa, title, num, params);
+        }
+
         @Override
         public List<AbilitySub> chooseModeForAbility(final SpellAbility sa,
                                                      final List<AbilitySub> possible,

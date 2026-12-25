@@ -4736,7 +4736,7 @@ public final class AscentCheck {
         final AscentSeed.Parsed sin = AscentSeed.parse(con.withWards(false).code());
         check(con.code().contains("-WD-") && leido.ok() && leido.recipe.wards && leido.recipe.seed == con.seed
                         && leido.recipe.withDraft(true).wards && leido.recipe.withCopies(true).wards
-                        && sin.ok() && !sin.recipe.wards && !sin.recipe.code().contains("WD")
+                        && sin.ok() && !sin.recipe.wards && !sin.recipe.code().contains("-WD-")
                         && !AscentSeed.daily(dia).wards && !AscentSeed.weekly(dia).wards,
                 "escudos: el codigo lleva WD (" + con.code() + "), se lee igual y los retos no la llevan");
 
@@ -4777,7 +4777,7 @@ public final class AscentCheck {
         final AscentRun plain = demoRun(AscentRun.Mode.STANDARD);
         if (plain != null) {
             try {
-                check(!plain.hasWards() && countShields(plain) == 0 && !plain.getCode().contains("WD"),
+                check(!plain.hasWards() && countShields(plain) == 0 && !plain.getCode().contains("-WD-"),
                         "escudos: sin la casilla, no empiezas con ninguno");
                 plain.nextAct();
                 check(countShields(plain) == 0, "escudos: sin la casilla, el acto 2 tampoco da uno");

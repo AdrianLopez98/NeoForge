@@ -822,17 +822,8 @@ public class QuestScreen extends StackPane {
         if (claimed == null) {
             return;
         }
-        if (getWidth() <= 0 || getHeight() <= 0) {
-            layoutBoundsProperty().addListener(new javafx.beans.value.ChangeListener<javafx.geometry.Bounds>() {
-                @Override
-                public void changed(final javafx.beans.value.ObservableValue<? extends javafx.geometry.Bounds> o,
-                                    final javafx.geometry.Bounds was, final javafx.geometry.Bounds now) {
-                    if (now.getWidth() > 0 && now.getHeight() > 0) {
-                        layoutBoundsProperty().removeListener(this);
-                        showDailyPack(claimed);
-                    }
-                }
-            });
+        if (!measured()) {
+            whenMeasured(() -> showDailyPack(claimed));
             return;
         }
         final forge.neo.quest.NeoQuestShop.Opened opened = claimed.opened;
@@ -844,6 +835,37 @@ public class QuestScreen extends StackPane {
         panel.setWanted(opened::wantedIn);
         panel.setValue(forge.neo.quest.NeoQuestSell::priceOf);
         overlay.show(panel);
+    }
+
+    /** Los sobres con los que empieza una Quest de sellado: ver QuestSealedStart. */
+    public void showStarterPacks(final forge.neo.quest.QuestSealedStart opened) {
+        if (!measured()) {
+            whenMeasured(() -> showStarterPacks(opened));
+            return;
+        }
+        overlay.setOnBackgroundClick(overlay::hide);
+        // Sin "NUEVA" en cada carta: al empezar lo son todas.
+        final PackOpening panel = new PackOpening(opened.openedTitle(), opened.openedDetail(),
+                opened.getCards(), c -> false, getWidth(), getHeight(), overlay::hide);
+        panel.setValue(forge.neo.quest.NeoQuestSell::priceOf);
+        overlay.show(panel);
+    }
+
+    private boolean measured() {
+        return getWidth() > 0 && getHeight() > 0;
+    }
+
+    private void whenMeasured(final Runnable then) {
+        layoutBoundsProperty().addListener(new javafx.beans.value.ChangeListener<javafx.geometry.Bounds>() {
+            @Override
+            public void changed(final javafx.beans.value.ObservableValue<? extends javafx.geometry.Bounds> o,
+                                final javafx.geometry.Bounds was, final javafx.geometry.Bounds now) {
+                if (now.getWidth() > 0 && now.getHeight() > 0) {
+                    layoutBoundsProperty().removeListener(this);
+                    then.run();
+                }
+            }
+        });
     }
 
     /**

@@ -93,7 +93,8 @@ public final class LimitedAutoBuild {
             return out;
         }
         for (final CardPool section : new CardPool[] {
-                deck.get(forge.deck.DeckSection.Sideboard), deck.getMain()}) {
+                deck.get(forge.deck.DeckSection.Sideboard), deck.getMain(),
+                deck.get(forge.deck.DeckSection.Conspiracy)}) {
             if (section == null) {
                 continue;
             }

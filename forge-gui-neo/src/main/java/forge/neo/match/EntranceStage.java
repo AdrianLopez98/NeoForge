@@ -42,6 +42,12 @@ public final class EntranceStage implements SignatureMotion {
     private static final double CENTRE = 0.46;
     /** Lo alta que es la carta grande, en altos de la mesa. */
     private static final double CARD = 0.6;
+    /**
+     * Y lo ancha como mucho, en anchos de la mesa. Solo manda en un movil de pie:
+     * ahi 0,6 altos son la pantalla de lado a lado, y ni la corona ni los rayos se
+     * veian (Discord, 25-12-2026). Tumbado y en un monitor no llega nunca.
+     */
+    private static final double CARD_WIDE = 0.54;
     /** Lo que ha crecido la carta cuando sale volando. */
     private static final double GROWN = 1.05;
     /** Hasta donde puede subir la carta si hay que apretarla: encima va la franja del rival. */
@@ -126,8 +132,9 @@ public final class EntranceStage implements SignatureMotion {
         this.width = width;
         this.height = height;
         final double floor = (free - band) / height - 0.014;
-        final boolean fits = band <= 0 || floor >= CENTRE + CARD / 2 * GROWN;
-        this.card = fits ? CARD : Math.max(0.3, Math.min(CARD, (floor - TOP) / GROWN));
+        final double most = Math.min(CARD, CARD_WIDE * width * 7 / 5 / height);
+        final boolean fits = band <= 0 || floor >= CENTRE + most / 2 * GROWN;
+        this.card = fits ? most : Math.min(most, Math.max(0.3, (floor - TOP) / GROWN));
         this.centre = fits ? CENTRE : floor - card / 2 * GROWN;
         this.signed = signature != CommanderSignature.NONE;
         this.crowned = signature.crowned();

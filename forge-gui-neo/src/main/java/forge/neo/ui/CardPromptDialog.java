@@ -42,6 +42,19 @@ public class CardPromptDialog extends VBox {
     public CardPromptDialog(final CardView card, final String title, final String question,
                             final List<String> options, final int defaultOption,
                             final double cardWidth, final Consumer<Integer> onPick) {
+        this(card, List.of(), title, question, options, defaultOption, cardWidth, onPick, null);
+    }
+
+    /**
+     * @param beside las cartas de las que habla la pregunta (lo que se acaba de
+     *               revelar), junto a la que pregunta: una, a su mismo tamano;
+     *               varias, en pequeno encima de los botones
+     * @param onZoom recibe cual de ellas se quiere ver en grande
+     */
+    public CardPromptDialog(final CardView card, final List<CardView> beside, final String title,
+                            final String question, final List<String> options, final int defaultOption,
+                            final double cardWidth, final Consumer<Integer> onPick,
+                            final Consumer<Integer> onZoom) {
         getStyleClass().addAll("dialog", "card-prompt");
         setSpacing(12);
         setPadding(new Insets(22, 26, 20, 26));
@@ -66,6 +79,15 @@ public class CardPromptDialog extends VBox {
         ask.setMaxWidth(UiScale.px(420));
         ask.setMinHeight(Region.USE_PREF_SIZE);
         right.getChildren().add(ask);
+
+        if (beside.size() > 1) {
+            final javafx.scene.layout.FlowPane strip = new javafx.scene.layout.FlowPane(8, 8);
+            strip.setPrefWrapLength(UiScale.px(420));
+            for (int i = 0; i < beside.size(); i++) {
+                strip.getChildren().add(besideCard(beside.get(i), i, cardWidth * 0.36, onZoom));
+            }
+            right.getChildren().add(strip);
+        }
 
         // Botones grandes y en columna: es una decision de partida, no un
         // "aceptar" de tramite, y a veces son cuatro modos con texto largo.
@@ -92,11 +114,27 @@ public class CardPromptDialog extends VBox {
             node.setHoverEnabled(false);
             node.setBadgesVisible(false);
             final HBox row = new HBox(26, node, right);
+            if (beside.size() == 1) {
+                row.getChildren().add(1, besideCard(beside.get(0), 0, cardWidth, onZoom));
+            }
             row.setAlignment(Pos.CENTER_LEFT);
             getChildren().add(row);
         } else {
             getChildren().add(right);
         }
+    }
+
+    private static CardNode besideCard(final CardView view, final int index, final double width,
+                                       final Consumer<Integer> onZoom) {
+        final CardNode node = new CardNode(width);
+        node.setRotationEnabled(false);
+        node.setCard(view);
+        node.setHoverEnabled(false);
+        node.setBadgesVisible(false);
+        if (onZoom != null) {
+            node.setOnMouseClicked(e -> onZoom.accept(index));
+        }
+        return node;
     }
 
     private static String nameOf(final CardView card) {

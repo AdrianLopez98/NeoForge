@@ -1743,6 +1743,7 @@ public final class QuestCheck {
                 // ARTES DESEADOS (Ana, 16-10-2026): con "Todos" se puede elegir
                 // un arte que no tienes, pero esas copias no se juegan.
                 final DeckEditor wish = new DeckEditor(ctx, new Deck("NeoCheck deseo"));
+                ck.accept("el arte de todo el mazo de golpe no se ofrece aqui", !wish.canSwapAllArt());
                 wish.getDeck().getMain().add(ownedOne, 1);
                 ck.accept("deseo: con la tuya no falta nada (falta " + wish.missingOf(ownedOne) + ", tienes " + ctx.owned(ownedOne) + "/" + ctx.ownedExact(ownedOne) + ", " + ownedOne.getEdition() + ")", wish.missingOf(ownedOne) == 0);
                 ck.accept("deseo: «Todos» trae el arte que no tienes, marcado como no tuyo",

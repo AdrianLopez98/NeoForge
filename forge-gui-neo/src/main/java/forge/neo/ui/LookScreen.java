@@ -680,7 +680,7 @@ public class LookScreen extends BorderPane {
         hide.setWrapText(true);
         hide.setMaxWidth(UiScale.px(680));
         hide.setMinHeight(Region.USE_PREF_SIZE);
-        content.getChildren().addAll(hide, picker(NeoLook.playmats(), NeoLook.PLAYMAT, 150, false,
+        content.getChildren().addAll(hide, picker(NeoLook.playmats(), NeoLook.PLAYMAT, 230, false,
                 NeoLook.playmatsDir(), NeoText.get("look.playmat.size")));
     }
 
@@ -786,11 +786,16 @@ public class LookScreen extends BorderPane {
         return box;
     }
 
+    /** El tapete, apaisado como la mesa; la funda, de pie; el retrato, cuadrado. */
+    private static double tileHeight(final String key, final double size, final boolean round) {
+        return round ? size : NeoLook.PLAYMAT.equals(key) ? size * 9 / 16 : size * 1.2;
+    }
+
     /** La casilla "Al azar": el ajuste guarda NeoLook.RANDOM. */
     private Region randomTile(final String key, final boolean picked, final double size) {
         final StackPane face = new StackPane();
         face.getStyleClass().add("look-tile");
-        face.setPrefSize(size, size * 1.2);
+        face.setPrefSize(size, tileHeight(key, size, false));
         face.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         face.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         face.pseudoClassStateChanged(PICKED, picked);
@@ -816,12 +821,21 @@ public class LookScreen extends BorderPane {
         return face;
     }
 
+    /** Quita algo que trajiste. Es la copia: tu fichero original no se toca. */
+    private void removeImported(final LookItem item) {
+        if (NeoLook.delete(item)) {
+            changed();
+            select(lastTab);
+        }
+    }
+
     /** Una casilla de la rejilla. */
     private Region tile(final LookItem item, final String key, final String current,
                         final double size, final boolean round, final File dir) {
         final StackPane face = new StackPane();
         face.getStyleClass().add("look-tile");
-        face.setPrefSize(size, round ? size : size * 1.2);
+        final double height = tileHeight(key, size, round);
+        face.setPrefSize(size, height);
         face.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         face.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         face.pseudoClassStateChanged(PICKED, item.getId().equals(current));
@@ -834,9 +848,13 @@ public class LookScreen extends BorderPane {
             final Image image = item.image();
             if (image != null) {
                 final ImageView view = new ImageView(image);
-                view.setFitWidth(size - 6);
-                view.setFitHeight((round ? size : size * 1.2) - 6);
-                view.setPreserveRatio(false);
+                if (NeoLook.PLAYMAT.equals(key)) {
+                    CoverFit.apply(view, size - 6, height - 6);
+                } else {
+                    view.setFitWidth(size - 6);
+                    view.setFitHeight(height - 6);
+                    view.setPreserveRatio(false);
+                }
                 view.setSmooth(true);
                 if (round) {
                     view.setClip(new javafx.scene.shape.Circle(
@@ -864,14 +882,28 @@ public class LookScreen extends BorderPane {
             face.getChildren().add(hidden);
         }
 
+        // Lo importado se quita con una X a la vista, como en Android. Con clic
+        // derecho ya se podia, pero en Tapete no lo decia nadie (25-12-2026).
+        if (item.isImported()) {
+            final Button remove = new Button("\u2715");
+            remove.getStyleClass().add("look-remove");
+            remove.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+            remove.setFocusTraversable(false);
+            remove.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("deck.delete")));
+            remove.setOnMouseClicked(javafx.scene.input.MouseEvent::consume);
+            remove.setOnAction(e -> removeImported(item));
+            StackPane.setAlignment(remove, Pos.TOP_RIGHT);
+            face.getChildren().add(remove);
+        }
+
         face.setCursor(javafx.scene.Cursor.HAND);
         face.setOnMouseClicked(e -> {
             if (e.getButton() == javafx.scene.input.MouseButton.SECONDARY) {
                 // Click derecho sobre algo tuyo: borrarlo. Sobre una funda o un
                 // tapete de Forge, que no se puede borrar: ocultarlo o volver a
                 // ensenyarlo.
-                if (item.isImported() && NeoLook.delete(item)) {
-                    select(lastTab);
+                if (item.isImported()) {
+                    removeImported(item);
                 } else if (hideable) {
                     NeoLook.setHidden(key, item, !NeoLook.isHidden(key, item));
                     select(lastTab);
@@ -992,7 +1024,7 @@ public class LookScreen extends BorderPane {
     private File chooseImage() {
         return choose(NeoText.get("look.choose.image"),
                 new FileChooser.ExtensionFilter(NeoText.get("look.filter.image"),
-                        "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"));
+                        "*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif", "*.bmp"));
     }
 
     private File chooseAudio() {

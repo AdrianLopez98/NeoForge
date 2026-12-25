@@ -6094,7 +6094,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             final String tapToPay = tapToPayPrompt(tapToPayStep);
             final String prepared = forge.neo.EngineText.prompt(
                     isRoutinePriorityPrompt(message) ? routinePrompt() : frontLoadInstruction(asked))
-                    + proliferateHint(message) + sleightHint(message) + paySourceHint();
+                    + proliferateHint(message) + sleightHint(message) + paySourceHint() + mayHint();
             lastPreparedPrompt = isRoutinePriorityPrompt(message) ? null : prepared;
             final String shown = tapToPay != null ? tapToPay : prepared + pickedSuffix();
             if (!shown.equals(message)) {
@@ -6169,6 +6169,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      */
     private String sleightHint(final String message) {
         final String note = forge.neo.quest.QuestSleight.note(message, getGameView());
+        return note == null ? "" : System.lineSeparator() + note;
+    }
+
+    /** Un "puedes" que pide objetivo ya: el si o el no viene despues. Ver {@link MayTarget}. */
+    private String mayHint() {
+        final String note = MayTarget.line(getGameController());
         return note == null ? "" : System.lineSeparator() + note;
     }
 
@@ -9333,6 +9339,20 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
         trace("askWithCard: %s -> %d", question, defaultOption);
         return defaultOption;
+    }
+
+    /** Como {@link #askWithCard}, con otras cartas al lado: las que se acaban de revelar ({@link RevealedPay}). */
+    public int askWithCards(final CardView card, final List<CardView> beside, final String question,
+                            final List<String> options, final int defaultOption) {
+        if (!interactive()) {
+            trace("askWithCards: %s -> %d", question, defaultOption);
+            return defaultOption;
+        }
+        final Integer index = askUser(reply -> table.getOverlay().show(new CardPromptDialog(
+                card, beside, null, question, options, defaultOption,
+                table.zoomCardWidth() * 0.62, reply::accept, i -> table.showZoom(beside, i))), null);
+        askedDetail("[" + DetailLog.card(card) + "] " + question, options, index);
+        return index == null ? defaultOption : index;
     }
 
     /** Dialogo de botones. Devuelve el indice elegido. */

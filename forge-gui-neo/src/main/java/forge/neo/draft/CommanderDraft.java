@@ -119,13 +119,20 @@ public final class CommanderDraft {
 
             @Override
             public RegisteredPlayer human(final Deck deck, final int seats) {
-                return RegisteredPlayer.forCommander(deck);
+                return seat(deck);
             }
 
             @Override
             public RegisteredPlayer opponent(final int i, final Deck deck, final int seats) {
-                return RegisteredPlayer.forCommander(deck);
+                return seat(deck);
             }
         };
+    }
+
+    /** Con sus conspiraciones en la zona de mando, como {@code LimitedMatch.register}. */
+    private static RegisteredPlayer seat(final Deck deck) {
+        final RegisteredPlayer out = RegisteredPlayer.forCommander(deck);
+        out.assignConspiracies();
+        return out;
     }
 }

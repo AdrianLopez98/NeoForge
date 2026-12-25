@@ -150,6 +150,10 @@ public final class FxCheck {
         check(phone.bandTop() + 108 <= 860 && top >= 0.08 * 1080 && phone.cardHeight() > 0.5 * 1080 && desk.cardHeight() == 0.6 * 1080,
                 "en un movil la carta y su nombre salen enteros por encima de la mano (de " + Math.round(top) + " a "
                         + Math.round(phone.bandTop() + 108) + ")");
+        final EntranceStage upright = new EntranceStage(1080, 2400, List.of(Element.FIRE), CommanderSignature.NONE, 2000, 240);
+        final double wideCard = upright.cardHeight() * 5 / 7 / 1080;
+        check(wideCard > 0.45 && wideCard < 0.6, "y de pie la carta deja sitio a los lados para lo suyo (ocupa el "
+                + Math.round(100 * wideCard) + "% del ancho)");
         check(impossible.isEmpty(), "ninguna pieza en un sitio imposible, en " + frames + " fotogramas" + first(impossible));
         check(crowded.isEmpty(), "ninguna pasa de sus piezas; la que mas, " + busiest + " con " + most + first(crowded));
         check(empty.isEmpty(), "todas se ven" + first(empty));

@@ -2303,6 +2303,18 @@
     -fx-cursor: hand;
 }
 
+.deck-tile-record {
+    -fx-background-color: rgba(18,22,28,0.88);
+    -fx-background-radius: 5;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 5;
+    -fx-border-width: 1;
+    -fx-text-fill: -neo-text;
+    -fx-font-size: 0.78em;
+    -fx-font-weight: bold;
+    -fx-padding: 2 7 2 7;
+}
+
 .deck-tile-ban {
     -fx-background-color: rgba(18,22,28,0.88);
     -fx-background-radius: 5;
@@ -3229,6 +3241,20 @@
     -fx-border-radius: 6;
     -fx-border-width: 1;
     -fx-padding: 3;
+}
+
+/* La X de lo importado, en la esquina de su casilla. */
+.look-remove {
+    -fx-background-color: rgba(11, 18, 25, 0.82);
+    -fx-background-radius: 4;
+    -fx-text-fill: -neo-text;
+    -fx-font-size: 0.85em;
+    -fx-padding: 2 7 2 7;
+    -fx-cursor: hand;
+}
+
+.look-remove:hover {
+    -fx-background-color: -neo-danger;
 }
 
 .look-tile:hover {
@@ -4687,6 +4713,7 @@
 .deck-builder .btn-secondary { -fx-font-size: 0.8462em; -fx-padding: 8 12; -fx-border-color: #716149; -fx-text-fill: #e0d6c4; }
 .deck-builder .btn-primary { -fx-background-color: linear-gradient(to bottom, #edc68a, #be8a45); -fx-text-fill: #16140f; -fx-font-size: 1em; -fx-font-weight: bold; -fx-padding: 10 24; -fx-border-color: #f5d69f; -fx-border-width: 1; }
 .deck-builder .btn-primary:hover { -fx-background-color: #f1ce93; }
+.deck-builder .btn-primary:disabled { -fx-opacity: .4; }
 
 .deck-builder .home-subtitle { -fx-font-size: 0.9231em; -fx-text-fill: #abb8c8; }
 .deck-builder .curve-label, .deck-builder .curve-value { -fx-font-size: 0.7692em; }
@@ -5264,3 +5291,149 @@
     -fx-text-fill: #4FB477;
     -fx-font-weight: bold;
 }
+
+/* ---------- Planar Conquest ----------
+   La pantalla y sus barras son las de Rogue Commander (.rogue-screen,
+   .rogue-status, .rogue-bottom). El estado de una casilla cambia SOLO colores
+   del marco: nunca el tamanyo. */
+.art-pane { -fx-background-color: linear-gradient(to bottom right, #26303D, #141A22); }
+.cq-plane { -fx-font-size: 1.7em; -fx-font-weight: 700; -fx-text-fill: -neo-text; }
+.cq-dim { -fx-text-fill: -neo-text-dim; -fx-font-size: 0.95em; }
+.cq-warn { -fx-text-fill: -neo-warn; -fx-font-size: 0.92em; }
+.cq-icon { -fx-fill: transparent; -fx-stroke-width: 1.1; -fx-stroke-line-cap: round; -fx-stroke-line-join: round; }
+.cq-emblem { -fx-stroke: #E3B954; }
+.cq-emblem-text { -fx-text-fill: #E3B954; }
+.cq-shard { -fx-stroke: #6CC4E8; }
+.cq-shard-text { -fx-text-fill: #8FD3F0; }
+.cq-purse { -fx-font-size: 1.15em; -fx-font-weight: 700; }
+.cq-purse-box {
+    -fx-background-color: rgba(11,14,19,.55); -fx-background-radius: 999;
+    -fx-border-color: -neo-line; -fx-border-radius: 999; -fx-padding: 4 14 4 14;
+}
+
+.cq-strip { -fx-cursor: hand; -fx-border-color: rgba(0,0,0,.5); -fx-border-radius: 4; -fx-border-width: 1.5; }
+.cq-strip:hover { -fx-border-color: -neo-text-dim; }
+.cq-strip.done { -fx-border-color: #A98A3E; }
+.cq-strip:seen { -fx-border-color: -neo-text; }
+.cq-strip-shade { -fx-background-color: rgba(11,14,19,.62); -fx-background-radius: 4; }
+.cq-strip:seen .cq-strip-shade { -fx-background-color: rgba(11,14,19,.36); }
+.cq-strip-name { -fx-text-fill: -neo-text; -fx-font-weight: 600; }
+.cq-strip-count { -fx-text-fill: #C6D0DD; -fx-font-size: 0.9em; }
+.cq-strip.done .cq-strip-count { -fx-text-fill: #E3B954; -fx-font-weight: 700; }
+
+.cq-land {
+    -fx-background-color: rgba(20,26,34,.86); -fx-background-radius: 6;
+}
+.cq-land-shade {
+    -fx-background-color: linear-gradient(to bottom, rgba(16,21,28,.10) 0%, rgba(16,21,28,.62) 17%, rgba(16,21,28,.74) 24%, rgba(16,21,28,.80) 100%);
+    -fx-background-radius: 10;
+}
+.cq-land-edge { -fx-border-color: -neo-line; -fx-border-radius: 6; -fx-border-width: 1.5; }
+.cq-land.done .cq-land-edge { -fx-border-color: #8A7236; }
+.cq-land-name {
+    -fx-font-size: 1.5em; -fx-font-weight: 700; -fx-text-fill: #F4F6FA;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,.9), 6, 0.5, 0, 1);
+}
+.cq-land-count { -fx-text-fill: #C6D0DD; -fx-font-weight: 600; }
+.cq-land.done .cq-land-count { -fx-text-fill: #E3B954; }
+.cq-check { -fx-stroke: #E3B954; -fx-stroke-width: 1.8; }
+
+.cq-tie { -fx-stroke: #4A9BE0; -fx-stroke-line-cap: round; -fx-stroke-dash-array: 2 9; }
+.cq-tie.won { -fx-stroke: #A98A3E; -fx-stroke-dash-array: none; }
+
+.cq-tile { -fx-cursor: hand; }
+.cq-tile-base { -fx-background-color: linear-gradient(to bottom right, #2B3645, #171E28); -fx-background-radius: 5; }
+.cq-fog {
+    -fx-background-color: linear-gradient(to bottom right, rgba(10,13,18,.72), rgba(18,24,32,.38));
+    -fx-background-radius: 5;
+}
+.cq-frame { -fx-border-radius: 5; -fx-border-width: 3; -fx-border-color: transparent; }
+.cq-tile.fog .cq-frame { -fx-border-width: 1; -fx-border-color: rgba(120,136,156,.22); }
+.cq-tile.open .cq-frame { -fx-border-color: -neo-accent; }
+.cq-tile.won .cq-frame { -fx-border-color: #A98A3E; }
+.cq-tile:hover .cq-frame { -fx-border-color: #C9D6E6; }
+.cq-tile:here .cq-frame { -fx-border-color: #FFFFFF; }
+.cq-tile-name {
+    -fx-text-fill: #F4F6FA; -fx-font-weight: 600; -fx-font-size: 0.95em;
+    -fx-background-color: linear-gradient(to bottom, rgba(11,14,19,0), rgba(11,14,19,.92) 55%);
+    -fx-background-radius: 0 0 5 5;
+}
+.cq-tile-format {
+    -fx-background-color: rgba(11,14,19,.82); -fx-background-radius: 4;
+    -fx-text-fill: #C6D0DD; -fx-font-size: 0.78em; -fx-padding: 2 7 2 7;
+}
+.cq-seal { -fx-fill: #C79A3C; -fx-stroke: #3A2C0E; -fx-stroke-width: 1.5; }
+.cq-seal-check { -fx-stroke: #1C1608; -fx-stroke-width: 2.4; }
+.cq-you { -fx-fill: transparent; -fx-stroke: #FFFFFF; }
+
+.cq-side { -fx-border-color: transparent transparent transparent -neo-line; -fx-border-width: 0 0 0 1; -fx-background-color: rgba(20,26,34,.72); }
+.cq-kicker { -fx-text-fill: -neo-text-dim; -fx-font-size: 0.9em; }
+.cq-side-name { -fx-font-size: 1.35em; -fx-font-weight: 700; -fx-text-fill: -neo-text; }
+.cq-section { -fx-text-fill: #D7B057; -fx-font-weight: 700; }
+.cq-body { -fx-text-fill: #C6D0DD; }
+.cq-mine {
+    -fx-cursor: hand; -fx-background-color: rgba(35,43,54,.85); -fx-background-radius: 6;
+    -fx-border-color: -neo-line; -fx-border-radius: 6; -fx-padding: 7;
+}
+.cq-mine:hover { -fx-border-color: -neo-text-dim; }
+.cq-mine.bad { -fx-border-color: -neo-warn; }
+.cq-mine-name { -fx-text-fill: -neo-text; -fx-font-weight: 600; }
+
+/* El sitio en el que estas, detras de cada pagina. */
+.cq-veil { -fx-background-color: linear-gradient(to bottom, rgba(14,18,26,.76), rgba(14,18,26,.90)); }
+/* El hueco del siguiente comandante. */
+.cq-next {
+    -fx-background-color: rgba(11,14,19,.35); -fx-background-radius: 12;
+    -fx-border-color: rgba(227,185,84,.45); -fx-border-radius: 12; -fx-border-width: 1.5; -fx-border-style: segments(8, 7);
+}
+
+/* Las paginas del modo: planos, comandantes, coleccion, Eter y premios. */
+.cq-plane-shade {
+    -fx-background-color: linear-gradient(to bottom, rgba(11,14,19,0) 35%, rgba(11,14,19,.9) 100%);
+    -fx-background-radius: 6;
+}
+.cq-planet { -fx-cursor: hand; }
+.cq-planet .cq-frame { -fx-border-color: rgba(120,136,156,.45); }
+.cq-planet.won .cq-frame { -fx-border-color: #A98A3E; }
+.cq-planet:hover .cq-frame { -fx-border-color: #C9D6E6; }
+.cq-planet:on .cq-frame { -fx-border-color: -neo-accent; }
+.cq-planet.locked .cq-plane-shade { -fx-background-color: rgba(11,14,19,.72); }
+.cq-save { -fx-cursor: hand; }
+.cq-save .cq-frame { -fx-border-width: 1.5; -fx-border-color: -neo-line; }
+.cq-save:hover .cq-frame { -fx-border-color: -neo-text-dim; }
+.cq-save-shade {
+    -fx-background-color: linear-gradient(to right, #161C25 0%, #161C25 72%, rgba(22,28,37,.45) 100%);
+    -fx-background-radius: 5;
+}
+.cq-step { -fx-font-size: 1.25em; -fx-font-weight: 700; -fx-text-fill: #D7B057; }
+.cq-choice {
+    -fx-background-color: rgba(35,43,54,.85); -fx-background-radius: 6; -fx-text-fill: #C6D0DD;
+    -fx-border-color: -neo-line; -fx-border-radius: 6; -fx-padding: 6 12 6 12; -fx-cursor: hand;
+}
+.cq-choice:hover { -fx-border-color: -neo-text-dim; }
+.cq-choice:on { -fx-border-color: -neo-accent; -fx-text-fill: #FFFFFF; -fx-background-color: rgba(74,155,224,.28); }
+.cq-card { -fx-cursor: hand; }
+.cq-card-frame { -fx-border-color: transparent; -fx-border-width: 4; -fx-border-radius: 9; }
+.cq-card:hover .cq-card-frame { -fx-border-color: rgba(201,214,230,.7); }
+.cq-card .cq-card-frame:on { -fx-border-color: -neo-accent; }
+.cq-new { -fx-text-fill: -neo-valid; -fx-font-weight: 700; -fx-font-size: 0.9em; }
+.cq-aether-side { -fx-background-color: rgba(20,26,34,.72); -fx-border-color: transparent -neo-line transparent transparent; }
+.cq-aether-back {
+    -fx-background-color: radial-gradient(center 50% 45%, radius 70%, #24465A, #131B25 75%);
+    -fx-background-radius: 14; -fx-border-color: #3F6E88; -fx-border-radius: 14; -fx-border-width: 2;
+}
+.cq-reward { -fx-background-color: #161C25; }
+.cq-spot { -fx-stroke: #10151C; -fx-stroke-width: 3; }
+.cq-spot.booster { -fx-fill: #2C4A3C; }
+.cq-spot.double_booster { -fx-fill: #37694F; }
+.cq-spot.shards { -fx-fill: #234458; }
+.cq-spot.double_shards { -fx-fill: #2D6180; }
+.cq-spot.planeswalk { -fx-fill: #6B5320; }
+.cq-spot.chaos { -fx-fill: #6B2F3B; }
+.cq-spot-icon { -fx-stroke: #F1F4F8; }
+.cq-spot-x2 { -fx-text-fill: #FFFFFF; -fx-font-weight: 700; }
+.cq-rim { -fx-fill: transparent; -fx-stroke: #A98A3E; -fx-stroke-width: 5; }
+.cq-hub { -fx-fill: #1B212A; -fx-stroke: #A98A3E; -fx-stroke-width: 3; }
+.cq-pointer { -fx-fill: #F4F6FA; -fx-stroke: #10151C; -fx-stroke-width: 2; }
+.cq-wheel-said { -fx-font-size: 1.15em; -fx-text-fill: #C6D0DD; }
+.cq-wheel-said.won { -fx-text-fill: #E3B954; -fx-font-weight: 700; }

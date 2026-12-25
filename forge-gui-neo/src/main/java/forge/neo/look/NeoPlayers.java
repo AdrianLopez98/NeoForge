@@ -188,7 +188,27 @@ public final class NeoPlayers {
     public static void newMatch() {
         CUSTOM_FACES.clear();
         CUSTOM_SLEEVES.clear();
+        CARD_FACES.clear();
         IN_GAME.clear();
+    }
+
+    /**
+     * Rivales cuya cara es la ilustracion de una carta (los de Planar Conquest son
+     * personajes de Magic): nombre -> clave de imagen. Como {@link #CUSTOM_FACES}.
+     */
+    private static final java.util.Map<String, String> CARD_FACES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Despues de {@link #newMatch}, que las borra: desde el asiento de la partida. */
+    public static void cardFace(final String playerName, final forge.item.PaperCard card) {
+        if (playerName != null && card != null) {
+            CARD_FACES.put(playerName, card.getImageKey(false));
+        }
+    }
+
+    /** La clave de imagen de la carta que le hace de cara, o {@code null}. */
+    public static String cardFaceOf(final String playerName) {
+        return playerName == null ? null : CARD_FACES.get(playerName);
     }
 
     /** Los nombres ya repartidos en esta partida: dos rivales no se llaman igual. */

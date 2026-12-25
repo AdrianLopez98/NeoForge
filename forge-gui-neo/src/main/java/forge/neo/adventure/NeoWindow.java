@@ -164,6 +164,9 @@ final class NeoWindow {
             stage = new Stage();
             stage.setScene(scene);
             stage.setTitle("NeoForge");
+            // En el monitor del juego: maximizada o a pantalla completa, sin esto
+            // el duelo saltaba al principal.
+            forge.neo.platform.WindowSpot.place(stage);
             addIcons(stage);
             // El mando sigue mandando en nuestros duelos y en el editor.
             forge.neo.pad.PadMouse.install(() -> stage, DuelControls::padAction,

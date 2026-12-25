@@ -1277,7 +1277,7 @@ public final class CardImages {
      * cuando entre su cambio (#12983). Si se llama {@code .jpg}, ademas se
      * arregla en el sitio para la proxima vez y para la Aventura.
      */
-    private static Image webp(final File file) {
+    public static Image webp(final File file) {
         try {
             final java.awt.image.BufferedImage in = WebpImages.read(file);
             if (in == null) {

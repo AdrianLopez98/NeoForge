@@ -517,6 +517,10 @@ public final class NeoMain {
                 banner("Mana de cualquier tipo: lo robado brilla");
                 forge.neo.match.AnyTypeCheck.run();
                 break;
+            case "conquestcheck":
+                banner("Planar Conquest: los planos, una conquista de punta a punta y sus batallas");
+                forge.neo.conquest.ConquestCheck.run();
+                break;
             case "roguecheck":
                 banner("Rogue Commander: una run de punta a punta");
                 forge.neo.rogue.RogueCheck.run();
@@ -701,6 +705,11 @@ public final class NeoMain {
                 banner("Patient Shell");
                 forge.neo.ascent.PatientShellCheck.run();
                 break;
+            case "conspiracycheck":
+                // Las conspiraciones de un draft, a la zona de mando. Discord, 24-12-2026. Ver ConspiracyCheck.
+                banner("Las conspiraciones de un draft");
+                forge.neo.draft.ConspiracyCheck.run();
+                break;
             case "tokenlimitcheck":
                 // El limite de fichas por jugador. Discord, 23-12-2026. Ver TokenLimit.
                 banner("El limite de fichas");
@@ -728,6 +737,23 @@ public final class NeoMain {
                 // solo. Discord, 02-10-2026. Ver OptionalPayCheck.
                 banner("Un pago opcional no se paga solo");
                 forge.neo.match.OptionalPayCheck.run();
+                break;
+            case "screencheck":
+                // En que monitor se abre. Discord, 25-12-2026. Ver WindowSpot.
+                banner("El monitor de la ultima vez");
+                forge.neo.platform.WindowSpotCheck.run();
+                break;
+            case "revealedpaycheck":
+                // Protection Racket: "¿pagar 4 vidas?" sin decir por que carta.
+                // Discord, 25-12-2026. Ver RevealedPay.
+                banner("Pagar por una carta revelada, con ella delante");
+                forge.neo.match.RevealedPayCheck.run();
+                break;
+            case "maytargetcheck":
+                // Aura Shards pide objetivo sin dejar cancelar, y el "puedes" se
+                // pregunta al resolverse: el aviso lo dice. Ver MayTarget.
+                banner("Los \"puedes\" que piden objetivo: podras decir que no");
+                forge.neo.match.MayTargetCheck.run();
                 break;
             case "paysourcecheck":
                 // Varias Mana Vault: el pago dice de cual es y si esta girada, y
@@ -801,6 +827,21 @@ public final class NeoMain {
                 // la IA ataca a otra IA si no eres claramente la mayor amenaza.
                 banner("La IA amable");
                 forge.neo.match.FriendlyCheck.run();
+                break;
+            case "deckartcheck":
+                // Cambiar el arte de todo el mazo de golpe, y volver.
+                banner("El arte de todo el mazo");
+                forge.neo.deck.DeckArtSwapCheck.run();
+                break;
+            case "seatshufflecheck":
+                // Barajar que rival lleva cada mazo.
+                banner("Barajar los asientos de los rivales");
+                forge.neo.match.SeatShuffleCheck.run();
+                break;
+            case "deckrecordcheck":
+                // Ganadas y perdidas de cada mazo en las partidas sueltas.
+                banner("El record de cada mazo");
+                forge.neo.match.DeckRecordCheck.run();
                 break;
             case "bo3check":
                 // Al mejor de 3 fuera del draft: Estandar con banquillo y
@@ -956,6 +997,11 @@ public final class NeoMain {
                 // cuatro de verdad (con tope).
                 banner("Quest: el Coliseo");
                 forge.neo.quest.ColosseumCheck.run();
+                break;
+            case "questsealedcheck":
+                // Empezar una Quest abriendo sobres. Discord, 24-12-2026. Ver QuestSealedStart.
+                banner("Quest: empezar abriendo sobres");
+                forge.neo.quest.QuestSealedCheck.run();
                 break;
             case "questunlockcheck":
                 // Desbloquear expansiones en una Quest con expansiones elegidas.

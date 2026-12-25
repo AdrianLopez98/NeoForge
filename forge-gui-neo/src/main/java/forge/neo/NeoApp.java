@@ -68,6 +68,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     private final NeoAppQuest questApp = new NeoAppQuest(this);
     private final NeoAppAscent ascent = new NeoAppAscent(this);
     private final NeoAppRogue rogue = new NeoAppRogue(this);
+    private final NeoAppConquest conquest = new NeoAppConquest(this);
     private final NeoAppHorde horde = new NeoAppHorde(this);
 
     /**
@@ -125,7 +126,8 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         // unidades logicas, asi que esto ya tiene en cuenta el escalado de
         // Windows (125%, 150%...). Fijar 1600x980 a pelo hace que en una
         // pantalla escalada la ventana se salga y se corten los bordes.
-        final var bounds = Screen.getPrimary().getVisualBounds();
+        // El monitor es el de la ultima vez; si no esta, el principal (WindowSpot).
+        final var bounds = forge.neo.platform.WindowSpot.screen().getVisualBounds();
         double winW = bounds.getWidth();
         double winH = bounds.getHeight();
 
@@ -1386,6 +1388,10 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // -Dneo.rogue.autoStart=true y sin run, empieza una (solo capturas,
             // y siempre con -Dneo.dataDir: empezar una run borra las guardadas).
             rogue.showRogue();
+        } else if (args.contains("--conquest")) {
+            // Planar Conquest, igual que su casilla. Con -Dneo.conquest.autoStart=true
+            // empieza una de prueba (solo capturas, SIEMPRE con -Dneo.dataDir).
+            conquest.showConquest();
         } else if (args.contains("--ascent-setup")) {
             // La pantalla de MONTAR la run, siempre, aunque haya una a medias.
             // --ascent no vale para capturarla: con una run guardada entra a
@@ -4451,6 +4457,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             if (!under.isEmpty()) {
                 final javafx.geometry.Rectangle2D vb = under.get(0).getVisualBounds();
                 remeasure(vb.getWidth(), vb.getHeight());
+                forge.neo.platform.WindowSpot.remember(under.get(0));
             }
         });
         final javafx.beans.value.ChangeListener<Number> moved = (o, was, is) -> settle.playFromStart();
@@ -4545,6 +4552,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             @Override
             public void rogue() {
                 NeoApp.this.rogue.showRogue();
+            }
+
+            @Override
+            public void conquest() {
+                NeoApp.this.conquest.showConquest();
             }
 
             @Override
@@ -5282,7 +5294,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         lastOpponents = opponents;
         lastAi = aiProfile;
         lastWatch = watch;
-        lastOpponentDecks = opponentDecks;
+        // Con "barajar en cada partida", otro orden tambien en la revancha. Un al
+        // mejor de 3 va dentro de una sola partida: ahi no se mueve nadie.
+        lastOpponentDecks = forge.neo.match.SeatShuffle.forGame(lastFormat, opponents, teams, opponentDecks);
         lastTeams = teams;
         lastPuzzle = null;
 
@@ -5430,6 +5444,12 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                         seatingFor(format, opponents));
                 if (r.exit != null) {
                     exit = r.exit;
+                }
+                // El record del mazo. "Reiniciar" a medias no es una derrota:
+                // es volver a empezar la misma partida.
+                if (mode == NeoMatchUI.Mode.HUMAN && deck != null
+                        && !(r.youConceded && r.exit == NeoMatchUI.Exit.RESTART)) {
+                    forge.neo.deck.DeckRecord.add(format, deck.getName(), r.youWon);
                 }
             } catch (final Exception e) {
                 System.err.println("[neo] la partida ha fallado: " + e);

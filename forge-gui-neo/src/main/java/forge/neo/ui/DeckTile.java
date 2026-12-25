@@ -309,6 +309,30 @@ public final class DeckTile extends VBox {
         StackPane.setAlignment(ban, Pos.TOP_LEFT);
         StackPane.setMargin(ban, new Insets(artWidth * 0.16 + 6 + (hasBracket ? UiScale.px(28) : 0), 0, 0, 8));
         box.getChildren().add(ban);
+        hasBan = true;
+    }
+
+    private boolean hasBan;
+
+    /**
+     * Las partidas ganadas y perdidas con el ({@code forge.neo.deck.DeckRecord}),
+     * en la misma columna de pastillas: encima del arte, asi que la baldosa mide
+     * lo mismo. Sin partidas no hay pastilla. Llamar DESPUES de
+     * {@link #setBracket} y {@link #setRivalBanned}.
+     */
+    public void setRecord(final forge.neo.deck.DeckRecord record) {
+        if (record == null || record.isEmpty() || !(getChildren().get(0) instanceof StackPane box)) {
+            return;
+        }
+        final Label pill = new Label(NeoText.get("deck.record.badge", record.won(), record.lost()));
+        pill.getStyleClass().add("deck-tile-record");
+        pill.setId("deck-tile-record");
+        pill.setMouseTransparent(true);
+        pill.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        final int above = (hasBracket ? 1 : 0) + (hasBan ? 1 : 0);
+        StackPane.setAlignment(pill, Pos.TOP_LEFT);
+        StackPane.setMargin(pill, new Insets(artWidth * 0.16 + 6 + above * UiScale.px(28), 0, 0, 8));
+        box.getChildren().add(pill);
     }
 
     /** Si el mazo lleva comandante de verdad, no una portada de repuesto. */

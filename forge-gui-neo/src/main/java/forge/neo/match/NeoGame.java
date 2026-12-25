@@ -72,6 +72,12 @@ public final class NeoGame {
          */
         public boolean youConceded;
         /**
+         * Si has ganado el partido, o null si no cuenta (empate, cortado): lo
+         * apunta {@code forge.neo.deck.DeckRecord}. No es lo mismo que comparar
+         * {@link #matchWinner} con tu nombre: por equipos gana tu lado.
+         */
+        public Boolean youWon;
+        /**
          * La partida ya terminada, tomada ANTES de cerrar la interfaz. La pide
          * Rogue Commander: su logica de premios ({@code RogueWinLoseController})
          * lee el resultado, la vida y las zonas del jugador de aqui. Los demas
@@ -603,8 +609,10 @@ public final class NeoGame {
         String matchWinner = null;
         int games = 1;
         boolean conceded = false;
+        Boolean youWon = null;
         try {
             final forge.game.Match m = match.getMatch();
+            youWon = completed ? forge.neo.deck.DeckRecord.outcome(m, humanSeat) : null;
             // Como perdiste la ULTIMA partida: rendirte no es perder (el
             // escudo de Ascenso lo distingue).
             conceded = conceded(m, humanSeat);
@@ -622,6 +630,7 @@ public final class NeoGame {
         final Result out = new Result(completed, turns, gui.getDecisionCount(), winner, exit, yourLife,
                 matchWinner, games);
         out.youConceded = conceded;
+        out.youWon = youWon;
         out.lastGame = lastGame;
         return out;
     }

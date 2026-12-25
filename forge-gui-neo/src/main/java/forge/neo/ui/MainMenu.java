@@ -60,6 +60,10 @@ public class MainMenu extends BorderPane {
         default void rogue() {
         }
 
+        /** Planar Conquest. */
+        default void conquest() {
+        }
+
         default void adventure() {
         }
 
@@ -237,6 +241,11 @@ public class MainMenu extends BorderPane {
         // (no es como la Aventura). Lo prueban los probar.sh de GitHub.
         tile("rogue", modeCard(ModeArt.Mode.ROGUE, NeoText.get("menu.rogue"),
                 NeoText.get("menu.rogue.desc"), NeoText.get("menu.rogue.note"), true, actions::rogue));
+
+        // PLANAR CONQUEST (el modo de Forge, 1.0.81), detras de Rogue Commander: es
+        // el otro modo suyo de mapa. Aparte de la Quest: ni cartas ni progreso en comun.
+        tile("conquest", modeCard(ModeArt.Mode.CONQUEST, NeoText.get("menu.conquest"),
+                NeoText.get("menu.conquest.desc"), NeoText.get("menu.conquest.note"), true, actions::conquest));
 
         // LA HORDA (Discord, 19-12-2026 y cinco personas antes): un modo aparte,
         // no una variante de la partida normal, porque no se eligen rivales.

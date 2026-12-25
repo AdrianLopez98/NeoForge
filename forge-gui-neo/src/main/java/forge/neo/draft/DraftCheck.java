@@ -712,7 +712,7 @@ public final class DraftCheck {
         final forge.neo.deck.DeckEditor editor =
                 forge.neo.deck.DeckEditor.copyOf(context, run.getDeck());
 
-        boolean ok = context.isLimited() && !context.canRename();
+        boolean ok = context.isLimited() && !context.canRename() && !editor.canSwapAllArt();
 
         // 0. lo primero de todo: abrir el editor con el mazo recien montado NO
         //    puede dar un mazo ilegal. El motor lo monta con SealedDeckBuilder,

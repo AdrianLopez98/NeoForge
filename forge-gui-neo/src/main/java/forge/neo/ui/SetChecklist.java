@@ -124,12 +124,17 @@ final class SetChecklist extends HBox {
 
     /** Las que se ofrecen. Rehace la lista: solo al abrirla o si cambia cuales hay. */
     void setEditions(final List<CardEdition> editions) {
+        setEditions(editions, SetChecklist::labelOf);
+    }
+
+    /** Con otro texto en cada casilla (cuantas cartas de tu mazo hay en ella). */
+    void setEditions(final List<CardEdition> editions, final java.util.function.Function<CardEdition, String> label) {
         boxes.clear();
         for (final CardEdition ed : editions) {
             final String code = ed.getCode();
-            final CheckBox box = new CheckBox(labelOf(ed));
+            final CheckBox box = new CheckBox(label.apply(ed));
             box.getStyleClass().add(style.box);
-            box.setTooltip(new Tooltip(labelOf(ed)));
+            box.setTooltip(new Tooltip(label.apply(ed)));
             box.setOnAction(e -> {
                 if (!box.isSelected()) {
                     sets.remove(code);

@@ -103,7 +103,10 @@ public final class LookItem {
                 final int side = gifLimit > 0 && gifSide(file) > gifLimit ? gifLimit : 0;
                 cached = new Image(file.toURI().toString(), side, side, true, true, false);
                 if (cached.isError()) {
-                    cached = null;
+                    // JavaFX no abre WebP, y las tiendas y Google Imagenes lo dan
+                    // hasta con nombre .png: salia un "?" (25-12-2026).
+                    cached = forge.neo.card.ScryfallVersions.isWebp(file)
+                            ? forge.neo.card.CardImages.webp(file) : null;
                 }
             } else if (source != null) {
                 cached = source.get();

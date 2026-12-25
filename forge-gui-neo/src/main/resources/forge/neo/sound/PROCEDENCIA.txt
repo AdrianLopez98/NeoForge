@@ -2,7 +2,7 @@
 
 Generados en local con **Stable Audio 3 small_sfx** (Stability AI Community License: lo generado
 es nuestro y se puede repartir; sin atribucion obligatoria). Con `D:\AI_LOCAL\Scripts\generar_sfx.py`,
-elegidos uno a uno por Adri el 24-10-2026. Ver `forge.neo.sound.NeoSounds`.
+elegidos uno a uno por Ana el 24-10-2026. Ver `forge.neo.sound.NeoSounds`.
 
 | Fichero | Original | Fecha | Texto | Semilla |
 |---|---|---|---|---|

@@ -403,7 +403,7 @@ public final class NeoQuestDrafts {
             return 0;
         }
         int n = 0;
-        for (final java.util.Map.Entry<PaperCard, Integer> e : d.getAllCardsInASinglePool()) {
+        for (final java.util.Map.Entry<PaperCard, Integer> e : d.getAllCardsInASinglePool(true, true)) {
             if (!e.getKey().getRules().getType().isBasicLand()) {
                 n += e.getValue();
             }
@@ -646,7 +646,8 @@ public final class NeoQuestDrafts {
         }
         final Deck mine = myDeck();
         if (mine != null) {
-            for (final PaperCard c : mine.getAllCardsInASinglePool().toFlatList()) {
+            // Con los montones aparte: una conspiracion puesta va en el suyo y se perderia.
+            for (final PaperCard c : mine.getAllCardsInASinglePool(true, true).toFlatList()) {
                 if (!c.isVeryBasicLand() || c.isFoil()) {
                     q.getCards().addSingleCard(c, 1);
                 }

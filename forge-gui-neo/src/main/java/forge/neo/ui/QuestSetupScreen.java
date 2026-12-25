@@ -63,6 +63,10 @@ public class QuestSetupScreen extends BorderPane {
                    NeoQuest.Dificultad dificultad, Deck starter, PaperCard commander,
                    byte colours, String world, forge.neo.ascent.AscentPool pool);
 
+        /** Empezar abriendo sobres ({@link forge.neo.quest.QuestSealedStart}); solo Estandar. */
+        void startSealed(String name, NeoQuest.Dificultad dificultad, String world,
+                         forge.neo.ascent.AscentPool pool);
+
         void back();
     }
 
@@ -78,6 +82,10 @@ public class QuestSetupScreen extends BorderPane {
 
     /** Si se empieza eligiendo solo los colores, en los dos modos. */
     private boolean fromColours;
+
+    /** Empezar abriendo sobres, como un sellado (Discord, 24-12-2026). Solo en Estandar. */
+    private boolean fromPacks;
+    private final VBox packsPicker = new VBox(8);
 
     /** Los colores elegidos (mascara de {@code MagicColor}); ninguno = al azar. */
     private byte colours = AscentSeedDeck.NO_COLOURS;
@@ -208,6 +216,7 @@ public class QuestSetupScreen extends BorderPane {
         fromCommander = "commander".equalsIgnoreCase(System.getProperty("neo.quest.setupTab", ""));
         // -Dneo.quest.setupTab=colours -Dneo.quest.setupColours=WB
         fromColours = "colours".equalsIgnoreCase(System.getProperty("neo.quest.setupTab", ""));
+        fromPacks = "packs".equalsIgnoreCase(System.getProperty("neo.quest.setupTab", ""));
         for (final char c : System.getProperty("neo.quest.setupColours", "").toCharArray()) {
             colours = AscentSetupScreen.toggle(colours, forge.card.MagicColor.fromName(c),
                     AscentSeedDeck.QUEST_MAX_COLOURS);
@@ -252,7 +261,10 @@ public class QuestSetupScreen extends BorderPane {
             }
             final String n = name.getText() == null || name.getText().isBlank()
                     ? suggestName() : name.getText().trim();
-            if (fromColours && modalidad == NeoQuest.Modalidad.COMMANDER) {
+            if (fromPacks) {
+                setBuilding(true);
+                actions.startSealed(n, dificultad, world, pool);
+            } else if (fromColours && modalidad == NeoQuest.Modalidad.COMMANDER) {
                 // Un comandante de esos colores, sorteado aqui como el "al
                 // azar" de la otra pestanya: el que llama recibe un comandante.
                 final PaperCard cmd = NeoQuest.commanderOfColours(colours, pool);
@@ -289,6 +301,11 @@ public class QuestSetupScreen extends BorderPane {
                 actions.start(n, modalidad, dificultad, starter, null, AscentSeedDeck.NO_COLOURS, world, pool);
             }
         });
+
+        // -Dneo.quest.setupGo=true: pulsa EMPEZAR sola (con setupTab=packs, hasta los sobres).
+        if (Boolean.getBoolean("neo.quest.setupGo")) {
+            javafx.application.Platform.runLater(() -> javafx.application.Platform.runLater(go::fire));
+        }
 
         final Button back = new Button(NeoText.get("common.back"));
         back.getStyleClass().add("btn-secondary");
@@ -429,6 +446,7 @@ public class QuestSetupScreen extends BorderPane {
                     worldState.setText(world == null ? NeoText.get("questNew.worldDefault")
                             : NeoText.get("questNew.worldPicked", world));
                 }
+                syncChosen();
             }
         });
         return tile;
@@ -786,12 +804,16 @@ public class QuestSetupScreen extends BorderPane {
      */
     public void buildFailed() {
         setBuilding(false);
-        chosen.setText(NeoText.get("questNew.buildFailed"));
+        chosen.setText(NeoText.get(fromPacks ? "questNew.packs.failed" : "questNew.buildFailed"));
     }
 
     /** Lo que se ha elegido, por escrito en el pie: el cerco no se ve si pasas de pagina. */
     private void syncChosen() {
-        if (fromColours) {
+        if (fromPacks) {
+            // El texto de arriba tambien: cambia con las expansiones y el mundo.
+            paintPacks();
+            chosen.setText(NeoText.get("questNew.packs.chosen", forge.neo.quest.QuestSealedStart.PACKS));
+        } else if (fromColours) {
             chosen.setText(NeoText.get("questNew.chosenColours", AscentSetupScreen.coloursCaption(colours)));
         } else if (fromCommander) {
             chosen.setText(commander == null && colourFilter.active() && allCommanders != null
@@ -831,12 +853,16 @@ public class QuestSetupScreen extends BorderPane {
     private void syncDeckStep() {
         if (modalidad != NeoQuest.Modalidad.COMMANDER) {
             fromCommander = false;
+        } else {
+            fromPacks = false;
         }
         showClassicRow();
         deckStep.getChildren().clear();
         buildTabs();
         deckStep.getChildren().add(tabRow);
-        if (fromColours) {
+        if (fromPacks) {
+            deckStep.getChildren().add(packsPicker);
+        } else if (fromColours) {
             paintColours();
             deckStep.getChildren().add(coloursPicker);
         } else if (fromCommander) {
@@ -852,28 +878,47 @@ public class QuestSetupScreen extends BorderPane {
 
     private void buildTabs() {
         tabRow.getChildren().setAll(
-                tab(NeoText.get("questNew.tab.precon"), !fromCommander && !fromColours, false, false));
+                tab(NeoText.get("questNew.tab.precon"), !fromCommander && !fromColours && !fromPacks,
+                        false, false, false));
         if (modalidad == NeoQuest.Modalidad.COMMANDER) {
             tabRow.getChildren().add(
-                    tab(NeoText.get("questNew.tab.commander"), fromCommander && !fromColours, true, false));
+                    tab(NeoText.get("questNew.tab.commander"), fromCommander && !fromColours, true, false, false));
         }
-        tabRow.getChildren().add(tab(NeoText.get("questNew.tab.colours"), fromColours, false, true));
+        tabRow.getChildren().add(tab(NeoText.get("questNew.tab.colours"), fromColours, false, true, false));
+        if (modalidad != NeoQuest.Modalidad.COMMANDER) {
+            tabRow.getChildren().add(tab(NeoText.get("questNew.tab.packs"), fromPacks, false, false, true));
+        }
         tabRow.setAlignment(Pos.CENTER_LEFT);
     }
 
     private Button tab(final String text, final boolean on, final boolean toCommander,
-                       final boolean toColours) {
+                       final boolean toColours, final boolean toPacks) {
         final Button b = new Button(text);
         b.getStyleClass().add(on ? "btn-primary" : "btn-secondary");
         b.setMinWidth(Region.USE_PREF_SIZE);
         b.setOnAction(e -> {
-            if (fromCommander != toCommander || fromColours != toColours) {
+            if (fromCommander != toCommander || fromColours != toColours || fromPacks != toPacks) {
                 fromCommander = toCommander;
                 fromColours = toColours;
+                fromPacks = toPacks;
                 syncDeckStep();
             }
         });
         return b;
+    }
+
+    /** Abrir sobres: que es, y de que expansiones saldran con lo elegido ahora mismo. */
+    private void paintPacks() {
+        final Label from = new Label(forge.neo.quest.QuestSealedStart.describe(world, pool));
+        from.getStyleClass().add("quest-ok");
+        final Label hint = new Label(NeoText.get("questNew.packs.hint", forge.neo.quest.QuestSealedStart.PACKS));
+        hint.getStyleClass().add("home-subtitle");
+        for (final Label l : List.of(from, hint)) {
+            l.setWrapText(true);
+            l.setMaxWidth(UiScale.px(760));
+            l.setMinHeight(Region.USE_PREF_SIZE);
+        }
+        packsPicker.getChildren().setAll(from, hint);
     }
 
     /**

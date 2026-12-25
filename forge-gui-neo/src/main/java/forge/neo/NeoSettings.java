@@ -319,6 +319,9 @@ public final class NeoSettings {
      */
     public static final String TWO_HEADED_GIANT = "twoHeadedGiant";
 
+    /** Barajar que rival lleva cada mazo en cada partida. Ver {@code forge.neo.match.SeatShuffle}. */
+    public static final String SEAT_SHUFFLE = "seatShuffle";
+
     public static boolean twoHeadedGiant() {
         final String forced = System.getProperty("neo.2hg");
         if (forced != null && !forced.isEmpty()) {
@@ -973,6 +976,13 @@ public final class NeoSettings {
      * es como Arena y como se ha jugado siempre. Ver {@code TableScreen}.
      */
     public static final String RAIL_AT_BOTTOM = "railAtBottom";
+
+    /**
+     * El tapete solo en el campo de batalla, sin pasar por debajo de la mano, las
+     * barras ni la columna (Ana, 25-12-2026). Apagado de fabrica. Ver
+     * {@code forge.neo.ui.FieldMat}.
+     */
+    public static final String PLAYMAT_FIELD_ONLY = "playmatFieldOnly";
 
     /**
      * Poder mover y agrandar esa carta (arrastrar, rueda, esquina). <b>Apagado

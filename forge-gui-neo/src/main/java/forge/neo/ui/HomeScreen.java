@@ -485,6 +485,14 @@ et}) y no se tocan.
             p.setOnFinished(e -> play.fire());
             p.play();
         }
+        // -Dneo.home.shuffleAt=N: pulsa "Barajar asientos" a los N ms.
+        final int shuffleAt = Integer.getInteger("neo.home.shuffleAt", -1);
+        if (shuffleAt >= 0) {
+            final javafx.animation.PauseTransition wait =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(shuffleAt));
+            wait.setOnFinished(e -> fireShuffle());
+            wait.play();
+        }
         // -Dneo.home.watchAt=N: lo mismo con "Ver a la IA".
         final int watchAt = Integer.getInteger("neo.home.watchAt", -1);
         if (watchAt >= 0 && watchButton != null) {
@@ -1725,6 +1733,7 @@ et}) y no se tocan.
             if (forge.neo.deck.RivalDecks.banned(format, deck)) {
                 tile.setRivalBanned();
             }
+            tile.setRecord(forge.neo.deck.DeckRecord.of(format, deck.getName()));
             tile.setOnMouseClicked(e -> {
                 select(deck);
                 // Doble click = elegir y empezar, como en cualquier lanzador.
@@ -2054,8 +2063,31 @@ et}) y no se tocan.
             });
             menu.getItems().add(ban);
         }
+        final forge.neo.deck.DeckRecord record = forge.neo.deck.DeckRecord.of(format, deck.getName());
+        if (!record.isEmpty()) {
+            final javafx.scene.control.MenuItem reset = new javafx.scene.control.MenuItem(
+                    NeoText.get("deck.record.reset") + "\u2026");
+            reset.setId("deck-record-reset");
+            reset.setOnAction(e -> confirmResetRecord(deck, record));
+            menu.getItems().add(reset);
+        }
         menu.show(anchor, javafx.geometry.Side.BOTTOM, 0, 4);
         return menu;
+    }
+
+    /** Poner a cero el record no se deshace: pregunta (principio 6). */
+    private void confirmResetRecord(final Deck deck, final forge.neo.deck.DeckRecord record) {
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(new ConfirmDialog(NeoText.get("deck.record.reset"),
+                deck.getName() + "\n" + NeoText.get("deck.record.tip", record.won(), record.lost()),
+                java.util.List.of(NeoText.get("deck.record.reset.yes"), NeoText.get("common.cancel")), 1,
+                choice -> {
+                    overlay.hide();
+                    if (choice != null && choice == 0) {
+                        forge.neo.deck.DeckRecord.clear(format, deck.getName());
+                        fillGrid();
+                    }
+                }));
     }
 
     /** Si hay con que compararlo: cualquier mazo, mientras haya otro (DeckDiffView). */
@@ -2287,6 +2319,7 @@ et}) y no se tocan.
                             return;
                         }
                         collections.get(in).removeIf(d -> d == deck);
+                        forge.neo.deck.DeckRecord.clear(format, deck.getName());
                     } else if (!format.delete(deck)) {
                         return;
                     } else {
@@ -2507,7 +2540,92 @@ et}) y no se tocan.
             who.setAlignment(Pos.CENTER_LEFT);
             row.getChildren().add(withTeams ? seat(who, teamBox(i + 1)) : who);
         }
+        shuffleBox = opponents > 1 ? shuffleBox() : null;
+        if (shuffleBox != null) {
+            row.getChildren().add(shuffleBox);
+        }
         refreshOpponentLabels();
+    }
+
+    /** Barajar los asientos: el boton y la casilla. null con un solo rival. */
+    private HBox shuffleBox;
+
+    /**
+     * BARAJAR quien se sienta donde (Discord, 25-12-2026): los mismos mazos en
+     * otro orden de turnos, sin ir cambiandolos a mano. El boton lo hace ahora y
+     * la casilla en cada partida. Solo se ve si cambiaria algo: con todos los
+     * rivales al azar ya sale otro orden solo. Ver forge.neo.match.SeatShuffle.
+     */
+    private HBox shuffleBox() {
+        final Button now = new Button(NeoText.get("home.shuffle"));
+        now.setId("home-shuffle");
+        now.getStyleClass().add("segment");
+        now.setMinWidth(Region.USE_PREF_SIZE);
+        now.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("home.shuffle.tip")));
+        now.setOnAction(e -> shuffleSeats());
+
+        final Button each = new Button(NeoText.get("home.shuffle.each"));
+        each.getStyleClass().add("segment");
+        each.setMinWidth(Region.USE_PREF_SIZE);
+        each.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("home.shuffle.each.tip")));
+        final Runnable paint = () -> each.pseudoClassStateChanged(
+                javafx.css.PseudoClass.getPseudoClass("selected"), forge.neo.match.SeatShuffle.eachGame());
+        paint.run();
+        each.setOnAction(e -> {
+            forge.neo.match.SeatShuffle.setEachGame(!forge.neo.match.SeatShuffle.eachGame());
+            paint.run();
+        });
+
+        final HBox box = new HBox(2, now, each);
+        box.setAlignment(Pos.CENTER_LEFT);
+        return box;
+    }
+
+    /** Lo elegido para cada rival: su mazo (con su comandante), su lista o null = al azar. */
+    private List<Object> rivalChoices() {
+        final List<Object> out = new ArrayList<>();
+        for (int i = 0; i < opponents; i++) {
+            final Deck d = i < opponentDecks.size() ? opponentDecks.get(i) : null;
+            final List<PaperCard> who = opponentCommanders.get(i);
+            out.add(d == null ? opponentPools.get(i) : who == null ? d : List.of(d, who));
+        }
+        return out;
+    }
+
+    private int[] seatTeams() {
+        return forge.neo.match.SeatShuffle.teamsFor(format, opponents, teams);
+    }
+
+    private void shuffleSeats() {
+        final int[] from = forge.neo.match.SeatShuffle.different(rivalChoices(), seatTeams(),
+                forge.neo.look.RivalSetup::isHuman);
+        final List<Deck> wasDecks = new ArrayList<>(opponentDecks);
+        final java.util.Map<Integer, String> wasPools = new java.util.HashMap<>(opponentPools);
+        final java.util.Map<Integer, List<PaperCard>> wasWho = new java.util.HashMap<>(opponentCommanders);
+        for (int i = 0; i < from.length; i++) {
+            opponentDecks.set(i, wasDecks.get(from[i]));
+            opponentPools.remove(i);
+            opponentCommanders.remove(i);
+            if (wasPools.get(from[i]) != null) {
+                opponentPools.put(i, wasPools.get(from[i]));
+            }
+            if (wasWho.get(from[i]) != null) {
+                opponentCommanders.put(i, wasWho.get(from[i]));
+            }
+            saveRival(i);
+        }
+        // Las coronas llevan escrito el comandante de su mazo: se hacen otra vez.
+        rivalCommanderButtons.clear();
+        rebuildOpponentRow();
+        updateSummary();
+    }
+
+    /** Solo pruebas ({@code -Dneo.home.shuffleAt=ms}): pulsa «Barajar». */
+    public void fireShuffle() {
+        if (shuffleBox != null && shuffleBox.isVisible()) {
+            ((Button) shuffleBox.getChildren().get(0)).fire();
+        }
+        System.out.println("[asientos] rivales: " + rivalChoices());
     }
 
     /**
@@ -2556,6 +2674,8 @@ et}) y no se tocan.
         b.setOnAction(e -> {
             forge.neo.look.RivalSetup.setHuman(index, !forge.neo.look.RivalSetup.isHuman(index));
             paint.run();
+            // Una persona no pierde su mazo al barajar: puede que ya no haya con quien.
+            refreshOpponentLabels();
             updateSummary();
         });
         return b;
@@ -2767,6 +2887,12 @@ et}) y no se tocan.
                             : d != null ? shorten(d.getName())
                             : pool != null ? NeoText.get("home.randomFrom", shorten(poolName(pool)))
                             : NeoText.get("home.random")));
+        }
+        if (shuffleBox != null) {
+            final boolean useful = forge.neo.match.SeatShuffle.canChange(rivalChoices(), seatTeams(),
+                    forge.neo.look.RivalSetup::isHuman);
+            shuffleBox.setVisible(useful);
+            shuffleBox.setManaged(useful);
         }
         if (opponentCaption != null) {
             // "Juegan contra ti" deja de ser verdad en cuanto hay alguien en

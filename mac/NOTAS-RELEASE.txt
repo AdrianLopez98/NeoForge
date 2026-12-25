@@ -1,4 +1,4 @@
-**NeoForge para macOS 1.0.80 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.81 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
 - **Límite de fichas por jugador**, opcional y apagado de fábrica.

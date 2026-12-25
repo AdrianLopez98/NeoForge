@@ -69,7 +69,16 @@ public final class AskingCardCheck {
         bad += check(ui.lastShownSubject() == before,
                 "un aviso de hace mas de 4 s no se ensenya");
 
-        System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", 3 - bad, bad);
+        // Y DE VERDAD, con el motor: la Kaalia del rival ataca, pone la Archangel
+        // y a ti te pregunta. Lo de arriba imita al motor, y por eso siguio en
+        // verde cuando Forge cambio de funcion (Discord, 25-12-2026).
+        final TutorialLesson real = kaalia();
+        NeoGame.playTutorial(real, new TutorialState(real.getState()), NeoMatchUI.Mode.AUTO_PLAY, 20,
+                null, false, u -> gui[0] = u);
+        bad += check(nameOf(gui[0].lastShownSubject()).equals("Archangel of Strife"),
+                "con el motor de verdad (Kaalia ataca), tambien: " + nameOf(gui[0].lastShownSubject()));
+
+        System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", 4 - bad, bad);
         if (bad > 0) {
             throw new IllegalStateException(bad + " comprobacion(es) de la carta que pregunta han fallado");
         }
@@ -82,6 +91,22 @@ public final class AskingCardCheck {
     private static int check(final boolean ok, final String what) {
         System.out.println("  [" + (ok ? "OK " : "MAL") + "] " + what);
         return ok ? 0 : 1;
+    }
+
+    private static TutorialLesson kaalia() {
+        return new TutorialLesson("askingkaalia", Arrays.asList(
+                "turn=3",
+                "activeplayer=ai",
+                "activephase=MAIN1",
+                "humanlife=40",
+                "ailife=40",
+                "humanbattlefield=Plains", "humanhand=",
+                "humanlibrary=Plains;Plains;Plains",
+                "humangraveyard=", "humanexile=", "humancommand=",
+                "aibattlefield=Kaalia of the Vast;Plains",
+                "aihand=Archangel of Strife",
+                "ailibrary=Plains;Plains;Plains",
+                "aigraveyard=", "aiexile=", "aicommand="), List.of());
     }
 
     private static TutorialLesson position() {

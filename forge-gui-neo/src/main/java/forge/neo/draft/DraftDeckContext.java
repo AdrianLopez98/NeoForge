@@ -99,6 +99,7 @@ public final class DraftDeckContext implements DeckContext {
         noBasics = NoBasicsDeck.is(deck);
         count(deck.get(DeckSection.Sideboard));
         count(deck.getMain());
+        count(deck.get(DeckSection.Conspiracy));
         commanderDraft = CommanderDraft.is(deck);
         if (commanderDraft) {
             // El comandante elegido sigue contando como tuyo, y los gratis
@@ -351,6 +352,11 @@ public final class DraftDeckContext implements DeckContext {
      */
     @Override
     public boolean poolInSideboard() {
+        return true;
+    }
+
+    @Override
+    public boolean playsConspiracies() {
         return true;
     }
 

@@ -339,6 +339,8 @@ public class TableScreen extends Pane {
 
     private final javafx.scene.image.ImageView playmat = new javafx.scene.image.ImageView();
     private final javafx.scene.shape.Rectangle playmatVeil = new javafx.scene.shape.Rectangle();
+    /** El tapete solo en el campo de batalla (ajuste PLAYMAT_FIELD_ONLY). */
+    private final FieldMat fieldMat = new FieldMat();
 
     private final ArenaBackdrop arenaBackdrop = new ArenaBackdrop();
     private final VBox side;
@@ -588,7 +590,7 @@ public class TableScreen extends Pane {
         playmat.setMouseTransparent(true);
         playmatVeil.setMouseTransparent(true);
         playmatVeil.setFill(javafx.scene.paint.Color.web("#0B0E13", 0.62));
-        getChildren().addAll(arenaBackdrop, playmat, playmatVeil);
+        getChildren().addAll(arenaBackdrop, playmat, fieldMat, playmatVeil);
         // Una mesa nueva es una partida nueva: lo que este "al azar" en
         // Personalizar (tapete y funda) se sortea otra vez. Ver NeoLook.RANDOM.
         forge.neo.look.NeoLook.newGameDraw();
@@ -896,10 +898,16 @@ public class TableScreen extends Pane {
 
         // El tapete cubre la mesa entera, incluida la columna: un fondo que se
         // corta a mitad de pantalla se ve peor que no tenerlo.
-        playmat.setFitWidth(w);
-        playmat.setFitHeight(h);
-        playmatVeil.setWidth(w);
-        playmatVeil.setHeight(h);
+        // Con "solo en el campo de batalla" lo pone FieldMat, mas abajo, cuando
+        // ya se sabe donde caen las mesas.
+        final boolean matOnField = forge.neo.NeoSettings.getBool(
+                forge.neo.NeoSettings.PLAYMAT_FIELD_ONLY, false);
+        playmat.setVisible(playmat.getImage() != null && !matOnField);
+        fieldMat.setVisible(playmat.getImage() != null && matOnField);
+        if (!matOnField) {
+            CoverFit.apply(playmat, w, h);
+            FieldMat.fullVeil(playmatVeil, w, h);
+        }
 
         // El boton del registro, en la esquina de abajo a la izquierda: es la
         // zona mas muerta de la mesa (la mano empieza mas a la derecha).
@@ -1040,6 +1048,9 @@ public class TableScreen extends Pane {
         viewportClip.setHeight(boardH);
         board.resizeRelocate(0, 0, contentW, boardH);
         applyBoardTransform();
+        if (matOnField) {
+            fieldMat.fit(0, boardTop, contentW, boardH, playmatVeil);
+        }
 
         for (int i = 0; i < oppFields.size(); i++) {
             oppFields.get(i).resizeRelocate(i * (seatW + SEAT_GAP), 0, seatW, oppH);
@@ -3557,9 +3568,9 @@ public class TableScreen extends Pane {
             System.err.println("[neo] no se ha podido poner el tapete: " + e);
         }
         playmat.setImage(image);
-        final boolean on = image != null;
-        playmat.setVisible(on);
-        playmatVeil.setVisible(on);
+        fieldMat.setImage(image);
+        playmatVeil.setVisible(image != null);
+        requestLayout();
     }
 
     public void setPhase(final PhaseType phase) {

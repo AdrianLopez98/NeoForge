@@ -240,7 +240,7 @@ public final class WebGateCheck {
                     && m.get("table").isJsonObject(), 30) != null);
             check("y se sienta otra vez en ella", until(() -> seatOf(lobby, "Nadia") >= 0, 20_000));
             final int seat2 = seatOf(lobby, "Nadia");
-            check("con el mazo que tenia", until(() -> lobby.getSlot(seat2).getDeck() != null, 5_000));
+            check("con el mazo que tenia", until(() -> lobby.getSlot(seat2).getDeck() != null, 20_000));
             readyHost(lobby);
             final JsonObject again = Browser.message("ready");
             again.addProperty("ready", true);

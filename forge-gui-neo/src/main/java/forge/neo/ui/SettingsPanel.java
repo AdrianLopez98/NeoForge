@@ -1231,6 +1231,14 @@ public class SettingsPanel extends VBox {
                     NeoSettings.save();
                     host.refreshTable();
                 }));
+        // El tapete, solo donde se juega (Ana, 25-12-2026). Ver FieldMat.
+        getChildren().add(toggleRow(NeoText.get("settings.playmatFieldOnly"),
+                NeoSettings.getBool(NeoSettings.PLAYMAT_FIELD_ONLY, false),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.PLAYMAT_FIELD_ONLY, on);
+                    NeoSettings.save();
+                    host.refreshTable();
+                }));
 
         // --- la carta grande del stack en mitad de la mesa ---
         //

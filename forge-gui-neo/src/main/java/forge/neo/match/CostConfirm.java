@@ -86,6 +86,19 @@ public final class CostConfirm {
             super(player, lobby, owner);
         }
 
+        /** Lo ultimo que se le ha ensenyado, por si lo siguiente es cobrarle por ello. Ver {@link RevealedPay}. */
+        private final RevealedPay revealed = new RevealedPay();
+
+        /** Solo pruebas: lo revelado en cada pregunta de pago, por su nombre. */
+        static final List<String> REVEALED_FOR_TEST = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public void reveal(final forge.game.card.CardCollectionView cards, final forge.game.zone.ZoneType zone,
+                           final Player owner, final String message, final boolean addSuffix) {
+            revealed.note(getGame(), cards);
+            super.reveal(cards, zone, owner, message, addSuffix);
+        }
+
         /** El companero que se dio al motor en lugar de "ninguno" ({@link CompanionDecline}). */
         private forge.game.card.Card declinedCompanion;
 
@@ -160,6 +173,11 @@ public final class CostConfirm {
             }
             wholeSa = null;
             wholePending.clear();
+            // Lo que se cobra depende de una carta que se acaba de revelar.
+            final List<forge.game.card.Card> shown = fabricate ? List.of() : revealed.of(getGame(), sa);
+            if (!shown.isEmpty()) {
+                return confirmRevealed(ui, card, question, sa, shown);
+            }
             final boolean whole = heavy.size() >= 2;
             final String key = (fabricate ? "kw:FABRICATE" : sa.getHostCard().getName()) + "|"
                     + (whole ? "whole" : costPart == null ? "" : costPart.getClass().getSimpleName());
@@ -195,6 +213,39 @@ public final class CostConfirm {
                 macros().addRememberedAction(new PayCostAction(card));
             }
             rememberWhole(yes && whole, sa, heavy, costPart);
+            return yes;
+        }
+
+        /**
+         * "¿Pagar 4 vidas?" con la carta revelada delante. Sin "no volver a
+         * preguntar": cada vez sale otra carta y otro precio.
+         */
+        private boolean confirmRevealed(final NeoMatchUI ui, final CardView card, final String question,
+                                        final SpellAbility sa, final List<forge.game.card.Card> shown) {
+            final String names = RevealedPay.names(shown);
+            if (REVEALED_FOR_TEST.size() < 20) {
+                REVEALED_FOR_TEST.add(names);
+            }
+            final String asked = NeoText.get("cost.confirm.revealed", names) + "\n"
+                    + question.replace("\n", " ");
+            final boolean yes;
+            if (ui != null) {
+                final Localizer loc = Localizer.getInstance();
+                yes = ui.askWithCards(card, RevealedPay.views(shown), asked,
+                        List.of(loc.getMessage("lblYes"), loc.getMessage("lblNo")), 0) == 0;
+            } else if (getGui() instanceof forge.gamemodes.net.server.RemoteClientGuiGame) {
+                // Al otro lado de la red va el nombre, que es texto: una vista
+                // suelta no tiene sitio en su copia de la partida.
+                // No vale preguntar por NetworkGuiGame: la mesa de Android tambien lo es.
+                return super.confirmPayment(null, asked, sa);
+            } else {
+                // Android: la carta va al cartel de la pregunta (showAffectedCards).
+                yes = forge.gamemodes.match.input.InputConfirm.confirm(this, sa, asked, true,
+                        forge.gamemodes.match.input.InputConfirm.defaultOptions, RevealedPay.views(shown));
+            }
+            if (yes) {
+                macros().addRememberedAction(new PayCostAction(card));
+            }
             return yes;
         }
 

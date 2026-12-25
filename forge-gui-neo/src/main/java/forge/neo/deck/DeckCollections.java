@@ -272,6 +272,8 @@ public final class DeckCollections {
             RivalDecks.ban(format, from, false);
             RivalDecks.ban(format, to, true);
         }
+        // Y su record; la copia de duplicar empieza a cero.
+        DeckRecord.rename(format, from, to);
         return null;
     }
 

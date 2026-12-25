@@ -72,7 +72,12 @@ final class WindowPlacement {
                 // Pantalla completa: antes se forzaba SIEMPRE la ventana con
                 // setWindowedMode ("solo se abre en ventana aunque marque
                 // pantalla completa", reportado el 19-09-2026). Y SIN BORDES,
-                // no exclusiva: ver enterBorderless.
+                // no exclusiva: ver enterBorderless. Antes, al monitor de nuestra
+                // ventana: cubre aquel en el que este (con dos, salia en el principal).
+                final int[] at = bounds();
+                if (at != null && !g.isFullscreen()) {
+                    window.setPosition(at[0], at[1]);
+                }
                 enterBorderless(g, window);
             } else {
                 final int[] b = bounds();

@@ -96,6 +96,16 @@ public interface DeckContext {
     }
 
     /**
+     * Si una carta de CONSPIRACION anyadida al mazo va a la zona de mando y no
+     * a la biblioteca. Solo en un draft o un sellado tuyo: es donde las reglas
+     * las admiten y donde la partida las sienta
+     * ({@code NeoFormat.register} -> {@code RegisteredPlayer.assignConspiracies}).
+     */
+    default boolean playsConspiracies() {
+        return false;
+    }
+
+    /**
      * Si el mazo puede llevar un banquillo LIBRE ("Al banquillo", "Anyadir al
      * banquillo"). Falso en la Quest: cargarla lo vacia
      * ({@code NeoQuest.dropSideboards}), asi que lo que se pusiera ahi

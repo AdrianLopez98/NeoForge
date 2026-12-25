@@ -3801,7 +3801,28 @@ public class DeckBuilderScreen extends StackPane {
                 dialog[0].withHelp(NeoText.get("printing.hint.wish"));
             }
         }
+        if (editor.canSwapAllArt()) {
+            dialog[0].withExtra("printing-whole-deck", NeoText.get("deckArt.open"), NeoText.get("deckArt.title"),
+                    this::chooseDeckArt);
+        }
         overlay.show(dialog[0]);
+    }
+
+    /** El arte de todo el mazo de golpe. Ver {@link DeckArtPanel}. */
+    private void chooseDeckArt() {
+        overlay.setOnBackgroundClick(overlay::hide);
+        final DeckArtPanel panel = new DeckArtPanel(editor, n -> {
+            overlay.hide();
+            if (n > 0) {
+                refreshDeck();
+                refreshCatalogue();
+            }
+        }, overlay::hide);
+        final String marked = System.getProperty("neo.deckart.sets");
+        if (marked != null) {
+            panel.markForTest(List.of(marked.split(",")));
+        }
+        overlay.show(panel);
     }
 
     /** Boton pequenyo de mas/menos de una fila del mazo. */
@@ -5075,6 +5096,10 @@ public class DeckBuilderScreen extends StackPane {
      * ({@code --printing}), para capturar la eleccion "todas / solo una".
      */
     public void choosePrintingForTest() {
+        if (System.getProperty("neo.deckart.sets") != null) {
+            chooseDeckArt();
+            return;
+        }
         for (final Map.Entry<String, Integer> group : editor.typeCounts().entrySet()) {
             for (final Map.Entry<PaperCard, Integer> e : editor.cardsInGroup(group.getKey())) {
                 if (e.getValue() > 1 && (editor.printingsOf(e.getKey()).size() > 1

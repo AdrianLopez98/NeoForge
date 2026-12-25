@@ -132,6 +132,39 @@ final class NeoAppQuest {
             }
 
             @Override
+            public void startSealed(final String name, final forge.neo.quest.NeoQuest.Dificultad dificultad,
+                                    final String world, final forge.neo.ascent.AscentPool pool) {
+                final boolean lowLife = setup.isLowLife();
+                final boolean rivalSets = setup.isRivalSets();
+                final QuestSetupScreen from = setup;
+                // Abrir seis sobres y montar el mazo tarda un momento: fuera del
+                // hilo de interfaz, y la Quest se crea despues, como arriba.
+                final Thread t = new Thread(() -> {
+                    final forge.neo.quest.QuestSealedStart opened =
+                            forge.neo.quest.QuestSealedStart.open(world, pool);
+                    Platform.runLater(() -> {
+                        if (app.scene.getRoot() != from) {
+                            return; // se ha salido de la pantalla mientras tanto
+                        }
+                        if (opened == null) {
+                            from.buildFailed();
+                            return;
+                        }
+                        forge.neo.quest.NeoQuest.startSealed(name, dificultad, opened, world, pool);
+                        forge.neo.quest.QuestLowLife.set(name, lowLife);
+                        forge.neo.quest.QuestRivalSets.set(name, rivalSets);
+                        // Ya es todo suyo y esta guardado: abrirlos es ensenyarlo.
+                        showQuestHome();
+                        if (quest != null) {
+                            quest.showStarterPacks(opened);
+                        }
+                    });
+                }, "neo-quest-sealed");
+                t.setDaemon(true);
+                t.start();
+            }
+
+            @Override
             public void back() {
                 app.showMainMenu();
             }
