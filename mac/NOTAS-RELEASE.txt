@@ -1,13 +1,14 @@
 **NeoForge para macOS 1.0.81 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Límite de fichas por jugador**, opcional y apagado de fábrica.
-- **Reliquia nueva de Ascenso**, *Patient Shell*.
-- **Importar de Archidekt**: entran también las cartas personalizadas, con sus dibujos si quieres.
-- **Tu banquillo, a un clic** durante la partida.
-- **Elige el arte de los emblemas** y las cartas recordatorio.
-- **Mazos que no les tocan a los rivales al azar.**
-- Dos ajustes para ordenadores justos: deshacer y cuánto piensa la IA.
+- **Planar Conquest**, la campaña de Forge plano a plano, con su mapa.
+- **Empezar una Quest abriendo sobres.**
+- **Conspiraciones** en Draft y Sellado.
+- **Victorias y derrotas de cada mazo.**
+- **Cambiar el arte de todo el mazo de una vez.**
+- **Barajar los asientos** antes de empezar.
+- **El tapete, solo en el campo de batalla**, si quieres.
+- Se abre en el monitor de la última vez.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:
