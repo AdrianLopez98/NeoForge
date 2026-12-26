@@ -97,6 +97,7 @@ public final class AscentSeedCheck {
 
         codes();
         partners();
+        heavyTheme();
         weeklyThemes();
         challenges();
         ascensionOnlyFromRandom();
@@ -458,6 +459,41 @@ public final class AscentSeedCheck {
                     "companero: el mazo de " + pair[0].getName() + " + " + pair[1].getName()
                             + " lleva a los dos, " + d.getMain().countAll() + " cartas, " + outside
                             + " fuera de su identidad");
+        }
+    }
+
+    /**
+     * Un mazo cuyo tema es todo de coste 5: el recorte se guarda seis
+     * ({@code signature}) y a la curva solo le tocan cuatro de ese coste. Los
+     * otros tramos se llenaban igual y salian 62 cartas (visto el 26-12-2026
+     * en la bateria: Karlach con Raised by Giants, 61).
+     */
+    private static void heavyTheme() {
+        final forge.card.CardDb db = forge.model.FModel.getMagicDb().getCommonCards();
+        for (final String who : new String[] {"Karlach, Fury of Avernus", "Krenko, Mob Boss", "Tymna the Weaver"}) {
+            final forge.item.PaperCard cmd = db.getUniqueByName(who);
+            final forge.deck.Deck full = new forge.deck.Deck("tema caro");
+            full.getMain().add(db.getCard("Mountain"), 40);
+            int five = 0;
+            for (final forge.item.PaperCard c : AscentSynergy.byWeight(cmd)) {
+                if (five < 8 && !c.getRules().getType().isLand() && c.getRules().getManaCost().getCMC() == 5) {
+                    full.getMain().add(c);
+                    five++;
+                }
+            }
+            final int[] each = new int[7];
+            for (final forge.item.PaperCard c : db.getUniqueCards()) {
+                final int cmc = c.getRules().getManaCost().getCMC();
+                if (cmc >= 1 && cmc <= 6 && cmc != 5 && each[cmc] < 12 && !c.getRules().getType().isLand()) {
+                    full.getMain().add(c);
+                    each[cmc]++;
+                }
+            }
+            final int n = AscentSeedDeck.trim(full, cmd, null, AscentSeedDeck.COMMANDER_SIZE, "tema caro",
+                    AscentSeedDeck.NO_COLOURS).getMain().countAll();
+            check(five >= 6 && n == AscentSeedDeck.COMMANDER_SIZE,
+                    "con un tema de cartas caras el mazo sigue siendo de 60: " + who + " (" + five
+                            + " de coste 5), " + n + " cartas");
         }
     }
 

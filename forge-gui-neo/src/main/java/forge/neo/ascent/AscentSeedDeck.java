@@ -1380,6 +1380,22 @@ public final class AscentSeedDeck {
                 want[bucket(e.getKey())] -= e.getValue();
             }
         }
+        // Lo tematico puede traer mas de un coste de lo que le toca a su tramo
+        // (seis de coste 5 y caben cuatro): lo que sobra se quita de los otros,
+        // empezando por los mas caros. Si no, cada tramo se llenaba igual y el
+        // mazo salia con 61 o 62 cartas (26-12-2026).
+        int over = 0;
+        for (int b = 0; b < want.length; b++) {
+            if (want[b] < 0) {
+                over -= want[b];
+                want[b] = 0;
+            }
+        }
+        for (int b = want.length - 1; b >= 0 && over > 0; b--) {
+            final int less = Math.min(over, want[b]);
+            want[b] -= less;
+            over -= less;
+        }
         for (final java.util.Iterator<PaperCard> it = spells.iterator(); it.hasNext(); ) {
             final PaperCard c = it.next();
             final int b = bucket(c);
@@ -1447,7 +1463,7 @@ public final class AscentSeedDeck {
         return out;
     }
 
-    private static Deck trim(final Deck full, final PaperCard commander, final PaperCard partner,
+    static Deck trim(final Deck full, final PaperCard commander, final PaperCard partner,
                              final int size, final String name, final byte wanted) {
         final List<PaperCard> lands = new ArrayList<>();
         final List<PaperCard> spells = new ArrayList<>();
