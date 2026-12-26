@@ -1,5 +1,6 @@
 package forge.neo.net;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import forge.neo.NeoSettings;
@@ -104,8 +105,15 @@ public final class StreamerMode {
         }
         String out = TOKEN.matcher(text).replaceAll("$1••••");
         out = IPV4.matcher(out).replaceAll(MASK);
-        out = IPV6.matcher(out).replaceAll(m -> looksLikeIpv6(m.group()) ? MASK : m.group());
-        return out;
+        // Con appendReplacement y no con replaceAll(m -> ...): esa es de Java 9 y
+        // Android no la trae hasta el 14. En uno anterior la app se cerraba al
+        // entrar en una sala con este modo puesto (Discord, 26-12-2026).
+        final Matcher m = IPV6.matcher(out);
+        final StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            m.appendReplacement(sb, Matcher.quoteReplacement(looksLikeIpv6(m.group()) ? MASK : m.group()));
+        }
+        return m.appendTail(sb).toString();
     }
 
     /** Para no tapar una hora ("12:30:45"): una IPv6 lleva "::" o algun grupo con letra, o 3+ ":" con hexadecimal. */
