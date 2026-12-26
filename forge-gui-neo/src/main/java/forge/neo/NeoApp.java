@@ -5388,14 +5388,16 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 format.getGameType(), opponents)) {
             return forge.neo.match.TwoHeadedGiant.wrap(format, null, true, opponents);
         }
-        return forge.neo.match.Planechase.wrap(format,
+        // Y por fuera, Tiny Leaders a 20 vidas (26-12-2026): Archenemy vuelve a
+        // montar el asiento, asi que antes no valdria.
+        return forge.neo.match.TinyLife.wrap(format, forge.neo.match.Planechase.wrap(format,
                 forge.neo.match.Archenemy.wrap(format,
                         forge.neo.match.NeoTeams.seating(format, lastTeams),
                         // Solo a cuatro: es uno contra un equipo.
                         NeoSettings.archenemy()
                                 && opponents >= forge.neo.match.Archenemy.MIN_OPPONENTS,
                         NeoSettings.archenemyWho()),
-                NeoSettings.planechase(), NeoSettings.planechaseShared());
+                NeoSettings.planechase(), NeoSettings.planechaseShared()), NeoSettings.tinyLife20());
     }
 
     private void startLiveGame(final Deck deck, final int opponents,

@@ -196,6 +196,11 @@ public final class DeckBracket {
      */
     static final Set<String> GAME_CHANGERS = changers();
 
+    /** Si esa carta es un Game Changer (la lista de arriba). */
+    public static boolean isGameChanger(final String name) {
+        return name != null && GAME_CHANGERS.contains(name);
+    }
+
     private static Set<String> changers() {
         final Set<String> all = names(
                 // Disruption

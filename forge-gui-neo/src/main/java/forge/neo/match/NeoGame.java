@@ -289,6 +289,14 @@ public final class NeoGame {
             return true;
         }
 
+        /**
+         * Si los asientos son los de siempre y en su orden. Mirando la partida,
+         * entonces tu mazo va abajo igual que sin Seating ({@link TinyLife}).
+         */
+        default boolean plain() {
+            return false;
+        }
+
         /** El asiento del humano, con su mazo. */
         RegisteredPlayer human(Deck deck, int seats);
 
@@ -551,7 +559,7 @@ public final class NeoGame {
             // asientos en el orden en que se sientan, y aqui son todos IA, asi
             // que su id es su indice. Con Seating el modo sienta a su manera y
             // se deja como estaba.
-            if (seating == null) {
+            if (seating == null || seating.plain()) {
                 for (int i = aiCount - 1; i >= 0; i--) {
                     if (deckForOpponent(opponentDecks, i, deck) == deck) {
                         gui.setWatchedSeat(i);

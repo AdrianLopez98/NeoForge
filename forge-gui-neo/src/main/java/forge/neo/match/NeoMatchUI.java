@@ -795,11 +795,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             // Las tierras que giraria "Auto", con el raton sobre una carta de
             // la mano. Ver TapPreview.
             table.setOnHandHover(this::previewPayment);
-            // Cambiar de sitio una carta de la mano: el motor la mueve en su
-            // zona, asi que el orden aguanta cada repintado y vale en red.
+            // Cambiar de sitio una carta de la mano: es cosa de la mesa, no del
+            // motor (Forge quito reorderHand el 26-12-2026). Ver HandDrag.
             table.setOnHandReorder((card, index) -> {
-                if (interactive() && !finished.get()) {
-                    respondLater(() -> getGameController().reorderHand(card, index));
+                final TableBinder b = binder;
+                if (b != null) {
+                    b.moveInHand(card, index);
                 }
             });
 
@@ -4638,7 +4639,18 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
         // Lo que esa lista se deja: lo planeado (ver plotted), el caos y
         // armonizar.
-        return isPlottedCastable(card) || isMayhemCastable(card);
+        return isPlottedCastable(card) || isMayhemCastable(card) || isGraveAdventureCastable(card);
+    }
+
+    /**
+     * Si esta carta de tu cementerio se puede lanzar ya como aventura
+     * (Hildibrand Manderville al morir; Discord, 26-12-2026). Lo ha contestado
+     * el motor en su hilo ({@link OutsideCasts#payableAdventures}, por
+     * {@link #setOverlooked}): aqui solo se lee.
+     */
+    boolean isGraveAdventureCastable(final CardView card) {
+        return card != null && card.getZone() == ZoneType.Graveyard && isMe(card.getOwner())
+                && overlookedIds.contains(card.getId());
     }
 
     /**

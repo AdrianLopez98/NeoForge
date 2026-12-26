@@ -13,6 +13,7 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -122,6 +123,21 @@ public abstract class ConquestPage extends RogueScreen {
         bar.getStyleClass().add("rogue-bottom");
         bar.setPadding(new Insets(10, 20, 12, 20));
         layout.setBottom(bar);
+    }
+
+    /** Baja (o sube) lo justo para que {@code what} se vea entero. */
+    static void reveal(final ScrollPane scroll, final Node what) {
+        scroll.applyCss();
+        scroll.layout();
+        final double all = scroll.getContent().getLayoutBounds().getHeight();
+        final double seen = scroll.getViewportBounds().getHeight();
+        if (all <= seen) {
+            return;
+        }
+        final javafx.geometry.Bounds b = scroll.getContent().sceneToLocal(what.localToScene(what.getBoundsInLocal()));
+        final double top = scroll.getVvalue() * (all - seen);
+        final double to = b.getMinY() < top ? b.getMinY() - 14 : b.getMaxY() > top + seen ? b.getMaxY() + 14 - seen : top;
+        scroll.setVvalue(Math.max(0, Math.min(1, to / (all - seen))));
     }
 
     static Button button(final String key, final String style, final Runnable action) {

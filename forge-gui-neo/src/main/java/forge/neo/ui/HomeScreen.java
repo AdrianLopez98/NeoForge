@@ -3274,11 +3274,32 @@ et}) y no se tocan.
         final Label label = new Label(NeoText.get("home.variant"));
         label.getStyleClass().add("caption");
         final VBox box = new VBox(4, label, planechaseChoice(), archenemyChoice(), twoHeadedChoice());
+        if (forge.neo.match.TinyLife.appliesTo(format)) {
+            // El sitio de Two-Headed Giant, que en Tiny Leaders no sale.
+            box.getChildren().add(tinyLifeChoice());
+        }
         box.setAlignment(Pos.CENTER_LEFT);
         final boolean applies = forge.neo.match.Planechase.appliesTo(format.getGameType());
         box.setVisible(applies);
         box.setManaged(applies);
         return box;
+    }
+
+    /** Tiny Leaders a 20 vidas (Discord, 26-12-2026), solo en ese modo. Ver {@code forge.neo.match.TinyLife}. */
+    private Region tinyLifeChoice() {
+        final Button b = new Button(NeoText.get("home.tiny20"));
+        b.setId("home-tiny20");
+        b.getStyleClass().add("segment");
+        b.setMinWidth(Region.USE_PREF_SIZE);
+        b.pseudoClassStateChanged(SELECTED, NeoSettings.tinyLife20());
+        b.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("home.tiny20.tip")));
+        b.setOnAction(e -> {
+            final boolean on = !NeoSettings.tinyLife20();
+            NeoSettings.setBool(NeoSettings.TINY_LIFE_20, on);
+            NeoSettings.save();
+            b.pseudoClassStateChanged(SELECTED, on);
+        });
+        return b;
     }
 
     /**

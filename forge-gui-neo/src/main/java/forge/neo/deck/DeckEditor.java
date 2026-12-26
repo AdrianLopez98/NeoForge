@@ -1454,6 +1454,25 @@ public final class DeckEditor {
     }
 
     /**
+     * Si hay que marcarla como Game Changer: solo donde hay brackets (los
+     * formatos de comandante; en la Quest o en limitado no pintan nada).
+     */
+    public boolean isGameChanger(final PaperCard card) {
+        return card != null && format instanceof forge.neo.match.NeoFormat f && DeckBracket.appliesTo(f)
+                && DeckBracket.isGameChanger(card.getName());
+    }
+
+    /**
+     * Si esta carta no vale en el formato: prohibida (tu lista manda, ver
+     * {@link BanList}) o de una edicion que no entra. Para el comandante, que
+     * {@link #illegalCards} no mira.
+     */
+    public boolean isBanned(final PaperCard card) {
+        final GameFormat pool = format.poolFormat();
+        return card != null && (!inCardPool(card) || (pool != null && !pool.getFilterRules().test(card)));
+    }
+
+    /**
      * Cuantas copias mas de esta carta caben, o {@code Integer.MAX_VALUE}.
      *
      * <p><b>Los dos techos no se miden sobre lo mismo, y juntarlos rompia el
@@ -3600,10 +3619,8 @@ public final class DeckEditor {
                 key = Comparator.comparingInt(c -> c.getRules().getManaCost().getCMC());
                 break;
             case COLOR:
-                // Los cinco colores en el orden de Magic, luego las multicolor;
-                // las incoloras al final, como en la curva.
-                missing = c -> c.getRules().getColor().isColorless();
-                key = Comparator.comparingDouble(c -> c.getRules().getColor().getOrderWeight());
+                missing = DeckEditor::colorless;
+                key = BY_COLOR;
                 break;
             case TYPE:
                 // Y dentro de cada tipo, por coste: por nombre el coste salia
@@ -3635,6 +3652,19 @@ public final class DeckEditor {
         }
         final Predicate<PaperCard> last = missing;
         return Comparator.comparing((PaperCard c) -> last.test(c)).thenComparing(key).thenComparing(byName);
+    }
+
+    /** Los cinco colores en el orden de Magic, luego las multicolor. */
+    private static final Comparator<PaperCard> BY_COLOR =
+            Comparator.comparingDouble(c -> c.getRules().getColor().getOrderWeight());
+
+    private static boolean colorless(final PaperCard c) {
+        return c.getRules().getColor().isColorless();
+    }
+
+    /** Por color, con las incoloras al final (como en la curva), y dentro por nombre. Tambien para la coleccion de la Quest. */
+    public static Comparator<PaperCard> colorOrder() {
+        return Comparator.comparing(DeckEditor::colorless).thenComparing(BY_COLOR).thenComparing(DeckEditor::sortName);
     }
 
     /** Por nombre: lo que empieza por lo buscado primero, y luego A-Z (o Z-A). */

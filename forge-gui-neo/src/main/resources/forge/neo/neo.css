@@ -2984,6 +2984,15 @@
 
 .deck-row:invalid .deck-row-name { -fx-text-fill: -neo-danger; }
 
+/* Lo mismo sobre una carta entera (cuadricula y columnas): encima, sin cambiar su tamano. */
+.deck-invalid-veil {
+    -fx-background-color: rgba(217, 83, 79, 0.30);
+    -fx-background-radius: 5;
+    -fx-border-color: -neo-danger;
+    -fx-border-width: 3;
+    -fx-border-radius: 5;
+}
+
 /* El menu de click derecho sobre una carta del mazo */
 .card-menu {
     -fx-background-color: -neo-panel;

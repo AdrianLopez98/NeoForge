@@ -319,6 +319,18 @@ public final class NeoSettings {
      */
     public static final String TWO_HEADED_GIANT = "twoHeadedGiant";
 
+    /** Tiny Leaders a 20 vidas en vez de las 25 de Forge. Ver {@code forge.neo.match.TinyLife}. */
+    public static final String TINY_LIFE_20 = "tinyLife20";
+
+    /** Apagado de fabrica. {@code -Dneo.tiny20=true} lo fuerza sin escribir nada. */
+    public static boolean tinyLife20() {
+        final String forced = System.getProperty("neo.tiny20");
+        if (forced != null && !forced.isEmpty()) {
+            return Boolean.parseBoolean(forced);
+        }
+        return getBool(TINY_LIFE_20, false);
+    }
+
     /** Barajar que rival lleva cada mazo en cada partida. Ver {@code forge.neo.match.SeatShuffle}. */
     public static final String SEAT_SHUFFLE = "seatShuffle";
 
@@ -1373,6 +1385,22 @@ public final class NeoSettings {
      * el hilo de la partida. Solo PC: Android no tiene "Control total" a mano.
      */
     public static final String PASS_AFTER_CAST = "passAfterCast";
+
+    /**
+     * Que el pase automatico no se salte NUNCA tus fases principales: con la
+     * pila vacia espera tu OK (o Espacio, o la Y del mando).
+     *
+     * <p>Discord, 26-12-2026 (brunoteta, con Puresteel Paladin y Relic of
+     * Legends): <i>"I think its best to force the human to accept the prompt
+     * regardless of AI logic if the option is enable"</i>. "No puedes hacer
+     * nada" lo calcula Forge con la logica de mana de su IA, y con algunas
+     * cartas se equivoca ({@code HiddenMana}, {@code TapToPay}...): esto es la
+     * red para las que falten. <b>Apagado</b> de fabrica (Ana: hay quien
+     * quiere que pase todo lo mas rapido posible). "Fin de turno" si se las
+     * salta. Lo decide {@code SafeActions.Guarded}. En Android solo pinta algo
+     * con "Pararse cuando pasa algo importante" apagado: encendido ya para.
+     */
+    public static final String STOP_AT_MAIN = "stopAtMain";
 
     /**
      * Que los disparos de TUS reliquias de Ascenso se resuelvan solos.

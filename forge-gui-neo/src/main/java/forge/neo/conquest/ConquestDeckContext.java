@@ -41,6 +41,7 @@ public final class ConquestDeckContext implements DeckContext {
         }
         pool.addAll(unique.values());
         pool.sort(Comparator.comparing(PaperCard::getName));
+        ConquestAcquired.sync();
     }
 
     private static String key(final PaperCard c) {
@@ -91,6 +92,22 @@ public final class ConquestDeckContext implements DeckContext {
     @Override
     public boolean enforcesCardPool() {
         return false;
+    }
+
+    /** "Lo ultimo primero", como en la Quest (Discord, 26-12-2026). */
+    @Override
+    public boolean tracksAcquisition() {
+        return true;
+    }
+
+    @Override
+    public long acquiredAt(final PaperCard card) {
+        return ConquestAcquired.at(card);
+    }
+
+    @Override
+    public String acquisitionTip() {
+        return "deck.newest.tip.conquest";
     }
 
     /** Las basicas salen gratis, de las ediciones de tus planos (como en Forge). */

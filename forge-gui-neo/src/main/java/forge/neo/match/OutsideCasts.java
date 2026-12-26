@@ -3,9 +3,13 @@ package forge.neo.match;
 import java.util.ArrayList;
 import java.util.List;
 
+import forge.ai.PlayerControllerAi;
 import forge.game.card.Card;
+import forge.game.card.CardView;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbility;
 import forge.game.zone.ZoneType;
 
 /**
@@ -27,6 +31,10 @@ import forge.game.zone.ZoneType;
  *       (Open Communications), en el cementerio. Reportado el 30-09-2026
  *       (Nature's Rhythm): el visor decia "25 cartas se pueden lanzar desde
  *       aqui" y justo esa no.</li>
+ *   <li><b>"Lanzala desde tu cementerio como aventura"</b> al morir
+ *       (Hildibrand Manderville y Mosswood Dreadknight), en el cementerio.
+ *       Discord, 26-12-2026. Los tres de arriba ya los publica Forge
+ *       (dic. 2026); este no.</li>
  * </ul>
  *
  * <p>En los dos casos la carta se veia y no habia forma de jugarla, porque el
@@ -90,6 +98,63 @@ public final class OutsideCasts {
     }
 
     /**
+     * <b>"Puedes lanzarla desde tu cementerio como aventura"</b>. El permiso es
+     * de la cara de aventura ({@code Affected$ Card.IsRemembered+Adventure}) y
+     * la carta esta en el cementerio con la otra, asi que el motor no lo apunta
+     * en {@code mayPlay} ni la publica; al clicarla si lo encuentra, porque
+     * mira la carta ya vuelta. Se busca el efecto que la recuerda, en tu zona
+     * de mando: solo lee, vale desde cualquier hilo como lo demas de aqui.
+     */
+    public static boolean asAdventure(final Card c) {
+        if (c == null || !c.isAdventureCard() || !c.isInZone(ZoneType.Graveyard) || c.getOwner() == null) {
+            return false;
+        }
+        for (final Card effect : c.getOwner().getCardsIn(ZoneType.Command)) {
+            if (!effect.isRemembered(c)) {
+                continue;
+            }
+            for (final StaticAbility st : effect.getStaticAbilities()) {
+                if (st.hasParam("MayPlay") && st.getParamOrDefault("Affected", "").contains("+Adventure")
+                        && "Graveyard".equals(st.getParam("AffectedZone"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * De esas, las que se pueden lanzar <b>y pagar</b> ahora. Pregunta al
+     * motor: SOLO en el hilo de la partida ({@code SafeActions.Guarded}, al
+     * empezar la prioridad). Va por el canal de {@link TapToPay}: brilla, sale
+     * junto a la mano y el pase automatico no se la salta. Nunca lanza.
+     */
+    public static List<CardView> payableAdventures(final Player p) {
+        final List<CardView> out = new ArrayList<>();
+        if (p == null) {
+            return out;
+        }
+        try {
+            for (final Card c : p.getCardsIn(ZoneType.Graveyard)) {
+                if (!asAdventure(c)) {
+                    continue;
+                }
+                p.runWithController(() -> {
+                    for (final SpellAbility sa : c.getAllPossibleAbilities(p, true)) {
+                        if (sa.isSpell() && NewlyCastable.affordable(sa, p)) {
+                            out.add(c.getView());
+                            return;
+                        }
+                    }
+                }, new PlayerControllerAi(p.getGame(), p, p.getOriginalLobbyPlayer()));
+            }
+        } catch (final RuntimeException e) {
+            System.out.println("[neo] no se pudo mirar la aventura del cementerio: " + e);
+        }
+        return out;
+    }
+
+    /**
      * Las cartas de {@code player} que se pueden lanzar ahora por uno de esos
      * caminos: lo que {@code getFlashback()} se deja.
      */
@@ -99,7 +164,7 @@ public final class OutsideCasts {
             return out;
         }
         for (final Card c : player.getCardsIn(ZoneType.Graveyard)) {
-            if (fromGraveyard(c)) {
+            if (fromGraveyard(c) || asAdventure(c)) {
                 out.add(c);
             }
         }

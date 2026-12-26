@@ -194,8 +194,21 @@ public class TableBinder {
             viewedOpponent = null;
             shownOpponent = null;
             lastTurnPlayer = null;
+            handDrag.clear();
         }
         requestRefresh();
+    }
+
+    /** El orden de la mano arrastrando. Hasta la 1.0.81 lo llevaba el motor. */
+    private final forge.neo.card.HandDrag handDrag = new forge.neo.card.HandDrag();
+    /** De quien es la mano que se ve (en el mismo ordenador puede haber dos). */
+    private volatile int handOwner = -1;
+
+    /** Cambia de sitio una carta de la mano que se ve. */
+    public void moveInHand(final CardView card, final int index) {
+        if (card != null && handDrag.move(handOwner, card.getId(), index)) {
+            requestRefresh();
+        }
     }
 
     /** Texto del prompt que el motor quiere mostrar al jugador. */
@@ -1125,7 +1138,9 @@ public class TableBinder {
             // cementerio o el exilio (Discord, 29-10-2026).
             table.setHandOutside(forge.neo.NeoSettings.handShowsOutside()
                     ? castableOutsideForHand(p) : java.util.List.of());
-            table.setHand(toList(p.getHand()));
+            // Y en el orden que le haya dado el jugador arrastrando (HandDrag).
+            table.setHand(handDrag.apply(p.getId(), toList(p.getHand()), CardView::getId));
+            handOwner = p.getId();
             table.setCommandZone(toList(p.getCommand()), p,
                     gv == null || gv.isCommander());
         }

@@ -590,6 +590,11 @@ public final class NeoMain {
                 banner("Mulligan: la regla amistosa");
                 forge.neo.match.MulliganCheck.run();
                 break;
+            case "mainstopcheck":
+                // "No saltarse nunca mis fases principales". Ver NeoSettings.STOP_AT_MAIN.
+                banner("Auto-pass: las fases principales");
+                forge.neo.match.MainStopCheck.run();
+                break;
             case "phasestopcheck":
                 // Que te pare en una fase sin parada cuando tienes algo que solo
                 // vale ahi (Desert y el final del combate). Ver PhaseOnlyAbilities.
@@ -833,6 +838,16 @@ public final class NeoMain {
                 banner("El arte de todo el mazo");
                 forge.neo.deck.DeckArtSwapCheck.run();
                 break;
+            case "padconfirmcheck":
+                // La Y del mando confirma lo que has marcado, y nada mas.
+                banner("La Y del mando en una ventana de elegir");
+                forge.neo.pad.PadConfirmCheck.run();
+                break;
+            case "tinylifecheck":
+                // Tiny Leaders a 20 vidas: la casilla, y nadie mas.
+                banner("Tiny Leaders a 20 vidas");
+                forge.neo.match.TinyLifeCheck.run();
+                break;
             case "seatshufflecheck":
                 // Barajar que rival lleva cada mazo.
                 banner("Barajar los asientos de los rivales");
@@ -878,6 +893,11 @@ public final class NeoMain {
                 banner("La prevision del pago, con la carta en la mano");
                 forge.neo.match.TapPreviewCheck.run();
                 break;
+            case "handdragcheck":
+                // La mano recolocada arrastrando. Ver HandDrag.
+                banner("El orden de la mano arrastrando");
+                forge.neo.card.HandDragCheck.run();
+                break;
             case "entryordercheck":
                 // El orden de lo que pasa al entrar una tierra (Discord,
                 // 22-12-2026). Ver EntryOrder.
@@ -910,6 +930,12 @@ public final class NeoMain {
                 // Rhythm). Ver HarmonizeCheck y OutsideCasts.
                 banner("Armonizar: lanzarlo desde el cementerio");
                 forge.neo.match.HarmonizeCheck.run();
+                break;
+            case "graveadventurecheck":
+                // Lanzar como aventura desde el cementerio al morir (Hildibrand
+                // Manderville, Mosswood Dreadknight). Discord, 26-12-2026.
+                banner("La aventura que se lanza desde el cementerio");
+                forge.neo.match.GraveAdventureCheck.run();
                 break;
             case "readingcheck":
                 // La pausa mientras lees una carta: que el motor se pare DE

@@ -1,14 +1,12 @@
-**NeoForge para macOS 1.0.81 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.82 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Planar Conquest**, la campaña de Forge plano a plano, con su mapa.
-- **Empezar una Quest abriendo sobres.**
-- **Conspiraciones** en Draft y Sellado.
-- **Victorias y derrotas de cada mazo.**
-- **Cambiar el arte de todo el mazo de una vez.**
-- **Barajar los asientos** antes de empezar.
-- **El tapete, solo en el campo de batalla**, si quieres.
-- Se abre en el monitor de la última vez.
+- **Planar Conquest**: botón «Al azar» al empezar y aviso, antes de cada batalla, de si es Estándar o Commander.
+- **Editor de mazos**: un icono en las cartas Game Changer y en rojo las que no valen, en todas las vistas.
+- **Regla de mulligan nueva**: el primero gratis, también en 1 contra 1.
+- **Pase automático**: opción de no saltarse nunca tus fases principales.
+- **Tiny Leaders** a 20 vidas, si quieres.
+- **Quest**: ordenar la colección por color.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:

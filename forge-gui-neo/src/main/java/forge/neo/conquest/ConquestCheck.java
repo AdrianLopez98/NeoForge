@@ -391,6 +391,19 @@ public final class ConquestCheck {
                         && ConquestSession.cards(false).contains(got) && ConquestSession.isNew(got)
                         && ConquestSession.aether(a.filter()).matching() == a.matching() - 1,
                 "se saca " + got + " por " + a.cost() + " (quedaban " + a.matching() + ")", "el Eter: " + a + " -> " + got);
+        // Lo ultimo primero en el editor: la recien sacada, delante; las de salida, sin hora.
+        final forge.neo.deck.DeckEditor newest = forge.neo.deck.DeckEditor.copyOf(
+                new ConquestDeckContext(ConquestSession.leaders().get(0).name()), new forge.deck.Deck("neo-ultimo"));
+        newest.setSort(forge.neo.deck.DeckEditor.Sort.NEWEST);
+        final List<PaperCard> first = newest.find("", false, null, 3).cards;
+        final PaperCard start = ConquestSession.leaders().get(0).card();
+        check(!first.isEmpty() && first.get(0).getName().equals(got.getName()) && ConquestAcquired.at(got) > 0
+                        && ConquestAcquired.at(start) == 0, "y en el editor sale la primera por \"lo ultimo\"",
+                "lo ultimo primero: " + first + ", " + start + " " + ConquestAcquired.at(start));
+        final String open = ConquestSession.map().save();
+        final long stamp = ConquestAcquired.at(got);
+        check(ConquestSession.open(open) && ConquestAcquired.at(got) == stamp && ConquestAcquired.at(start) == 0,
+                "y al volver a abrir la conquista sigue sabiendo cuando fue", "al reabrir se pierde la hora");
         final int before = ConquestSession.map().shards();
         final int value = ConquestSession.value(got, false);
         final String p1 = ConquestSession.trade(List.of(got), false);

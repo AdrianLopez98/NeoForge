@@ -37,6 +37,15 @@ public final class FriendlyMulligan {
     public static final String RULE = "Friendly";
 
     /**
+     * <b>El primero gratis</b> (Discord, 26-12-2026, clutchthee: <i>"first one is
+     * free then you put one away every muly after that ... but not in a
+     * 1v1"</i>): Forge solo lo da con tres jugadores o mas. Es London
+     * devolviendo una menos ({@link FirstFree}). Tampoco es de Forge, y
+     * tambien es solo para el jugador.
+     */
+    public static final String FIRST_FREE_RULE = "LondonFirstFree";
+
+    /**
      * <b>Ascenso juega siempre London</b>, se tenga el ajuste que se tenga
      * (decision del autor, 06-10-2026). Con las semillas, una run se compara con la
      * de otros con el mismo codigo, y un mulligan gratis — o el Vancouver de
@@ -46,6 +55,7 @@ public final class FriendlyMulligan {
     public static final String ASCENT_RULE = "London";
 
     private static volatile boolean active;
+    private static volatile boolean firstFree;
 
     private FriendlyMulligan() {
     }
@@ -56,13 +66,33 @@ public final class FriendlyMulligan {
      */
     public static MulliganDefs.MulliganRule apply(final String setting) {
         active = RULE.equals(setting);
-        return active ? MulliganDefs.MulliganRule.London : MulliganDefs.GetRuleByName(setting);
+        firstFree = FIRST_FREE_RULE.equals(setting);
+        return active || firstFree ? MulliganDefs.MulliganRule.London : MulliganDefs.GetRuleByName(setting);
     }
 
     public static boolean isActive() {
         return active;
     }
 
+
+    /**
+     * Cuantas hay que devolver con la regla del primero gratis. Uno por jugador
+     * y partida: lleva la cuenta de si el motor YA lo regala.
+     *
+     * <p>Eso se le nota en lo que pide, sin copiar su condicion (tres jugadores,
+     * Brawl, Rogue Commander...): si el primero es gratis, empieza pidiendo cero;
+     * si no, uno. Asi con cuatro jugadores no salen dos gratis.
+     */
+    static final class FirstFree {
+        private boolean fromEngine;
+
+        int toReturn(final int engineAsks) {
+            if (engineAsks == 0) {
+                fromEngine = true;
+            }
+            return !firstFree || fromEngine ? engineAsks : engineAsks - 1;
+        }
+    }
 
     /** Lo que se le dice a la pregunta de quedarse la mano. */
     static int toReturn(final int engineSays) {

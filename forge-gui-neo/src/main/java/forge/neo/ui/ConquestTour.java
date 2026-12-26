@@ -125,10 +125,13 @@ public final class ConquestTour {
         press("conquest.new");
         on(ConquestNewScreen.class);
         tile(2);
+        press("conquest.new.random");
         press("conquest.new.next");
         card(3);
+        press("conquest.new.random");
         press("conquest.new.next");
-        card(1);
+        press("conquest.new.random");
+        press("conquest.new.random");
         press("conquest.new.start");
         on(ConquestMapScreen.class);
         press("common.back");

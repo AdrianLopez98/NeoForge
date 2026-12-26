@@ -103,7 +103,7 @@ public final class WebGateCheck {
             lobby.setListener(new forge.interfaces.IUpdateable() {
                 @Override
                 public void update(final boolean fullUpdate) {
-                    memory.look(lobby);
+                    memory.update(lobby, () -> FServerManager.getInstance().updateLobbyState());
                     FServerManager.getInstance().updateLobbyState();
                 }
 

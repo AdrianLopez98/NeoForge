@@ -82,6 +82,15 @@ final class ConquestCardGrid extends VBox {
         frames.forEach((c, f) -> ConquestPage.mark(f, selected.test(c)));
     }
 
+    /** Va a donde esta esa carta: a su pagina y a su altura. */
+    void goTo(final PaperCard card) {
+        pager.goToItem(cards.indexOf(card));
+        final Region frame = frames.get(card);
+        if (frame != null) {
+            ConquestPage.reveal(scroll, frame);
+        }
+    }
+
     private void paint() {
         frames.clear();
         flow.getChildren().clear();

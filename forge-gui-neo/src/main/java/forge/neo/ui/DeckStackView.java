@@ -345,6 +345,10 @@ public class DeckStackView extends ScrollPane {
     /** Vuelve a montar las columnas con lo que hay ahora en el mazo. */
     public final void refresh() {
         columns.getChildren().clear();
+        illegal.clear();
+        for (final PaperCard c : editor.illegalCards()) {
+            illegal.add(c.getName());
+        }
 
         final List<PaperCard> commanders = editor.commanders();
         if (!commanders.isEmpty()) {
@@ -477,6 +481,9 @@ public class DeckStackView extends ScrollPane {
         return box;
     }
 
+    /** Las que no valen ahora mismo: en rojo, como en la lista. */
+    private final java.util.Set<String> illegal = new java.util.HashSet<>();
+
     /**
      * Una carta de la pila.
      *
@@ -506,6 +513,10 @@ public class DeckStackView extends ScrollPane {
             // Delante de la carta ampliada, como los botones de abajo.
             count.setViewOrder(-2);
         }
+        if (isCommander ? editor.isBanned(card) : illegal.contains(card.getName())) {
+            GameChangerIcon.invalidVeil(box, cardWidth);
+        }
+        GameChangerIcon.onCard(box, editor, card, cardWidth);
 
         box.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.SECONDARY) {

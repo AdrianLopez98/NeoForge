@@ -2682,7 +2682,12 @@ public class LobbyScreen extends BorderPane
             // estado (NetConnectUtil avisa primero a la pantalla), asi que lo
             // que se limpie aqui ya viaja limpio.
             NeoLobby.clearOpenSeats(l);
-            seatMemory.look(l);
+            seatMemory.update(l, () -> {
+                if (lobby == l) {
+                    forge.gamemodes.net.server.FServerManager.getInstance().updateLobbyState();
+                    refresh();
+                }
+            });
         }
         if (l != null && !host && l.getNumberOfSlots() > 0) {
             // Ya estamos sentados: se dice que version tenemos. Ver NetBuild.

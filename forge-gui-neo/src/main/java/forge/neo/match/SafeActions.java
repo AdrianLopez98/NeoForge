@@ -270,6 +270,16 @@ public final class SafeActions {
     }
 
     /**
+     * Si hay que esperar tu OK en vez de pasar sola: tu fase principal con la
+     * pila vacia. Un "pasar" que hayas pedido tu ("Fin de turno") manda, y una
+     * macro tambien. Aparte para poder probarla (yieldcheck).
+     */
+    static boolean stopsAtMain(final boolean myTurn, final boolean mainPhase, final boolean stackEmpty,
+                               final boolean yielding, final boolean macro, final boolean guest) {
+        return myTurn && mainPhase && stackEmpty && !yielding && !macro && !guest;
+    }
+
+    /**
      * La regla de "pasar tras lanzar", sin partida, para poder comprobarla
      * ({@code YieldCheck}). Ver {@code Guarded.justCast}.
      *
@@ -524,12 +534,21 @@ public final class SafeActions {
             return picked;
         }
 
+        /** El primer mulligan gratis tambien en un 1 contra 1. Ver {@link FriendlyMulligan.FirstFree}. */
+        private final FriendlyMulligan.FirstFree firstFree = new FriendlyMulligan.FirstFree();
+
         /** Mulligan amistoso: no se devuelve ninguna carta al fondo. */
         @Override
         public forge.game.card.CardCollectionView tuckCardsViaMulligan(
                 final forge.game.card.CardCollectionView hand, final int cardsToReturn) {
             final forge.game.card.CardCollectionView none = FriendlyMulligan.tuck(cardsToReturn);
-            return none != null ? none : super.tuckCardsViaMulligan(hand, cardsToReturn);
+            if (none != null) {
+                return none;
+            }
+            final int toReturn = firstFree.toReturn(cardsToReturn);
+            // El gratis: sin preguntar cual de las cero devuelves.
+            return toReturn == 0 && cardsToReturn > 0 ? new forge.game.card.CardCollection()
+                    : super.tuckCardsViaMulligan(hand, toReturn);
         }
 
         /**
@@ -566,12 +585,17 @@ public final class SafeActions {
             // Y el quinto: lo robado con "mana de cualquier tipo" (Gonti, Black
             // Cat), que la IA solo aplica al mana que ya flota (AnyTypeMana).
             final List<CardView> anyType = tap == null ? List.of() : AnyTypeMana.evaluate(getPlayer());
-            if (filtered.isEmpty() && anyType.isEmpty()) {
+            // Y el sexto: la aventura que se lanza desde el cementerio al morir
+            // (Hildibrand Manderville), que el motor no publica (OutsideCasts).
+            final List<CardView> adventures = tap == null ? List.of()
+                    : OutsideCasts.payableAdventures(getPlayer());
+            if (filtered.isEmpty() && anyType.isEmpty() && adventures.isEmpty()) {
                 overlooked = tap == null ? List.of() : tap.cards();
             } else {
                 final java.util.LinkedHashSet<CardView> all = new java.util.LinkedHashSet<>(tap.cards());
                 all.addAll(filtered);
                 all.addAll(anyType);
+                all.addAll(adventures);
                 overlooked = List.copyOf(all);
             }
             // Las tierras que entrarian giradas: aqui, en el hilo de la
@@ -608,7 +632,8 @@ public final class SafeActions {
                         || KeptMana.evaluate(getPlayer())
                         || (tap != null && tap.holds())
                         || !filtered.isEmpty()
-                        || !anyType.isEmpty());
+                        || !anyType.isEmpty()
+                        || !adventures.isEmpty());
             passAfterCast = justCast(autoPass);
             try {
                 return super.chooseSpellAbilityToPlay();
@@ -681,6 +706,9 @@ public final class SafeActions {
         @Override
         public boolean mayAutoPass() {
             noteEndTurn();
+            if (holdsMainPhase()) {
+                return false;
+            }
             if (passAfterCast && !isMacroActive()) {
                 return true;
             }
@@ -688,6 +716,29 @@ public final class SafeActions {
                 return cannotRespond();
             }
             return !hiddenMana || getYieldController().shouldAutoYield();
+        }
+
+        /**
+         * "No saltarse mis fases principales" ({@code NeoSettings.STOP_AT_MAIN}).
+         * Solo getters de campo: esto se lee tambien desde el hilo de interfaz.
+         * En el asiento de un invitado en red no: el ajuste seria el del
+         * anfitrion, no el suyo.
+         */
+        private boolean holdsMainPhase() {
+            if (!forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.STOP_AT_MAIN, false)) {
+                return false;
+            }
+            try {
+                final forge.game.phase.PhaseHandler ph = getGame().getPhaseHandler();
+                return stopsAtMain(ph.isPlayerTurn(getPlayer()),
+                        ph.getPhase() != null && ph.getPhase().isMain(),
+                        getGame().getStack().isEmpty(),
+                        getYieldController().shouldAutoYield(),
+                        isMacroActive(),
+                        isRemoteClient() || getGui() instanceof forge.gamemodes.net.server.RemoteClientGuiGame);
+            } catch (final RuntimeException e) {
+                return false;
+            }
         }
 
         // ---------------------------------------------------------------

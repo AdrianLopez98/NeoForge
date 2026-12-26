@@ -525,13 +525,11 @@ public final class ConquestMapScreen extends RogueScreen {
             name.setPadding(new Insets(18, cell.state() == State.WON ? UiScale.px(36) : 9, 7, 9));
             StackPane.setAlignment(name, Pos.BOTTOM_LEFT);
             inner.getChildren().add(name);
-            if (!cell.variants().isEmpty()) {
-                final Label format = new Label(formatName(cell.variants().iterator().next()));
-                format.getStyleClass().add("cq-tile-format");
-                StackPane.setAlignment(format, Pos.TOP_LEFT);
-                StackPane.setMargin(format, new Insets(7));
-                inner.getChildren().add(format);
-            }
+            final Label format = new Label(kind(cell.variants()));
+            format.getStyleClass().add("cq-tile-format");
+            StackPane.setAlignment(format, Pos.TOP_LEFT);
+            StackPane.setMargin(format, new Insets(7));
+            inner.getChildren().add(format);
             getChildren().addAll(inner, frame);
             if (cell.state() == State.WON) {
                 final double d = UiScale.px(24);
@@ -584,6 +582,12 @@ public final class ConquestMapScreen extends RogueScreen {
             s.setInterpolator(Interpolator.EASE_IN);
             s.play();
         }
+    }
+
+    /** De que va la batalla, en una palabra: en la casilla y en el boton de luchar. Siempre hay una. */
+    static String kind(final java.util.Set<GameType> variants) {
+        return variants.isEmpty() ? NeoText.get("conquest.format.none")
+                : formatName(variants.contains(GameType.Commander) ? GameType.Commander : variants.iterator().next());
     }
 
     static String formatName(final GameType v) {
@@ -647,8 +651,15 @@ public final class ConquestMapScreen extends RogueScreen {
             record.getStyleClass().add("cq-dim");
             side.getChildren().add(record);
         }
+        fight.setText(NeoText.get("conquest.fight") + "  \u00b7  " + kind(c.variants()));
         for (final GameType v : c.variants()) {
             side.getChildren().add(section(formatName(v), formatDesc(v)));
+        }
+        if (!c.variants().contains(GameType.Commander)) {
+            // Forge lo baraja en el mazo; sin decirlo parecia que se habia perdido (Discord, Denezu).
+            side.getChildren().add(c.variants().isEmpty()
+                    ? section(NeoText.get("conquest.format.none"), NeoText.get("conquest.format.none.desc"))
+                    : text("conquest.format.none.desc"));
         }
         if (c.portal() != null) {
             side.getChildren().add(section(NeoText.get("conquest.portal"), NeoText.get("conquest.portal.desc", c.portal())));

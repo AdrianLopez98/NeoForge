@@ -64,7 +64,8 @@ final class NeoPage {
         if (resource.startsWith("js/")) {
             // El menu y las opciones: la descarga, el Ko-fi y nuestro Discord. Y
             // el enlace a Forge se queda, dicho: la pagina es suya.
-            return replace(body, "[{name:\"GitHub\",", links() + "{name:\"Based on Forge\",",
+            return replace(body, "[{name:\"Discord\",", links() + "{name:\"Discord\",",
+                    "{name:\"GitHub\",", "{name:\"Based on Forge\",",
                     "children:[\"Forge\",", "children:[\"Neo Forge\",",
                     "\"aria-label\":\"Forge\"", "\"aria-label\":\"Neo Forge\"",
                     "https://discord.gg/3v9JCVr", "https://discord.gg/fF5Tn7Z2pv");

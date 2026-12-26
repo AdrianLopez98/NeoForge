@@ -90,6 +90,8 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
     // desmarcar cualquiera de las dos las desmarcaria las dos — porque
     // Set.contains/remove compara por equals(), no por que boton has clicado.
     private final LinkedHashMap<Region, T> selected = new LinkedHashMap<>();
+    /** Lo que venia marcado al abrirse. Ver {@link #pressFromPad}. */
+    private List<Region> asked = List.of();
     private final int min;
     private final int max;
     private final Label counter = new Label();
@@ -555,6 +557,7 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
                 }
             }
         }
+        asked = new ArrayList<>(selected.keySet());
         updateState();
     }
 
@@ -1056,9 +1059,16 @@ public class ChoiceDialog<T> extends VBox implements NumberedChoice {
         accept.setDisable(n < min);
         accept.setText(n < min ? NeoText.get("choice.more", min - n) : NeoText.get("common.accept"));
     }
-    /** Pulsa "Entendido" si esto es solo para mirar ({@code TableScreen.pressOnlyButton}). */
-    public boolean pressUnderstood() {
-        if (!readOnly || accept.isDisabled()) {
+    /**
+     * El triangulo (Y) del mando ({@code TableScreen.pressOnlyButton}): "Entendido"
+     * si es solo para mirar, y "Aceptar" <b>si ya has marcado algo tu</b> (un
+     * jugador, 26-12-2026: buscar una carta, el mana de un Portal). Y es tambien el
+     * boton de pasar, asi que con nada marcado, o solo con lo que venia marcado, no
+     * contesta: seria responder al motor por inercia.
+     */
+    public boolean pressFromPad() {
+        if (accept.isDisabled()
+                || !readOnly && (selected.isEmpty() || asked.equals(new ArrayList<>(selected.keySet())))) {
             return false;
         }
         accept.fire();

@@ -27,3 +27,5 @@
 /* El credito a Forge, solo en la portada (donde se pone el nombre) y sin molestar */
 .forge-links:not(.foot) a[href*="Card-Forge"] { display: none; }
 .forge-links.foot a[href*="Card-Forge"] { opacity: .65; font-size: .9em; }
+/* Su hoja de ruta es de Forge Web, no nuestra */
+.forge-links a[href*="/projects/"] { display: none; }

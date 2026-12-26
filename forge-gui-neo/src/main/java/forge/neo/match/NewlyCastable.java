@@ -98,7 +98,7 @@ public final class NewlyCastable {
         }
     }
 
-    private static Set<Integer> castable(final Player player) {
+    static Set<Integer> castable(final Player player) {
         if ("false".equals(System.getProperty("neo.newlyCastable"))
                 || player == null || player.getGame() == null || player.getGame().isGameOver()) {
             return null;
@@ -115,6 +115,18 @@ public final class NewlyCastable {
                         }
                     }
                 }
+                // Y la aventura del cementerio, que esa lista se deja.
+                for (final Card card : player.getCardsIn(forge.game.zone.ZoneType.Graveyard)) {
+                    if (!OutsideCasts.asAdventure(card)) {
+                        continue;
+                    }
+                    for (final SpellAbility sa : card.getAllPossibleAbilities(player, true)) {
+                        if (sa.isSpell() && affordable(sa, player)) {
+                            out.add(card.getId());
+                            break;
+                        }
+                    }
+                }
                 ok.set(true);
             }, new PlayerControllerAi(player.getGame(), player, player.getOriginalLobbyPlayer()));
             return ok.get() ? out : null;
@@ -124,7 +136,7 @@ public final class NewlyCastable {
         }
     }
 
-    private static boolean affordable(final SpellAbility sa, final Player player) {
+    static boolean affordable(final SpellAbility sa, final Player player) {
         if (sa.getPayCosts() == null) {
             return true;
         }

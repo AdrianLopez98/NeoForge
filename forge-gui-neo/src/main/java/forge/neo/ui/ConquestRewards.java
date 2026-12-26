@@ -285,7 +285,8 @@ public final class ConquestRewards {
 
     private void chaosBattle() {
         overlay.setOnBackgroundClick(null);
-        overlay.show(new ConfirmDialog(NeoText.get("conquest.chaos"), NeoText.get("conquest.chaos.text"),
+        overlay.show(new ConfirmDialog(NeoText.get("conquest.chaos"),
+                NeoText.get("conquest.chaos.text") + "\n\n" + NeoText.get("conquest.format.none.desc"),
                 List.of(NeoText.get("conquest.chaos.no"), NeoText.get("conquest.fight")), 1, i -> {
                     if (i != null && i == 1) {
                         overlay.hide();

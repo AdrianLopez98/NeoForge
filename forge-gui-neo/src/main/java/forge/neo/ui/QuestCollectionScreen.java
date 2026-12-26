@@ -262,8 +262,9 @@ public class QuestCollectionScreen extends StackPane {
         });
 
         sort.getItems().addAll(NeoText.get("sort.name"), NeoText.get("sort.cost"),
-                NeoText.get("sort.owned"), NeoText.get("sort.type"), NeoText.get("sort.value"));
-        sort.getSelectionModel().select(Integer.getInteger("neo.collection.sort", 0)); // pruebas: 4 = valor
+                NeoText.get("sort.owned"), NeoText.get("sort.type"), NeoText.get("sort.value"),
+                NeoText.get("draft.sort.color"));
+        sort.getSelectionModel().select(Integer.getInteger("neo.collection.sort", 0)); // pruebas: 4 = valor, 5 = color
         sort.setOnAction(e -> reload());
 
         resultCount.getStyleClass().add("caption");
@@ -346,6 +347,9 @@ public class QuestCollectionScreen extends StackPane {
             // Lo que te dan en la tienda, la mas cara primero (itch.io, 23-10-2026).
             return Comparator.comparingInt((Entry e) -> -forge.neo.quest.NeoQuestSell.priceOf(e.card))
                     .thenComparing(e -> forge.neo.card.CardText.nameOf(e.card));
+        }
+        if (NeoText.get("draft.sort.color").equals(choice)) {
+            return Comparator.comparing((Entry e) -> e.card, forge.neo.deck.DeckEditor.colorOrder());
         }
         if (NeoText.get("sort.type").equals(choice)) {
             return Comparator

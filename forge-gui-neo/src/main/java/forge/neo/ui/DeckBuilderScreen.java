@@ -2594,6 +2594,7 @@ public class DeckBuilderScreen extends StackPane {
         StackPane.setMargin(count, countMargin(displayWidth));
         // Delante de la carta aunque se levante al pasar el raton (ver deckTile).
         overlaysOverCard(box, node);
+        GameChangerIcon.onCard(box, editor, card, displayWidth);
         box.getStyleClass().add("catalogue-tile");
         box.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
 
@@ -2884,6 +2885,7 @@ public class DeckBuilderScreen extends StackPane {
         for (final PaperCard c : editor.illegalCards()) {
             illegal.add(c.getName());
         }
+        illegalNames = illegal;
         cleanup.setVisible(!illegal.isEmpty());
         cleanup.setManaged(!illegal.isEmpty());
         // Solo cuando el mazo lleva cartas que no tienes (la Quest).
@@ -3036,6 +3038,14 @@ public class DeckBuilderScreen extends StackPane {
         }
     }
 
+    /** Las que no valen en el mazo ahora mismo (lo pone {@link #refreshDeck}): en rojo en todas las vistas. */
+    private java.util.Set<String> illegalNames = java.util.Set.of();
+
+    /** El indicador de Game Changer de una fila, delante del nombre; null si no lo es. */
+    private Region gameChangerMark(final PaperCard card) {
+        return editor.isGameChanger(card) ? GameChangerIcon.of(UiScale.px(18)) : null;
+    }
+
     /**
      * Una linea del mazo.
      *
@@ -3073,6 +3083,10 @@ public class DeckBuilderScreen extends StackPane {
         steps.setVisible(true);
 
         final HBox content = new HBox(7, qty, name, lacking, cost, steps);
+        final Region changer = gameChangerMark(card);
+        if (changer != null) {
+            content.getChildren().add(1, changer);
+        }
         content.setAlignment(Pos.CENTER_LEFT);
         content.setPadding(new Insets(7, 8, 7, 8));
         final StackPane row = new StackPane(new DeckArtStrip(card), content);
@@ -3227,6 +3241,10 @@ public class DeckBuilderScreen extends StackPane {
         StackPane.setAlignment(steps, Pos.BOTTOM_CENTER);
         StackPane.setMargin(steps, new Insets(0, 0, 4, 0));
         tile.hoverProperty().addListener((o, a, b) -> steps.setVisible(b));
+        if (illegalNames.contains(card.getName())) {
+            GameChangerIcon.invalidVeil(tile, deckTileWidth());
+        }
+        GameChangerIcon.onCard(tile, editor, card, deckTileWidth());
         // Lo que va ENCIMA de la carta, siempre delante de ella (Discord,
         // 09-11-2026: el "-" y el "+" se quedaban detras). Al pasar el raton,
         // CardNode se levanta y se pone por delante de sus hermanas
@@ -3280,6 +3298,10 @@ public class DeckBuilderScreen extends StackPane {
             refreshCatalogue();
         });
         final HBox content = new HBox(7, qty, name, manaCost(card), new HBox(2, toMain, less));
+        final Region changer = gameChangerMark(card);
+        if (changer != null) {
+            content.getChildren().add(1, changer);
+        }
         content.setAlignment(Pos.CENTER_LEFT);
         content.setPadding(new Insets(7, 8, 7, 8));
         final StackPane row = new StackPane(new DeckArtStrip(card), content);
@@ -3288,6 +3310,7 @@ public class DeckBuilderScreen extends StackPane {
         row.getStyleClass().add("deck-row");
         row.setAlignment(Pos.CENTER_LEFT);
         row.setOpacity(0.8);
+        row.pseudoClassStateChanged(INVALID, illegalNames.contains(card.getName()));
         // Derecho: el menu del banquillo, con su "Cambiar arte" (Discord,
         // 03-11-2026: en el principal se podia y aqui no).
         row.setOnMouseClicked(e -> {
@@ -3870,6 +3893,13 @@ public class DeckBuilderScreen extends StackPane {
             name.getStyleClass().add("builder-commander-name");
             final StackPane node = new StackPane(new DeckArtStrip(card), name);
             node.getStyleClass().add("builder-commander");
+            node.pseudoClassStateChanged(INVALID, editor.isBanned(card));
+            final Region changer = gameChangerMark(card);
+            if (changer != null) {
+                node.getChildren().add(changer);
+                StackPane.setAlignment(changer, Pos.TOP_LEFT);
+                StackPane.setMargin(changer, new Insets(4));
+            }
             node.setMinHeight(UiScale.px(58));
             node.setPrefHeight(UiScale.px(58));
             node.setMaxWidth(Double.MAX_VALUE);

@@ -4336,7 +4336,8 @@ public class TableScreen extends Pane {
      * lo que se revela y en los avisos. Es el triangulo (Y) del mando (Discord,
      * 24-12-2026: <i>"it would be nice if the Y button on controller also pressed
      * the confirm/resolve button on these kinds of modals"</i>). Con dos botones
-     * no se toca nada: seria contestar al motor sin querer.
+     * no se toca nada: seria contestar al motor sin querer. La excepcion es una
+     * lista en la que ya has marcado algo: {@link ChoiceDialog#pressFromPad}.
      */
     public boolean pressOnlyButton() {
         if (zoomOverlay.isShowing()) {
@@ -4351,7 +4352,7 @@ public class TableScreen extends Pane {
             return false;
         }
         final Region content = overlay.getContent();
-        return content instanceof ChoiceDialog<?> choice ? choice.pressUnderstood()
+        return content instanceof ChoiceDialog<?> choice ? choice.pressFromPad()
                 : content instanceof ConfirmDialog confirm && confirm.pressOnly();
     }
 
@@ -6593,7 +6594,7 @@ public class TableScreen extends Pane {
                 onDrop.onDrop(source, fromHand, target);
             }
             // Soltarla DENTRO de la mano la cambia de sitio, como en Forge
-            // (CHand → IGameController.reorderHand). Pedido el 28-09-2026: "si
+            // (CHand; el orden lo guarda HandDrag). Pedido el 28-09-2026: "si
             // cojo la cuarta de la mano y la llevo la primera, que se quede la
             // primera". Es la misma soltada que antes no hacia nada (soltar
             // fuera de la mesa es arrepentirse), asi que no le quita nada a
@@ -6692,7 +6693,7 @@ public class TableScreen extends Pane {
     /**
      * Que hacer al soltar una carta de la mano dentro de la propia mano: el
      * indice es el sitio en el que queda (las cartas que tendra a su izquierda),
-     * que es lo que espera {@code Zone.reorder}.
+     * que es lo que espera {@code HandDrag.move}.
      */
     public void setOnHandReorder(final java.util.function.BiConsumer<CardView, Integer> handler) {
         this.onHandReorder = handler;

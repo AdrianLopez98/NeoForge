@@ -126,6 +126,8 @@ public final class ConquestSession {
         }
         FModel.getConquest().cancelBattle();
         FModel.getConquest().load(d);
+        ConquestAcquired.forget();
+        ConquestAcquired.sync();
         return true;
     }
 
@@ -149,6 +151,7 @@ public final class ConquestSession {
         final File d = dir(name);
         if (d.isDirectory() && new File(ForgeConstants.CONQUEST_SAVE_DIR).equals(d.getParentFile())) {
             FileUtil.deleteDirectory(d);
+            ConquestAcquired.forget();
         }
     }
 
@@ -169,6 +172,16 @@ public final class ConquestSession {
             }
         }
         return out;
+    }
+
+    /** Uno al azar que no sea el que ya hay (salvo que no haya otro); null si no hay ninguno. */
+    public static <T> T another(final List<T> from, final T current) {
+        final List<T> rest = new ArrayList<>(from);
+        if (rest.size() > 1) {
+            rest.remove(current);
+        }
+        // Un azar propio: el de Forge es el de las partidas, y tirar de el cambiaria lo que sale despues.
+        return rest.isEmpty() ? null : rest.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(rest.size()));
     }
 
     public static List<PaperCard> startCommanders(final String plane) {
@@ -228,6 +241,8 @@ public final class ConquestSession {
         }
         FModel.getConquest().cancelBattle();
         FModel.getConquest().create(clean(name), p, walker, commander);
+        ConquestAcquired.forget();
+        ConquestAcquired.sync(); // el mazo de salida no es "lo ultimo"
         seen(); // el mazo inicial entero marcado como "nueva" no dice nada
         return null;
     }
@@ -271,6 +286,7 @@ public final class ConquestSession {
     }
 
     public static ConquestMapView map() {
+        ConquestAcquired.sync();
         final ConquestData data = model();
         final ConquestPlane plane = data.getCurrentPlane();
         final ConquestPlaneData planeData = data.getCurrentPlaneData();

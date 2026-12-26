@@ -161,6 +161,11 @@ final class NeoAppConquest {
             if (step > 0) {
                 screen.test(step); // solo capturas
             }
+            if (Boolean.getBoolean("neo.conquest.newRandom")) { // solo capturas: "Al azar" a los 8 segundos
+                final var later = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(8));
+                later.setOnFinished(e -> screen.rollNow());
+                later.play();
+            }
         });
     }
 

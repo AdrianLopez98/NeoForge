@@ -43,6 +43,9 @@ public final class ConquestNewScreen extends ConquestPage {
     private final StackPane body = new StackPane();
     private final Button next = new Button();
     private final TextField name = new TextField();
+    /** Elige por ti en el paso en el que estas (Discord, Denezu). Se ve lo que ha salido y se puede repetir. */
+    private final Button random = button("conquest.new.random", "btn-secondary", this::rollNow);
+    private Runnable roll = () -> { };
 
     private int at;
     private ConquestSession.Plane plane;
@@ -65,12 +68,18 @@ public final class ConquestNewScreen extends ConquestPage {
         layout.setCenter(all);
         next.getStyleClass().addAll("btn-primary", "btn-play");
         next.setOnAction(e -> forward());
-        footer(this::backward, next);
+        footer(this::backward, next, random);
         show(0);
+    }
+
+    /** El boton "Al azar". */
+    public void rollNow() {
+        roll.run();
     }
 
     private void show(final int to) {
         at = to;
+        random.setDisable(true); // hasta que haya de donde elegir
         step.setText(NeoText.get("conquest.new.step", at + 1, NeoText.get("conquest.new.step" + (at + 1))));
         switch (at) {
             case 0 -> planesStep();
@@ -110,9 +119,10 @@ public final class ConquestNewScreen extends ConquestPage {
         final FlowPane flow = new FlowPane(16, 16);
         flow.setPadding(new Insets(14, 22, 22, 22));
         final List<Node> tiles = new ArrayList<>();
+        final List<Runnable> picks = new ArrayList<>();
         for (final ConquestSession.Plane p : planes) {
             final StackPane[] tile = new StackPane[1];
-            tile[0] = plane(p, true, 0, () -> {
+            final Runnable pick = () -> {
                 if (plane != p) {
                     commander = null;
                     walker = null;
@@ -121,7 +131,9 @@ public final class ConquestNewScreen extends ConquestPage {
                 hint.setText(p.description());
                 tiles.forEach(t -> mark(t, t == tile[0]));
                 paintNext();
-            });
+            };
+            tile[0] = plane(p, true, 0, pick);
+            picks.add(pick);
             mark(tile[0], p == plane);
             tiles.add(tile[0]);
             flow.getChildren().add(tile[0]);
@@ -130,32 +142,57 @@ public final class ConquestNewScreen extends ConquestPage {
         scroll.setFitToWidth(true);
         scroll.getStyleClass().add("rogue-map-scroll");
         body.getChildren().setAll(scroll);
+        roll = () -> {
+            final int i = planes.indexOf(ConquestSession.another(planes, plane));
+            if (i >= 0) {
+                picks.get(i).run();
+                reveal(scroll, tiles.get(i));
+            }
+        };
+        random.setDisable(planes.isEmpty());
+    }
+
+    /** La lista de un paso ya esta leida: se ensenya, y ya se puede elegir al azar. */
+    private void loaded(final int step, final ConquestCardGrid grid, final List<PaperCard> list,
+                        final java.util.function.Supplier<PaperCard> chosen, final Consumer<PaperCard> pick) {
+        grid.setCards(list, c -> c == chosen.get(), false);
+        if (at != step) {
+            return;
+        }
+        roll = () -> {
+            final PaperCard c = ConquestSession.another(list, chosen.get());
+            pick.accept(c);
+            grid.goTo(c);
+        };
+        random.setDisable(list.isEmpty());
     }
 
     private void commanderStep() {
         hint.setText(NeoText.get("conquest.new.commander", plane.name()));
         final ConquestCardGrid[] grid = new ConquestCardGrid[1];
-        grid[0] = new ConquestCardGrid(UiScale.px(190), null, c -> {
+        final Consumer<PaperCard> pick = c -> {
             if (c != commander) {
                 walker = null;
             }
             commander = c;
             grid[0].repaintSelection();
             paintNext();
-        });
+        };
+        grid[0] = new ConquestCardGrid(UiScale.px(190), null, pick);
         body.getChildren().setAll(grid[0]);
         final String of = plane.name();
-        runner.run(() -> ConquestSession.startCommanders(of), list -> grid[0].setCards(list, c -> c == commander, false));
+        runner.run(() -> ConquestSession.startCommanders(of), list -> loaded(1, grid[0], list, () -> commander, pick));
     }
 
     private void walkerStep() {
         hint.setText(NeoText.get("conquest.new.walker", CardText.nameOf(commander)));
         final ConquestCardGrid[] grid = new ConquestCardGrid[1];
-        grid[0] = new ConquestCardGrid(UiScale.px(190), null, c -> {
+        final Consumer<PaperCard> pick = c -> {
             walker = c;
             grid[0].repaintSelection();
             paintNext();
-        });
+        };
+        grid[0] = new ConquestCardGrid(UiScale.px(190), null, pick);
         final HBox named = new HBox(10, label(NeoText.get("conquest.new.name"), "cq-section"), name);
         named.setAlignment(Pos.CENTER_LEFT);
         named.setPadding(new Insets(8, 22, 0, 22));
@@ -164,7 +201,7 @@ public final class ConquestNewScreen extends ConquestPage {
         body.getChildren().setAll(all);
         final String of = plane.name();
         final PaperCard lead = commander;
-        runner.run(() -> ConquestSession.startWalkers(of, lead), list -> grid[0].setCards(list, c -> c == walker, false));
+        runner.run(() -> ConquestSession.startWalkers(of, lead), list -> loaded(2, grid[0], list, () -> walker, pick));
     }
 
     /** Solo capturas: elige los primeros y va al paso {@code to}. */

@@ -59,6 +59,34 @@ public final class BanListCheck {
             check(!DeckFormat.Commander.isLegalCard(crypt) && !BanList.isEdited("Commander"),
                     "\"volver a la oficial\" la repone", "no se repone");
 
+            // Las marcas del editor (Discord, 26-12-2026): en rojo lo prohibido, y
+            // el indicador en las Game Changer, solo donde hay brackets.
+            final forge.deck.Deck deck = new forge.deck.Deck("marcas");
+            deck.getOrCreate(forge.deck.DeckSection.Commander).add(card("Tasigur, the Golden Fang"));
+            deck.getMain().add(crypt);
+            deck.getMain().add(solRing);
+            deck.getMain().add(card("Rhystic Study"));
+            final DeckEditor editor = new DeckEditor(forge.neo.match.NeoFormat.COMMANDER, deck);
+            check(names(editor).equals(java.util.Set.of("Mana Crypt")) && editor.isBanned(crypt) && !editor.isBanned(solRing),
+                    "un mazo con Mana Crypt marca esa carta y ninguna mas", "marca " + names(editor));
+            BanList.unban("Commander", "Mana Crypt");
+            check(names(editor).isEmpty() && !editor.isBanned(crypt),
+                    "permitida en tu lista, deja de marcarse", "sigue marcada: " + names(editor));
+            BanList.reset("Commander");
+            check(editor.isGameChanger(card("Rhystic Study")) && !editor.isGameChanger(solRing)
+                            && !new DeckEditor(forge.neo.match.NeoFormat.STANDARD, new forge.deck.Deck("e")).isGameChanger(card("Rhystic Study")),
+                    "Rhystic Study es Game Changer en Commander, Sol Ring no, y en Estandar no se marca",
+                    "las Game Changer no se marcan bien");
+            final java.util.List<String> unknown = new java.util.ArrayList<>();
+            for (final String n : DeckBracket.GAME_CHANGERS) {
+                final PaperCard c = card(n);
+                if (c == null || !editor.isGameChanger(c)) {
+                    unknown.add(n);
+                }
+            }
+            check(unknown.isEmpty(), "las " + DeckBracket.GAME_CHANGERS.size() + " Game Changer se reconocen por su carta",
+                    "no se reconocen: " + unknown);
+
             final forge.game.GameFormat std = FModel.getFormats().getStandard();
             final PaperCard legal = firstLegal(std);
             if (legal != null) {
@@ -83,6 +111,14 @@ public final class BanListCheck {
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de la lista de prohibidas han fallado");
         }
+    }
+
+    private static java.util.Set<String> names(final DeckEditor editor) {
+        final java.util.Set<String> out = new java.util.TreeSet<>();
+        for (final PaperCard c : editor.illegalCards()) {
+            out.add(c.getName());
+        }
+        return out;
     }
 
     private static PaperCard card(final String name) {

@@ -598,6 +598,7 @@ public class SettingsPanel extends VBox {
         // elegir: se aplicaba siempre la de fabrica (London) sin ni un
         // ajuste que lo dijera. Se aplica en NeoGame.applyEnginePrefs.
         final String[] mulliganRules = {"London", "Vancouver", "Paris", "Original", "Houston",
+                forge.neo.match.FriendlyMulligan.FIRST_FREE_RULE,
                 forge.neo.match.FriendlyMulligan.RULE};
         final String[] mulliganLabels = {
                 NeoText.get("settings.mulligan.london"),
@@ -605,6 +606,7 @@ public class SettingsPanel extends VBox {
                 NeoText.get("settings.mulligan.paris"),
                 NeoText.get("settings.mulligan.original"),
                 NeoText.get("settings.mulligan.houston"),
+                NeoText.get("settings.mulligan.firstFree"),
                 NeoText.get("settings.mulligan.friendly")};
         final String mulliganNow =
                 NeoSettings.get(NeoSettings.MULLIGAN_RULE, NeoSettings.MULLIGAN_RULE_DEFAULT);
@@ -629,7 +631,10 @@ public class SettingsPanel extends VBox {
                     NeoSettings.set(NeoSettings.MULLIGAN_RULE, rule);
                     NeoSettings.save();
                 }, mulliganNote)));
-        getChildren().add(mulliganNote);
+        final Label mulliganAbout = new Label(NeoText.get("settings.mulligan.firstFree.note"));
+        mulliganAbout.getStyleClass().add("settings-note");
+        mulliganAbout.setWrapText(true);
+        getChildren().addAll(mulliganAbout, mulliganNote);
 
         // --- limite de fichas (Discord, 23-12-2026) ---
         // Cambia las reglas de verdad, asi que apagado de fabrica y con su nota.
@@ -861,6 +866,19 @@ public class SettingsPanel extends VBox {
         afterCast.setVisible(autoPassNow);
         afterCast.setManaged(autoPassNow);
 
+        // --- no saltarse tus fases principales (Discord, 26-12-2026) ---
+        final Region stopMainRow = toggleRow(NeoText.get("settings.stopAtMain"),
+                NeoSettings.getBool(NeoSettings.STOP_AT_MAIN, false), on -> {
+                    NeoSettings.setBool(NeoSettings.STOP_AT_MAIN, on);
+                    NeoSettings.save();
+                });
+        final Label stopMainNote = new Label(NeoText.get("settings.stopAtMain.note"));
+        stopMainNote.getStyleClass().add("settings-note");
+        stopMainNote.setWrapText(true);
+        final javafx.scene.layout.VBox stopMain = new javafx.scene.layout.VBox(stopMainRow, stopMainNote);
+        stopMain.setVisible(autoPassNow);
+        stopMain.setManaged(autoPassNow);
+
         // --- pasar la prioridad sola ---
         //
         // Pedido en r/forgeMTG: "let me do it myself". Encendido es lo de
@@ -870,6 +888,8 @@ public class SettingsPanel extends VBox {
                 on -> {
                     NeoSettings.setBool(NeoSettings.AUTO_PASS, on);
                     NeoSettings.save();
+                    stopMain.setVisible(on);
+                    stopMain.setManaged(on);
                     forge.neo.match.NeoGame.refreshAutoPass();
                     smartRow.setVisible(on);
                     smartRow.setManaged(on);
@@ -878,6 +898,7 @@ public class SettingsPanel extends VBox {
                     afterCast.setVisible(on);
                     afterCast.setManaged(on);
                 }));
+        getChildren().add(stopMain);
         getChildren().add(smartRow);
         getChildren().add(smartLevelRow);
         getChildren().add(afterCast);

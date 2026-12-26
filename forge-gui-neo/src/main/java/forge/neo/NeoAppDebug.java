@@ -1480,7 +1480,7 @@ final class NeoAppDebug {
 
             // Cambiar de sitio: la CUARTA de la mano, soltada a la izquierda de
             // la primera, pasa a ser la primera (indice 0). En la maqueta sale
-            // el indice; en una partida viva (--live) el motor la mueve y se
+            // el indice; en una partida viva (--live) se mueve (HandDrag) y se
             // imprime la mano tal como queda.
             if (from.size() >= 4) {
                 if (!app.table.hasHandReorderHandler()) {

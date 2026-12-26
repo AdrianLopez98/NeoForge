@@ -20,7 +20,8 @@ import forge.model.FModel;
  *   <li><b>London</b>, de control: 7, 6, 5 y 4. Si no baja, la prueba no esta
  *       mirando lo que cree.</li>
  *   <li><b>Amistoso</b>: 7 las cuatro veces.</li>
- *   <li>La IA, en las dos, juega London normal: el amistoso es solo para el
+ *   <li><b>El primero gratis</b>: 7, 7, 6 y 5, igual contra uno que contra dos.</li>
+ *   <li>La IA, en todas, juega London normal: el amistoso es solo para el
  *       jugador.</li>
  * </ul>
  *
@@ -34,7 +35,7 @@ public final class MulliganCheck {
     private static int passed;
     private static int failed;
 
-    private static final int SECONDS = 20;
+    private static final int SECONDS = 9;
 
     public static void run() {
         passed = 0;
@@ -50,6 +51,19 @@ public final class MulliganCheck {
             seen = play(FriendlyMulligan.RULE, mine, rival);
             check(human(seen).equals(List.of("H:7", "H:7", "H:7", "H:7")),
                     "amistoso: tres mulligans y siempre siete " + human(seen));
+
+            seen = play(FriendlyMulligan.FIRST_FREE_RULE, mine, rival);
+            check(human(seen).equals(List.of("H:7", "H:7", "H:6", "H:5")),
+                    "el primero gratis, 1 contra 1: y luego una menos cada vez " + human(seen));
+
+            // Con tres, el motor ya lo regala: no pueden salir dos gratis.
+            seen = play(FriendlyMulligan.FIRST_FREE_RULE, mine, rival, rival);
+            check(human(seen).equals(List.of("H:7", "H:7", "H:6", "H:5")),
+                    "el primero gratis, con dos rivales: uno solo " + human(seen));
+
+            seen = play("London", mine, rival);
+            check(human(seen).equals(List.of("H:7", "H:6", "H:5", "H:4")),
+                    "y al volver a London, como siempre " + human(seen));
         } finally {
             FriendlyMulligan.resetForTest(-1);
             StaticData.instance().setMulliganRule(FriendlyMulligan.apply("London"));
@@ -89,13 +103,13 @@ public final class MulliganCheck {
         return forge.util.Localizer.getInstance().getMessage(key);
     }
 
-    private static List<String> play(final String rule, final Deck mine, final Deck rival) {
+    private static List<String> play(final String rule, final Deck mine, final Deck... rivals) {
         System.out.println("  Regla: " + rule);
         // Lo que hace applyEnginePrefs, que en AUTO_PLAY no se llama.
         StaticData.instance().setMulliganRule(FriendlyMulligan.apply(rule));
         FriendlyMulligan.resetForTest(3);
-        NeoGame.play(mine, 1, NeoMatchUI.Mode.AUTO_PLAY, SECONDS, false, null, null, true,
-                NeoFormat.STANDARD, List.of(rival), 1);
+        NeoGame.play(mine, rivals.length, NeoMatchUI.Mode.AUTO_PLAY, SECONDS, false, null, null, true,
+                NeoFormat.STANDARD, List.of(rivals), 1);
         return FriendlyMulligan.promptsForTest();
     }
 
