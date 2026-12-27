@@ -20,6 +20,8 @@ import forge.neo.tutorial.TutorialState;
  *   <li><b>Sin Desert</b>: una Llanura. No se para.</li>
  * </ul>
  *
+ * <p>Y las paradas de fabrica en el turno del rival ({@link #blustersquall}).
+ *
  * <p>Se ejecuta con {@code run.cmd phasestopcheck}.
  */
 public final class PhaseStopCheck {
@@ -60,6 +62,8 @@ public final class PhaseStopCheck {
         play("sin desert", PLAINS);
         seen = PhaseOnlyAbilities.seenForTest();
         check(seen.isEmpty(), "sin Desert no se para " + seen);
+
+        blustersquall();
 
         // Ebondeath (Discord, 28-10-2026): lanzable desde el cementerio cuando
         // muere algo. Una criatura del rival muere en SU turno (Ball Lightning se
@@ -112,6 +116,48 @@ public final class PhaseStopCheck {
                 "aigraveyard=", "aiexile=", "aicommand="), List.of());
         NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()),
                 NeoMatchUI.Mode.AUTO_PLAY, SECONDS, null, false, null);
+    }
+
+    /**
+     * Las paradas de fabrica en el turno del rival (Discord, 26-12-2026): con un
+     * Blustersquall en la mano hay que poder girarle las criaturas al empezar
+     * el combate. Y sin sumar un OK: en su fase principal ya no se para.
+     */
+    private static void blustersquall() {
+        System.out.println("  Mesa: Blustersquall, paradas de fabrica");
+        final String key = forge.neo.NeoSettings.PHASE_STOPS_THEIRS;
+        final String before = forge.neo.NeoSettings.get(key, null);
+        forge.neo.NeoSettings.set(key, "");
+        final java.util.Set<String> asked = java.util.Collections.synchronizedSet(new java.util.TreeSet<>());
+        try {
+            final TutorialLesson lesson = new TutorialLesson("phasestop", Arrays.asList(
+                    "turn=3", "activeplayer=ai", "activephase=UPKEEP",
+                    "humanlife=20", "ailife=20",
+                    "humanbattlefield=" + (ISLAND + ";").repeat(3) + ISLAND,
+                    "humanhand=Blustersquall|Set:RTR",
+                    "humanlibrary=" + (ISLAND + ";").repeat(6) + ISLAND,
+                    "humangraveyard=", "humanexile=", "humancommand=",
+                    "aibattlefield=" + BEARS + ";" + ISLAND, "aihand=",
+                    "ailibrary=" + (ISLAND + ";").repeat(6) + ISLAND,
+                    "aigraveyard=", "aiexile=", "aicommand="), List.of());
+            NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()),
+                    NeoMatchUI.Mode.AUTO_PLAY, 16, null, false, ui -> ui.setAutoPlayHold(() -> {
+                        // Del motor y no de la vista: una mesa preparada en el
+                        // turno 3 no le cuenta a la vista que es el 3.
+                        final forge.game.GameView gv = ui.getGameView();
+                        final forge.game.phase.PhaseHandler ph = gv == null || gv.getGame() == null
+                                ? null : gv.getGame().getPhaseHandler();
+                        if (ph != null && ph.getTurn() == 3 && ph.getPhase() != null) {
+                            asked.add(ph.getPhase().name());
+                        }
+                        return false;
+                    }));
+        } finally {
+            forge.neo.NeoSettings.set(key, before);
+        }
+        check(asked.contains("COMBAT_BEGIN"),
+                "de fabrica te da la prioridad al empezar el combate del rival " + asked);
+        check(!asked.contains("MAIN1"), "y no en su primera fase principal " + asked);
     }
 
     private static void ebondeath(final String title, final String humanLands, final String aiField) {

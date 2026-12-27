@@ -3007,6 +3007,10 @@
 .card-menu .menu-item:focused .label { -fx-text-fill: #0B0E13; }
 .card-menu .menu-item:disabled .label { -fx-text-fill: -neo-text-dim; }
 
+/* "Mas..." de un mazo: menos opciones que el de una carta y nada que tapar. */
+.deck-more-menu .menu-item { -fx-padding: 7 18 7 18; }
+.deck-more-menu .menu-item .label { -fx-font-size: 1.1em; }
+
 .printing-label {
     -fx-font-size: 0.75em;
     -fx-text-fill: -neo-text-dim;

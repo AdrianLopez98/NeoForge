@@ -387,7 +387,21 @@ public final class NeoQuestShop {
             // of the machine: the aftermath to quest shop"): se vendia en "Epilogue
             // Boosters" de 5 cartas y Forge no le da plantilla. Sin comunes: una
             // rara o mitica y el resto infrecuentes o de cualquiera.
-            "MAT", 5);
+            "MAT", 5,
+            // The Big Score (Discord, 27-12-2026): 30 cartas, todas miticas, que
+            // nunca tuvieron sobre propio; salen en los de Outlaws of Thunder
+            // Junction, y una concreta en 1 de cada 205. Pocas cartas y caro
+            // (BIG_SCORE_PRICE): todo lo que da son miticas.
+            "BIG", 3);
+
+    private static final String BIG_SCORE = "BIG";
+
+    /**
+     * El sobre de The Big Score. Sus tres miticas sueltas valen 1.800, y
+     * vendidas al tope de Forge (60 %) dan 1.080: sale a cuenta para buscar una
+     * carta, no para revenderlas.
+     */
+    public static final int BIG_SCORE_PRICE = 1500;
 
     /** Si la tienda le monta un sobre propio: un set de Commander o uno de {@link #BUILT_PACKS}. */
     public static boolean hasBuiltPack(final CardEdition e) {
@@ -410,6 +424,11 @@ public final class NeoQuestShop {
         final String code = edition.getCode();
         if (COMMANDER_TEMPLATES.containsKey(code)) {
             return COMMANDER_TEMPLATES.get(code);
+        }
+        if (BIG_SCORE.equals(code)) {
+            final forge.item.SealedTemplate bigScore = bigScoreTemplate(edition, size);
+            COMMANDER_TEMPLATES.put(code, bigScore);
+            return bigScore;
         }
         if ("MBC".equals(code)) {
             forge.item.SealedTemplate mbc = null;
@@ -549,6 +568,27 @@ public final class NeoQuestShop {
         return new forge.item.SealedTemplateWithSlots(mbc.getCode(), slots, defs);
     }
 
+    /**
+     * El sobre de The Big Score: sus cartas repartidas en {@code size} grupos
+     * iguales y una de cada grupo. El generador saca cada carta por su cuenta,
+     * asi que con un solo hueco de tres salian sobres con la misma repetida.
+     */
+    private static forge.item.SealedTemplate bigScoreTemplate(final CardEdition edition, final int size) {
+        final List<String> all = new ArrayList<>();
+        for (final CardEdition.EditionEntry e : edition.getAllCardsInSet()) {
+            if (!all.contains(e.name())) {
+                all.add(e.name());
+            }
+        }
+        final List<org.apache.commons.lang3.tuple.Pair<String, Integer>> slots = new ArrayList<>();
+        final List<forge.item.BoosterSlot> defs = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            slot(slots, defs, "Group" + (i + 1), 1,
+                    names("name", all.subList(all.size() * i / size, all.size() * (i + 1) / size)));
+        }
+        return new forge.item.SealedTemplateWithSlots(edition.getCode(), slots, defs);
+    }
+
     /** Un hueco con nombre: cuantas cartas, de donde, y los reemplazos con su probabilidad. */
     private static void slot(final List<org.apache.commons.lang3.tuple.Pair<String, Integer>> slots,
                              final List<forge.item.BoosterSlot> defs, final String name, final int count,
@@ -594,6 +634,10 @@ public final class NeoQuestShop {
         }
         if (isCommanderSet(FModel.getMagicDb().getEditions().get(pack.getEdition()))) {
             return COMMANDER_PACK_PRICE;
+        }
+        if (BIG_SCORE.equals(pack.getEdition())
+                && hasBuiltPack(FModel.getMagicDb().getEditions().get(BIG_SCORE))) {
+            return BIG_SCORE_PRICE;
         }
         final Integer value = QuestSpellShop.getCardValue(pack);
         return value == null || value <= 0 ? DEFAULT_PRICE : value;

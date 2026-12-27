@@ -43,15 +43,22 @@ public final class NetDecks {
     public static final class Category {
         private final String name;
         private final GameType gameType;
+        private final String url;
         private int downloaded = -1;
 
-        Category(final String name, final GameType gameType) {
+        Category(final String name, final GameType gameType, final String url) {
             this.name = name;
+            this.url = url;
             this.gameType = gameType;
         }
 
         public String getName() {
             return name;
+        }
+
+        /** De donde sale el zip: solo lo usa {@link NetDeckZip} (Android). */
+        public String getUrl() {
+            return url;
         }
 
         /**
@@ -100,7 +107,7 @@ public final class NetDecks {
         for (final String line : FileUtil.readFile(file)) {
             final int bar = line.indexOf('|');
             if (bar > 0) {
-                out.add(new Category(line.substring(0, bar).trim(), gameType));
+                out.add(new Category(line.substring(0, bar).trim(), gameType, line.substring(bar + 1).trim()));
             }
         }
         return out;

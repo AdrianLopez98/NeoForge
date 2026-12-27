@@ -1241,8 +1241,8 @@ public class TableScreen extends Pane {
      *
      * <p>Con el banquillo hay uno mas. Si asi la columna se saliera de la
      * franja de la mano y tapara tu barra (en red a cuatro: chat, "Todos"...),
-     * se aprietan todos para que quepan. Pedido asi por Ana, 24-12-2026. Sin
-     * banquillo, exactamente como siempre.
+     * se aprietan todos para que quepan. Pedido asi por Ana, 24-12-2026. Y lo
+     * mismo con el boton del menu, que desde el 27-12-2026 sale siempre.
      */
     private void layoutCorner(final double h, final double lbW, final double mbW, final double handH) {
         // -Dneo.table.cornerTest=all enciende los siete: el peor caso (en red a cuatro).
@@ -1268,7 +1268,7 @@ public class TableScreen extends Pane {
         if (!cornerTight) {
             cornerNatural = natural;
         }
-        final boolean tight = sideboardButton.isVisible() && Math.max(natural, cornerNatural) > room;
+        final boolean tight = (sideboardButton.isVisible() || menuButton.isVisible()) && Math.max(natural, cornerNatural) > room;
         // Tambien si sigue apretada: puede haber salido un boton nuevo.
         if (tight || cornerTight) {
             cornerTight = tight;
@@ -3590,8 +3590,8 @@ public class TableScreen extends Pane {
     /**
      * Ensenya el boton de la pausa y dice que hace al pulsarlo.
      *
-     * <p>Apagado mientras nadie lo encienda, asi que el resto de los modos
-     * quedan exactamente igual que antes. Ver {@link #menuButton}.
+     * <p>Lo encienden los duelos de la Aventura ({@code DuelControls}) y, desde
+     * el 27-12-2026, todas las mesas ({@code NeoApp.showTable}).
      */
     public void enablePauseButton(final Runnable open) {
         menuButton.setOnAction(e -> open.run());

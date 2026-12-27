@@ -508,11 +508,26 @@ public final class SafeActions {
         /** Mulligan amistoso: la pregunta no avisa de que haya que devolver nada. Ver {@link FriendlyMulligan}. */
         @Override
         public boolean mulliganKeepHand(final Player firstPlayer, final int cardsToReturn) {
-            final Boolean forced = FriendlyMulligan.noteKeepPrompt(getPlayer());
-            if (forced != null) {
-                return forced;
+            freeMulligan = FriendlyMulligan.isFree(mulligansTaken, getGame());
+            try {
+                final Boolean forced = FriendlyMulligan.noteKeepPrompt(getPlayer(), freeMulligan);
+                final boolean keep = forced != null ? forced
+                        : super.mulliganKeepHand(firstPlayer, FriendlyMulligan.toReturn(cardsToReturn));
+                if (!keep) {
+                    mulligansTaken++;
+                }
+                return keep;
+            } finally {
+                freeMulligan = false;
             }
-            return super.mulliganKeepHand(firstPlayer, FriendlyMulligan.toReturn(cardsToReturn));
+        }
+
+        private int mulligansTaken;
+        /** Lo lee la interfaz al pintar la pregunta. Ver {@link FriendlyMulligan#freeNote}. */
+        private volatile boolean freeMulligan;
+
+        boolean isOfferingFreeMulligan() {
+            return freeMulligan;
         }
 
         /** El orden de lo que pasa al entrar una tierra. Ver {@link EntryOrder}. */

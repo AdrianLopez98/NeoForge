@@ -28,6 +28,14 @@ public final class EngineText {
     private static final Pattern DOT_BEFORE_DURATION =
             Pattern.compile("\\.\\s+(until end of turn|for as long as)");
 
+    /**
+     * La nota de los programadores de Forge en las cartas que repiten algo y no
+     * traen texto para esa parte ({@code RepeatEffect}: 16 cartas, como Squee's
+     * Revenge). Discord, 27-12-2026, con captura y risas.
+     */
+    private static final Pattern REPEAT_NOTE =
+            Pattern.compile("\\s*Repeat something\\. Somebody should really write a better StackDescription!");
+
     /** El texto de una entrada del stack, sin lo que el motor deja a medias. */
     public static String stackText(final String text) {
         if (text == null || text.isEmpty()) {
@@ -36,7 +44,7 @@ public final class EngineText {
         // El salto de linea del guion de la carta, escrito tal cual: "...in your
         // graveyard.\\nFlashback {6}{U}{B}" (Discord, 17-12-2026, Recursive
         // Recruitment: su SpellDescription lo lleva y el motor no lo convierte).
-        final String lines = text.replace("\\n", "\n");
+        final String lines = REPEAT_NOTE.matcher(text.replace("\\n", "\n")).replaceAll("").trim();
         final Matcher m = HIDDEN.matcher(lines);
         if (!m.find()) {
             return lines;

@@ -1362,6 +1362,113 @@ public final class DeckRulesCheck {
                         && !DeckImportNew.looksLikeUrl(list));
         format.storage().delete(name);
         format.storage().delete(name + " (2)");
+        importFromFile(name + "-fichero");
+        netDeckZip(name + "-internet");
+    }
+
+    /** Una coleccion de internet sin descomprimir (Android, decision 903), con un zip hecho aqui: sin red. */
+    private static void netDeckZip(final String name) {
+        final Deck precon = new Deck(forge.model.FModel.getDecks().getCommanderPrecons().iterator().next(), name);
+        java.io.File zip = null;
+        java.io.File part = null;
+        java.io.File dck = null;
+        try {
+            zip = java.io.File.createTempFile("neocheck", ".zip");
+            part = new java.io.File(zip.getPath() + ".part");
+            final String text = String.join("\n", forge.deck.io.DeckSerializer.serializeDeck(precon));
+            // El nombre en IBM437, como los de Forge: con UTF-8 Java no abre el zip.
+            try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(
+                    new java.io.FileOutputStream(part), java.nio.charset.Charset.forName("IBM437"))) {
+                z.putNextEntry(new java.util.zip.ZipEntry("average/"));
+                z.closeEntry();
+                for (final String path : new String[] {"average/Pi\u00f1ata.dck", "otra/Pi\u00f1ata.dck", "leeme.txt"}) {
+                    z.putNextEntry(new java.util.zip.ZipEntry(path));
+                    z.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    z.closeEntry();
+                }
+            }
+            final java.util.List<NetDeckZip.Entry> fresh = NetDeckZip.install(part, zip, () -> false);
+            final java.util.List<NetDeckZip.Entry> noted = NetDeckZip.entries(zip);
+            check("Coleccion de internet: dos mazos iguales en dos carpetas, con su nombre y su comandante",
+                    fresh.size() == 2 && fresh.get(0).getName().equals(name)
+                            && !fresh.get(0).getPath().equals(fresh.get(1).getPath())
+                            && fresh.get(0).getCommander().startsWith(precon.getCommanders().get(0).getName()));
+            check("Coleccion de internet: del indice apuntado sale lo mismo",
+                    noted.size() == 2 && noted.get(1).getPath().equals(fresh.get(1).getPath())
+                            && noted.get(1).getCommander().equals(fresh.get(1).getCommander()));
+            dck = java.io.File.createTempFile("neocheck", ".dck");
+            java.nio.file.Files.writeString(dck.toPath(), NetDeckZip.read(zip, noted.get(0)));
+            final Deck back = DeckImportNew.readFile(dck).deck();
+            check("Coleccion de internet: el mazo que se saca es el mismo",
+                    back != null && back.getMain().countAll() == precon.getMain().countAll()
+                            && back.getCommanders().size() == precon.getCommanders().size());
+            // Una actualizacion que llega rota no se lleva lo que habia.
+            java.nio.file.Files.writeString(part.toPath(), "no es un zip");
+            boolean refused = false;
+            try {
+                NetDeckZip.install(part, zip, () -> false);
+            } catch (final java.io.IOException expected) {
+                refused = true;
+            }
+            check("Coleccion de internet: una descarga rota no borra la que tenias",
+                    refused && NetDeckZip.entries(zip).size() == 2);
+        } catch (final java.io.IOException e) {
+            check("Coleccion de internet: " + e, false);
+        } finally {
+            for (final java.io.File f : new java.io.File[] {zip, part, dck,
+                    zip == null ? null : new java.io.File(zip.getPath() + ".idx")}) {
+                if (f != null) {
+                    f.delete();
+                }
+            }
+        }
+    }
+
+    /** El .dck de Forge (Discord, 27-12-2026): un preconstruido, ida y vuelta por el fichero. */
+    private static void importFromFile(final String name) {
+        final NeoFormat format = NeoFormat.COMMANDER;
+        final Deck precon = new Deck(forge.model.FModel.getDecks().getCommanderPrecons().iterator().next(), name);
+        java.io.File dck = null;
+        java.io.File txt = null;
+        java.io.File junk = null;
+        try {
+            dck = java.io.File.createTempFile("neocheck", ".dck");
+            final java.util.List<String> lines = new java.util.ArrayList<>(
+                    String.join("\n", forge.deck.io.DeckSerializer.serializeDeck(precon)).lines().toList());
+            // Una carta que Forge no conoce, dentro del principal.
+            lines.add(lines.indexOf("[Main]") + 1, "1 Carta Que No Existe Neocheck");
+            java.nio.file.Files.write(dck.toPath(), lines);
+            final DeckImportNew.FromFile read = DeckImportNew.readFile(dck);
+            check("Importar un .dck: lo desconocido se quita y se dice",
+                    read.deck() != null && read.unknown().size() == 1
+                            && read.unknown().get(0).contains("Neocheck"));
+            final DeckImportNew.Result r = DeckImportNew.apply(format, read.deck(), name, null);
+            check("Importar un .dck: entra entero, con su comandante y sus mismas impresiones",
+                    r.saved() != null && r.saved().getName().equals(name)
+                            && new java.util.HashSet<>(r.saved().getCommanders())
+                                    .equals(new java.util.HashSet<>(precon.getCommanders()))
+                            && r.saved().getMain().countAll() == precon.getMain().countAll()
+                            && r.saved().getMain().toFlatList().containsAll(precon.getMain().toFlatList()));
+            txt = java.io.File.createTempFile("neocheck", ".txt");
+            java.nio.file.Files.writeString(txt.toPath(), "1 Sol Ring\n30 Mountain\n\n1 Krenko, Mob Boss\n");
+            final Deck list = DeckImportNew.readFile(txt).deck();
+            check("Importar un .txt: una lista normal tambien vale",
+                    list != null && list.getMain().countAll() == 31 && list.getCommanders().size() == 1);
+            junk = java.io.File.createTempFile("neocheck", ".dck");
+            java.nio.file.Files.writeString(junk.toPath(), "esto no es un mazo\n");
+            final Deck none = DeckImportNew.readFile(junk).deck();
+            check("Importar un fichero que no es un mazo: nada, sin reventar",
+                    none == null || none.isEmpty());
+        } catch (final java.io.IOException e) {
+            check("Importar un .dck: " + e, false);
+        } finally {
+            format.storage().delete(name);
+            for (final java.io.File f : new java.io.File[] {dck, txt, junk}) {
+                if (f != null) {
+                    f.delete();
+                }
+            }
+        }
     }
 
     /** Lo mismo que DeckImportBridge.parsearDecklist de Android para un formato sin comandante. */

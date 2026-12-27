@@ -94,6 +94,36 @@ public final class FriendlyMulligan {
         }
     }
 
+    /**
+     * Si el mulligan que se ofrece ahora no cuesta nada: con la amistosa, todos;
+     * si no, el primero, cuando lo regala nuestra regla o el motor (la misma
+     * condicion que {@code MulliganService.initializeMulligans}, que no la
+     * publica: {@code mulligancheck} vigila que no se separen).
+     */
+    static boolean isFree(final int taken, final forge.game.Game game) {
+        return active || taken == 0 && (firstFree || game.getPlayers().size() > 2
+                || game.getRules().hasAppliedVariant(forge.game.GameType.Brawl)
+                || game.getRules().getGameType() == forge.game.GameType.RogueCommander);
+    }
+
+    /**
+     * "Este mulligan es gratis" para la pregunta de la mano, o {@code null}
+     * (Discord, 27-12-2026: <i>"I still see the normal options there"</i>, con
+     * el primero gratis ya puesto). El invitado de una sala no tiene el motor:
+     * a el no le sale. Lo usa Android por el jar.
+     */
+    public static String freeNote(final forge.interfaces.IGameController controller) {
+        try {
+            // El de la interfaz es el original; el nuestro lo lleva el jugador (ManaColor).
+            return controller instanceof forge.player.PlayerControllerHuman human && human.getPlayer() != null
+                    && human.getPlayer().getController() instanceof SafeActions.Guarded guarded
+                    && guarded.isOfferingFreeMulligan()
+                    ? forge.neo.NeoText.get("mulligan.free") : null;
+        } catch (final RuntimeException e) {
+            return null;
+        }
+    }
+
     /** Lo que se le dice a la pregunta de quedarse la mano. */
     static int toReturn(final int engineSays) {
         return active ? 0 : engineSays;
@@ -113,6 +143,17 @@ public final class FriendlyMulligan {
     static void resetForTest(final int forcedHumanMulligans) {
         FORCED.set(forcedHumanMulligans);
         PROMPTS.clear();
+        FREE.clear();
+    }
+
+    /** Si cada uno de esos mulligans se anuncio como gratis. */
+    private static final java.util.List<Boolean> FREE =
+            java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+
+    static java.util.List<Boolean> freeForTest() {
+        synchronized (FREE) {
+            return new java.util.ArrayList<>(FREE);
+        }
     }
 
     static java.util.List<String> promptsForTest() {
@@ -125,11 +166,12 @@ public final class FriendlyMulligan {
      * Se apunta la mano que se esta mirando y, si la prueba lo pide, se
      * contesta "mulligan" sin preguntar. {@code null} = que conteste quien toque.
      */
-    static Boolean noteKeepPrompt(final forge.game.player.Player p) {
+    static Boolean noteKeepPrompt(final forge.game.player.Player p, final boolean free) {
         if (FORCED.get() < 0) {
             return null; // fuera de una prueba: ni se apunta
         }
         PROMPTS.add("H:" + p.getCardsIn(forge.game.zone.ZoneType.Hand).size());
+        FREE.add(free);
         return FORCED.getAndUpdate(n -> Math.max(0, n - 1)) > 0 ? Boolean.FALSE : null;
     }
 

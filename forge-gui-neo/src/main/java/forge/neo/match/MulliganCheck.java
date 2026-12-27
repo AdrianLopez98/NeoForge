@@ -47,19 +47,34 @@ public final class MulliganCheck {
             List<String> seen = play("London", mine, rival);
             check(human(seen).equals(List.of("H:7", "H:6", "H:5", "H:4")),
                     "London (control): la mano baja con cada mulligan " + human(seen));
+            check(FriendlyMulligan.freeForTest().equals(List.of(false, false, false, false)),
+                    "    y el aviso de gratis sale cuando toca " + FriendlyMulligan.freeForTest());
 
             seen = play(FriendlyMulligan.RULE, mine, rival);
             check(human(seen).equals(List.of("H:7", "H:7", "H:7", "H:7")),
                     "amistoso: tres mulligans y siempre siete " + human(seen));
+            check(FriendlyMulligan.freeForTest().equals(List.of(true, true, true, true)),
+                    "    y el aviso de gratis sale cuando toca " + FriendlyMulligan.freeForTest());
 
             seen = play(FriendlyMulligan.FIRST_FREE_RULE, mine, rival);
             check(human(seen).equals(List.of("H:7", "H:7", "H:6", "H:5")),
                     "el primero gratis, 1 contra 1: y luego una menos cada vez " + human(seen));
+            check(FriendlyMulligan.freeForTest().equals(List.of(true, false, false, false)),
+                    "    y el aviso de gratis sale cuando toca " + FriendlyMulligan.freeForTest());
 
             // Con tres, el motor ya lo regala: no pueden salir dos gratis.
             seen = play(FriendlyMulligan.FIRST_FREE_RULE, mine, rival, rival);
             check(human(seen).equals(List.of("H:7", "H:7", "H:6", "H:5")),
                     "el primero gratis, con dos rivales: uno solo " + human(seen));
+            check(FriendlyMulligan.freeForTest().equals(List.of(true, false, false, false)),
+                    "    y el aviso de gratis sale cuando toca " + FriendlyMulligan.freeForTest());
+
+            // Y con la regla de fabrica, el que regala el motor.
+            seen = play("London", mine, rival, rival);
+            check(human(seen).equals(List.of("H:7", "H:7", "H:6", "H:5")),
+                    "London con dos rivales: el primero lo regala Forge " + human(seen));
+            check(FriendlyMulligan.freeForTest().equals(List.of(true, false, false, false)),
+                    "    y el aviso de gratis sale cuando toca " + FriendlyMulligan.freeForTest());
 
             seen = play("London", mine, rival);
             check(human(seen).equals(List.of("H:7", "H:6", "H:5", "H:4")),

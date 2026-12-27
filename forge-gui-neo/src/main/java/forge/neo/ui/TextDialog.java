@@ -103,6 +103,14 @@ public final class TextDialog {
     public static Region block(final String title, final String prompt, final String initial,
                                final String acceptLabel,
                                final Consumer<String> onAccept, final Runnable onCancel) {
+        return block(title, prompt, initial, acceptLabel, onAccept, onCancel, null);
+    }
+
+    /** Lo mismo con algo a la izquierda del pie: abrir un fichero en vez de pegar. */
+    public static Region block(final String title, final String prompt, final String initial,
+                               final String acceptLabel,
+                               final Consumer<String> onAccept, final Runnable onCancel,
+                               final javafx.scene.Node footerLeft) {
         final TextArea area = new TextArea(initial == null ? "" : initial);
         area.getStyleClass().add("text-input");
         area.setPrefRowCount(16);
@@ -110,7 +118,7 @@ public final class TextDialog {
         area.setWrapText(false);
 
         final Region box = wrap(title, prompt, area,
-                () -> accept(area.getText(), onAccept), onCancel, acceptLabel);
+                () -> accept(area.getText(), onAccept), onCancel, acceptLabel, null, footerLeft);
         javafx.application.Platform.runLater(() -> {
             area.requestFocus();
             area.selectAll();

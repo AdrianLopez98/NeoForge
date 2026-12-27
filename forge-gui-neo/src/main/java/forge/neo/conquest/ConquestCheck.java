@@ -455,6 +455,55 @@ public final class ConquestCheck {
                 "las cuentas no salen: " + s);
     }
 
+    /**
+     * Nombres que no son ASCII. En Android la carpeta tiene que serlo (ver
+     * {@code ConquestSession.asciiFolders}): aqui se prueba de las dos formas, y
+     * que una conquista hecha en un PC se pueda seguir en un movil.
+     */
+    private static void names() {
+        final boolean was = ConquestSession.asciiFolders;
+        final PaperCard commander = ConquestSession.startCommanders("Alara").get(0);
+        final PaperCard walker = ConquestSession.startWalkers("Alara", commander).get(0);
+        try {
+            for (final boolean ascii : new boolean[] {false, true}) {
+                final List<String> bad = new ArrayList<>();
+                for (final String end : new String[] {"私の征服", "conquête", "Моё", "غزوتي"}) {
+                    ConquestSession.asciiFolders = ascii;
+                    final String name = NAME + " " + end;
+                    ConquestSession.delete(name);
+                    if (ConquestSession.create(name, "Alara", commander, walker) != null
+                            || !ConquestSession.map().save().equals(name)) {
+                        bad.add("crear " + end);
+                    }
+                    final File dir = FModel.getConquest().getModel().getDirectory();
+                    if (dir.getName().chars().allMatch(c -> c < 128) != ascii || !new File(dir, "data.xml").isFile()) {
+                        bad.add("carpeta " + dir.getName());
+                    }
+                    ConquestSession.asciiFolders = true; // la abre un movil
+                    FModel.getConquest().setModel(null);
+                    if (ConquestSession.saves().stream().noneMatch(s -> s.name().equals(name))
+                            || ConquestSession.nameProblem(name) == null || !ConquestSession.open(name)
+                            || !ConquestSession.map().save().equals(name)
+                            || !FModel.getConquest().getModel().getDirectory().getName().chars().allMatch(c -> c < 128)) {
+                        bad.add("volver a " + end);
+                    }
+                    if (ConquestSession.rename(name, name + " é") != null || !ConquestSession.open(name + " é")) {
+                        bad.add("renombrar " + end);
+                    }
+                    ConquestSession.delete(name + " é");
+                    ConquestSession.delete(name);
+                    if (ConquestSession.saves().stream().anyMatch(s -> s.name().contains(end))) {
+                        bad.add("borrar " + end);
+                    }
+                }
+                check(bad.isEmpty(), "los nombres que no son ingleses se guardan y vuelven, con carpeta "
+                        + (ascii ? "ASCII" : "normal"), "nombres que no vuelven: " + bad);
+            }
+        } finally {
+            ConquestSession.asciiFolders = was;
+        }
+    }
+
     private static void saves() {
         System.out.println("  Guardar, renombrar y borrar");
         final ConquestMapView was = ConquestSession.map();
@@ -469,6 +518,7 @@ public final class ConquestCheck {
         final int n = ConquestSession.saves().size();
         check(ConquestSession.saves().stream().noneMatch(s -> s.name().equals(NAME)) && !ConquestSession.open(NAME),
                 "una conquista vacia no se ofrece ni se abre (hay " + n + ")", "se ofrece una conquista rota");
+        names();
         ConquestSession.delete(NAME);
         ConquestSession.delete(NAME + " 2");
         check(!broken.exists() && !ConquestSession.open(NAME + " 2"), "borradas", "no se borran");

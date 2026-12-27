@@ -5121,6 +5121,10 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             scene.setRoot(builder);
             applyScale();
         });
+        home.setOnDeckArt((deck, where) -> {
+            showDeckBuilder(deck, where);
+            builder.openWholeDeckArt();
+        });
         scene.setRoot(home);
         applyScale();
         // Si se acaba de apartar algun mazo que no se podia leer, se dice.
@@ -5276,6 +5280,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         if (table == null) {
             table = new TableScreen(cardWidth, sideWidth);
         }
+        // El menu de pausa con el raton (Discord, 27-12-2026: "a visible settings
+        // button"). Hasta ahora solo la Aventura: aqui solo se llegaba con Escape.
+        // Es el MISMO camino que Escape, con sus reglas (salir de un duelo de
+        // Ascenso cuesta la run). Aqui y no en cada modo: pasan todos por aqui.
+        table.enablePauseButton(this::togglePauseMenu);
         scene.setRoot(table);
         applyScale();
     }

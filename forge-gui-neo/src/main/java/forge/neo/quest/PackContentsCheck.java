@@ -181,10 +181,11 @@ public final class PackContentsCheck {
         // Assassin's Creed de 7, Mystery Booster 2 y sus cartas de prueba de 12, y
         // (24-10-2026) el Mystery Booster Commander de 20, como el de verdad.
         final java.util.List<String> built = new java.util.ArrayList<>();
-        for (final String code : new String[] {"ACR", "MB2", "CMB1", "MBC", "MAT"}) {
+        for (final String code : new String[] {"ACR", "MB2", "CMB1", "MBC", "MAT", "BIG"}) {
             final CardEdition e = forge.model.FModel.getMagicDb().getEditions().get(code);
             final BoosterPack pack = e == null ? null : NeoQuestShop.boosterOf(e);
-            final int want = "ACR".equals(code) ? 7 : "MBC".equals(code) ? 20 : "MAT".equals(code) ? 5 : 12;
+            final int want = "ACR".equals(code) ? 7 : "MBC".equals(code) ? 20 : "MAT".equals(code) ? 5
+                    : "BIG".equals(code) ? 3 : 12;
             boolean inList = pack != null;
             if (pack != null) {
                 final java.util.Set<PaperCard> listed = new java.util.HashSet<>();
@@ -200,8 +201,31 @@ public final class PackContentsCheck {
                         : pack == null ? " (sin sobre)" : " (" + pack.getCards().size() + " cartas, en lista: " + inList + ")"));
             }
         }
-        check(built.isEmpty(), "Assassin's Creed (7), Mystery Booster 2 y sus cartas de prueba (12), MBC (20) y MAT (5) en la tienda, con su sobre",
+        check(built.isEmpty(), "Assassin's Creed (7), Mystery Booster 2 y sus cartas de prueba (12), MBC (20), MAT (5) y BIG (3) en la tienda, con su sobre",
                 "sobres montados que fallan: " + built);
+
+        // 1b2b. The Big Score (Discord, 27-12-2026): tres miticas distintas, y
+        // pueden salir las 30. Y no sale a cuenta comprarlo para vender.
+        final CardEdition bigScore = forge.model.FModel.getMagicDb().getEditions().get("BIG");
+        final java.util.Map<String, Integer> bigSeen = new java.util.TreeMap<>();
+        String bigBad = bigScore == null ? "BIG no existe" : null;
+        for (int i = 0; i < 2000 && bigBad == null; i++) {
+            final java.util.Set<String> inPack = new java.util.HashSet<>();
+            for (final PaperCard c : NeoQuestShop.boosterOf(bigScore).getCards()) {
+                if (!inPack.add(c.getName()) || c.getRarity() != forge.card.CardRarity.MythicRare
+                        || !"BIG".equals(c.getEdition())) {
+                    bigBad = "sobre con " + c.getName() + " repetida o que no toca";
+                }
+                bigSeen.merge(c.getName(), 1, Integer::sum);
+            }
+        }
+        final int least = bigSeen.isEmpty() ? 0 : java.util.Collections.min(bigSeen.values());
+        final int bigPrice = bigScore == null ? 0 : NeoQuestShop.priceOf(NeoQuestShop.boosterOf(bigScore));
+        check(bigBad == null && bigSeen.size() == 30 && least >= 120 && bigPrice == NeoQuestShop.BIG_SCORE_PRICE,
+                "The Big Score: 2.000 sobres de tres miticas distintas, salen las 30 (la que menos, " + least
+                        + " veces) y cuesta " + bigPrice,
+                "The Big Score: " + bigBad + ", " + bigSeen.size() + " cartas, la que menos " + least
+                        + " veces, precio " + bigPrice);
 
         // 1b3. El Mystery Booster Commander, hueco a hueco como el de verdad:
         // en cada sobre, UN comandante nuevo (de los 60) y UNA carta de prueba.

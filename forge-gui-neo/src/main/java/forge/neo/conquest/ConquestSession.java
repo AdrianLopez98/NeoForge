@@ -91,7 +91,7 @@ public final class ConquestSession {
             }
             final ConquestPlane plane = d.getCurrentPlane();
             final ConquestRegion.ArtCard art = art(plane.getRegions().get(0));
-            out.add(new Save(d.getName(), d.getPlaneswalker(), title(plane), art.card(), art.backFace(),
+            out.add(new Save(shown(d.getName()), d.getPlaneswalker(), title(plane), art.card(), art.backFace(),
                     d.getCurrentPlaneData().getConqueredCount(), plane.getEventCount(), d.getUnlockedCardCount(),
                     d.getAEtherShards(), d.getPlaneswalkEmblems(), new File(d.getDirectory(), "data.xml").lastModified()));
         }
@@ -105,14 +105,57 @@ public final class ConquestSession {
                 && d.getCommanders().iterator().hasNext();
     }
 
+    /**
+     * Si la carpeta de una conquista tiene que ser ASCII: en Android, siempre.
+     *
+     * <p>El XML de Forge ({@code XmlUtil.saveDocument}) escribe con
+     * {@code StreamResult(File)}, y el de Android toma la ruta ya codificada
+     * ({@code %E7%A7%81...}) por el nombre de verdad: con una letra que no sea
+     * inglesa escribe en una carpeta que no existe, el error se traga y la
+     * conquista se pierde al salir. En japones, ruso o frances le pasaba al
+     * nombre de fabrica. Java de escritorio si la descodifica.
+     */
+    static volatile boolean asciiFolders = "Dalvik".equals(System.getProperty("java.vm.name"));
+
+    /** El nombre que se le da a Forge, que es el de la carpeta: {@code .79C1} por cada letra que no es ASCII (la {@code ~} tambien la codifica Android). */
+    static String stored(final String name) {
+        if (!asciiFolders || name.chars().allMatch(c -> c < 128)) {
+            return name;
+        }
+        final StringBuilder out = new StringBuilder();
+        for (final char c : name.toCharArray()) {
+            if (c < 128) {
+                out.append(c);
+            } else {
+                out.append(String.format(Locale.ROOT, ".%04X", (int) c));
+            }
+        }
+        return out.toString();
+    }
+
+    /** Lo contrario de {@link #stored}. Un nombre no puede llevar puntos: {@code clean} los quita. */
+    static String shown(final String stored) {
+        final StringBuilder out = new StringBuilder();
+        for (int i = 0; i < stored.length(); i++) {
+            if (stored.charAt(i) == '.' && i + 5 <= stored.length()
+                    && stored.substring(i + 1, i + 5).chars().allMatch(c -> Character.digit(c, 16) >= 0)) {
+                out.append((char) Integer.parseInt(stored.substring(i + 1, i + 5), 16));
+                i += 4;
+            } else {
+                out.append(stored.charAt(i));
+            }
+        }
+        return out.toString();
+    }
+
     private static File dir(final String name) {
-        return new File(ForgeConstants.CONQUEST_SAVE_DIR, name.replace(' ', '_'));
+        return new File(ForgeConstants.CONQUEST_SAVE_DIR, stored(name).replace(' ', '_'));
     }
 
     /** La conquista con ese nombre, o null si no esta o no se puede leer. */
     private static ConquestData find(final String name) {
         for (final ConquestData d : ConquestController.listSaves()) {
-            if (d.getName().equals(name) && readable(d)) {
+            if (shown(d.getName()).equals(name) && readable(d)) {
                 return d;
             }
         }
@@ -123,6 +166,10 @@ public final class ConquestSession {
         final ConquestData d = find(name);
         if (d == null) {
             return false;
+        }
+        // Traida de un PC: se leeria, pero no se podria volver a guardar.
+        if (!stored(name).equals(d.getName()) && !dir(name).exists()) {
+            d.rename(stored(name));
         }
         FModel.getConquest().cancelBattle();
         FModel.getConquest().load(d);
@@ -138,17 +185,18 @@ public final class ConquestSession {
         if (d == null || clean.equals(name)) {
             return null;
         }
-        final String problem = ConquestUtil.getNameProblem(clean);
+        final String problem = nameProblem(clean);
         if (problem != null) {
             return problem;
         }
-        d.rename(clean);
+        d.rename(stored(clean));
         // rename() no dice si el disco se ha negado (un fichero abierto): se mira.
         return dir(clean).isDirectory() ? null : forge.neo.NeoText.get("conquest.renameFailed");
     }
 
     public static void delete(final String name) {
-        final File d = dir(name);
+        final ConquestData saved = find(name);
+        final File d = saved == null ? dir(name) : saved.getDirectory();
         if (d.isDirectory() && new File(ForgeConstants.CONQUEST_SAVE_DIR).equals(d.getParentFile())) {
             FileUtil.deleteDirectory(d);
             ConquestAcquired.forget();
@@ -156,7 +204,9 @@ public final class ConquestSession {
     }
 
     private static String clean(final String name) {
-        return QuestUtil.cleanString(name == null ? "" : name).trim();
+        final String out = QuestUtil.cleanString(name == null ? "" : name).trim();
+        // La carpeta no puede pasar de 255 bytes, y cada letra no ASCII ocupa cinco.
+        return out.length() > 40 ? out.substring(0, 40).trim() : out;
     }
 
     // ------------------------------------------------------------------
@@ -217,7 +267,10 @@ public final class ConquestSession {
 
     /** Por que ese nombre no vale, o null. */
     public static String nameProblem(final String name) {
-        return ConquestUtil.getNameProblem(clean(name));
+        final String clean = clean(name);
+        final File asIs = new File(ForgeConstants.CONQUEST_SAVE_DIR, clean.replace(' ', '_'));
+        // Si hay una conquista de verdad con ese nombre sin pasar a ASCII, tampoco vale.
+        return ConquestUtil.getNameProblem(new File(asIs, "data.xml").exists() ? clean : stored(clean));
     }
 
     /** "Mi conquista", o "Mi conquista 2" si ya hay una. */
@@ -240,7 +293,7 @@ public final class ConquestSession {
             return NeoText.get("conquest.no.start");
         }
         FModel.getConquest().cancelBattle();
-        FModel.getConquest().create(clean(name), p, walker, commander);
+        FModel.getConquest().create(stored(clean(name)), p, walker, commander);
         ConquestAcquired.forget();
         ConquestAcquired.sync(); // el mazo de salida no es "lo ultimo"
         seen(); // el mazo inicial entero marcado como "nueva" no dice nada
@@ -307,7 +360,7 @@ public final class ConquestSession {
                     region.getColorSet(), won, plane.getRowsPerRegion() * plane.getCols()));
         }
         final ConquestCommander c = data.getSelectedCommander();
-        return new ConquestMapView(data.getName(), title(plane), description(plane), plane.getRowsPerRegion(), plane.getCols(),
+        return new ConquestMapView(shown(data.getName()), title(plane), description(plane), plane.getRowsPerRegion(), plane.getCols(),
                 regions, cells, place(data.getCurrentLocation()), data.getPlaneswalker(),
                 new ConquestMapView.Lead(c.getCard(), c.getDeck().getMain().countAll(), c.getDeckProblem(),
                         c.getRecord().getWins(), c.getRecord().getLosses()),

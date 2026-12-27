@@ -511,9 +511,17 @@ public final class NeoQuestDrafts {
             return;
         }
         final String rival = p.rivalOfHuman();
-        // setWinner busca por NOMBRE: cualquier nombre que no sea de un rival
-        // es el jugador. HUMAN no lo es nunca.
-        e.setWinner(won ? QuestEventDraft.HUMAN : e.getAINames()[indexOf(rival)]);
+        // Lo que hacia QuestEventDraft.setWinner, que Forge quito el 27-12-2026
+        // (#13518). Participantes: 0 = tu, 1..7 = los rivales.
+        final Tournament t = e.getTournament();
+        final int winner = won ? 0 : indexOf(rival) + 1;
+        final TournamentPairing pairing = t.pairingOf(0);
+        final int side = pairing == null ? -1 : Tournament.entrants(pairing).indexOf(winner);
+        if (side < 0) {
+            System.err.println("[torneo] no encuentro tu partida contra " + rival + " en el cuadro");
+            return;
+        }
+        t.report(pairing, side, new int[] {0, 0}, Tournament.Decided.PLAYED);
         simulateReady();
         quest().save();
         System.out.printf(java.util.Locale.ROOT, "[torneo] ronda %d: %s; puesto %d%n",

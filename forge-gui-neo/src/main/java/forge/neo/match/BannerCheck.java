@@ -125,6 +125,11 @@ public final class BannerCheck {
         final String pump = EngineText.stackText("Grizzly Bears gets +1/+0 and gains hidden cardname can't block. until end of turn.");
         check("Grizzly Bears gets +1/+0 and can't block until end of turn.".equals(pump),
                 "y detras de un +1/+0 tambien: " + pump, "con +1/+0 sale mal: " + pump);
+        final String squee = EngineText.stackText("Squee's Revenge (5) - Hugo chooses a number. Repeat something. "
+                + "Somebody should really write a better StackDescription! Hugo draws two cards for each flip.");
+        check("Squee's Revenge (5) - Hugo chooses a number. Hugo draws two cards for each flip.".equals(squee),
+                "Squee's Revenge: sin la nota de los programadores de Forge",
+                "Squee's Revenge: \"" + squee + "\"");
         check("Lightning Bolt deals 3 damage to you.".equals(EngineText.stackText("Lightning Bolt deals 3 damage to you.")),
                 "un texto normal no se toca", "un texto normal ha cambiado");
         check("in your graveyard.\nFlashback {6}{U}{B}".equals(

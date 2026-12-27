@@ -36,6 +36,48 @@ public final class DeckImportNew {
     public record Result(Deck saved, DeckEditor editor, int added) {
     }
 
+    /** Un mazo leido de un fichero, sin lo que Forge no conoce. */
+    public record FromFile(Deck deck, java.util.List<String> unknown) {
+    }
+
+    /**
+     * Un {@code .dck} de Forge, o una lista en texto. <b>Solo lee</b>: el
+     * fichero no se copia ni se toca; lo que salga entra por {@link #apply},
+     * como un enlace.
+     *
+     * <p>Las cartas que Forge no conoce las mete el motor como "no soportadas"
+     * ({@code CardDb.createUnsupportedCard}): se quitan y se dicen por su nombre,
+     * que si no el mazo no se podria jugar sin explicar por que.
+     *
+     * @return el mazo a null si el fichero no tiene ninguno
+     */
+    public static FromFile readFile(final java.io.File file) {
+        final String base = file.getName().replaceFirst("\\.[^.]*$", "");
+        final java.util.List<String> unknown = new java.util.ArrayList<>();
+        final Deck read = forge.deck.io.DeckSerializer.fromFile(file);
+        if (read == null) {
+            // Sin cabecera de Forge: una lista normal guardada en un fichero.
+            final DeckImporter.Result list = DeckImporter.importCommander(
+                    String.join("\n", forge.util.FileUtil.readFile(file)), base);
+            return new FromFile(list.deck, list.problems);
+        }
+        final Deck deck = new Deck(read.getName() == null || read.getName().isBlank() ? base : read.getName());
+        for (final Map.Entry<DeckSection, forge.deck.CardPool> s : read) {
+            final forge.deck.CardPool ok = new forge.deck.CardPool();
+            for (final Map.Entry<PaperCard, Integer> c : s.getValue()) {
+                if (c.getKey().getRules() == null || c.getKey().getRules().isUnsupported()) {
+                    unknown.add(c.getKey().getName());
+                } else {
+                    ok.add(c.getKey(), c.getValue());
+                }
+            }
+            if (!ok.isEmpty()) {
+                deck.putSection(s.getKey(), ok);
+            }
+        }
+        return new FromFile(deck.isEmpty() ? null : deck, unknown);
+    }
+
     /** Si lo pegado es un enlace de mazo y no una lista (la misma regla que el constructor). */
     public static boolean looksLikeUrl(final String text) {
         final String t = text == null ? "" : text.trim();

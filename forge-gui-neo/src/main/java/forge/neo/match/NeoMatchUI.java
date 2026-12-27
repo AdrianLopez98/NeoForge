@@ -6106,7 +6106,8 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             final String tapToPay = tapToPayPrompt(tapToPayStep);
             final String prepared = forge.neo.EngineText.prompt(
                     isRoutinePriorityPrompt(message) ? routinePrompt() : frontLoadInstruction(asked))
-                    + proliferateHint(message) + sleightHint(message) + paySourceHint() + mayHint();
+                    + proliferateHint(message) + sleightHint(message) + paySourceHint() + mayHint()
+                    + freeMulliganHint();
             lastPreparedPrompt = isRoutinePriorityPrompt(message) ? null : prepared;
             final String shown = tapToPay != null ? tapToPay : prepared + pickedSuffix();
             if (!shown.equals(message)) {
@@ -6187,6 +6188,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     /** Un "puedes" que pide objetivo ya: el si o el no viene despues. Ver {@link MayTarget}. */
     private String mayHint() {
         final String note = MayTarget.line(getGameController());
+        return note == null ? "" : System.lineSeparator() + note;
+    }
+
+    /** Al preguntar por la mano, si ese mulligan no cuesta nada. Ver {@link FriendlyMulligan#freeNote}. */
+    private String freeMulliganHint() {
+        final String note = FriendlyMulligan.freeNote(getGameController());
         return note == null ? "" : System.lineSeparator() + note;
     }
 
@@ -10679,8 +10686,6 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     @Override public void updateShards(final Iterable<PlayerView> players) { }
-    @Override public void enableOverlay() { }
-    @Override public void disableOverlay() { }
     /**
      * "Marca esta carta." Se recibe y <b>no se guarda</b>, a proposito.
      *
@@ -11043,9 +11048,13 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      * pesado: sin esto hay que dar OK en cada paso del turno del rival.
      *
      * <p><b>Dos listas</b>, la de tus turnos y la de los del rival, como el
-     * Forge de siempre (pedido en r/forgeMTG el 15-09-2026). De fabrica las dos
-     * son las cuatro de antes, asi que quien no toque nada juega igual. Y se
-     * <b>guardan</b> ({@code NeoSettings.PHASE_STOPS_*}): antes volvian a las de
+     * Forge de siempre (pedido en r/forgeMTG el 15-09-2026). De fabrica, las
+     * de tus turnos son tus dos fases principales, atacantes y bloqueadores; en
+     * los del rival, el <b>inicio del combate</b> en vez de su primera fase
+     * principal (Discord, 26-12-2026: con un Blustersquall en la mano nunca le
+     * llegaba el momento de girar a los atacantes). Los mismos OK, y es lo que
+     * trae Forge: a lo que lance en su fase principal se responde igual, porque
+     * con algo en el stack esto no se mira. Y se <b>guardan</b> ({@code NeoSettings.PHASE_STOPS_*}): antes volvian a las de
      * fabrica en cada arranque, y marcar tus paradas cada vez es justo lo que
      * no quiere quien las usa. Salvo en el tutorial, que pide poner una para
      * probar y no tiene por que cambiarte las partidas de verdad.
@@ -11058,13 +11067,18 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             PhaseType.MAIN2,
             PhaseType.COMBAT_DECLARE_ATTACKERS,
             PhaseType.COMBAT_DECLARE_BLOCKERS);
+    private static final java.util.Set<PhaseType> DEFAULT_THEIR_STOPS = java.util.EnumSet.of(
+            PhaseType.COMBAT_BEGIN,
+            PhaseType.COMBAT_DECLARE_ATTACKERS,
+            PhaseType.COMBAT_DECLARE_BLOCKERS,
+            PhaseType.MAIN2);
 
     /** {@code "MAIN1,MAIN2"}; {@code "-"} es ninguna; sin valor, las de fabrica. */
     private static java.util.Set<PhaseType> loadStops(final String key) {
         final java.util.Set<PhaseType> set = java.util.EnumSet.noneOf(PhaseType.class);
         final String raw = forge.neo.NeoSettings.get(key, null);
         if (raw == null || raw.isBlank()) {
-            set.addAll(DEFAULT_STOPS);
+            set.addAll(forge.neo.NeoSettings.PHASE_STOPS_THEIRS.equals(key) ? DEFAULT_THEIR_STOPS : DEFAULT_STOPS);
         } else {
             for (final String name : raw.split(",")) {
                 try {

@@ -708,6 +708,13 @@ et}) y no se tocan.
      */
     private java.util.function.Consumer<forge.neo.deck.DeckEditor> onEditImported;
 
+    /** Abre el editor con "Cambiar el arte de todo el mazo" delante. Lo pone NeoApp. */
+    private EditHandler onDeckArt;
+
+    public void setOnDeckArt(final EditHandler handler) {
+        this.onDeckArt = handler;
+    }
+
     public void setOnEditImported(final java.util.function.Consumer<forge.neo.deck.DeckEditor> handler) {
         this.onEditImported = handler;
     }
@@ -725,6 +732,13 @@ et}) y no se tocan.
             return;
         }
         overlay.setOnBackgroundClick(null);
+        // Un mazo de Forge en su fichero (Discord, 27-12-2026): sin buscar la
+        // carpeta de datos para dejarlo alli a mano.
+        final Button file = new Button(NeoText.get("deck.import.file"));
+        file.getStyleClass().add("btn-secondary");
+        file.setId("home-import-file");
+        file.setMinWidth(Region.USE_PREF_SIZE);
+        file.setOnAction(e -> chooseDeckFile());
         overlay.show(TextDialog.block(NeoText.get("deck.import.title"),
                 NeoText.get("deck.import.hint"), "", NeoText.get("deck.import.go"),
                 text -> {
@@ -733,10 +747,28 @@ et}) y no se tocan.
                         runImport(text.trim());
                     }
                 },
-                overlay::hide));
+                overlay::hide, file));
+    }
+
+    /** El cuadro se queda abierto si no se elige nada: se puede pegar igual. */
+    private void chooseDeckFile() {
+        final javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+        fc.setTitle(NeoText.get("deck.import.title"));
+        fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter(
+                "Forge (.dck, .txt)", "*.dck", "*.txt"));
+        final java.io.File chosen = fc.showOpenDialog(getScene() == null ? null : getScene().getWindow());
+        if (chosen != null) {
+            overlay.hide();
+            runImport("", chosen);
+        }
     }
 
     private void runImport(final String text) {
+        runImport(text, null);
+    }
+
+    /** @param file un .dck (o una lista en .txt) en vez de lo pegado, o null */
+    private void runImport(final String text, final java.io.File file) {
         importing = true;
         importDeck.setDisable(true);
         importDeck.setText(NeoText.get("deck.import.url.working"));
@@ -751,7 +783,12 @@ et}) y no se tocan.
             String failure = null;
             try {
                 Deck loaded;
-                if (url) {
+                if (file != null) {
+                    final forge.neo.deck.DeckImportNew.FromFile read =
+                            forge.neo.deck.DeckImportNew.readFile(file);
+                    loaded = read.deck();
+                    unknown = read.unknown();
+                } else if (url) {
                     final forge.deck.NeoDeckUrlLoader.Loaded all = forge.deck.NeoDeckUrlLoader.loadAll(text);
                     loaded = all.deck();
                     unknown = all.unknown();
@@ -1982,7 +2019,8 @@ et}) y no se tocan.
     /**
      * {@code -Dneo.home.import=dialog} abre el cuadro de Importar al segundo;
      * {@code -Dneo.home.import=<lista, con | por salto>} importa esa lista como
-     * si se hubiera pegado. Para probar el boton sin teclado.
+     * si se hubiera pegado; {@code =file:<ruta>} abre ese .dck. Para probar el
+     * boton sin teclado.
      */
     private void maybeImportTest() {
         final String what = System.getProperty("neo.home.import");
@@ -1994,6 +2032,8 @@ et}) y no se tocan.
         t.setOnFinished(e -> {
             if ("dialog".equals(what)) {
                 importDeck();
+            } else if (what.startsWith("file:")) {
+                runImport("", new java.io.File(what.substring(5)));
             } else {
                 runImport(what.replace("|", System.lineSeparator()));
             }
@@ -2025,7 +2065,23 @@ et}) y no se tocan.
      */
     private javafx.scene.control.ContextMenu showMoreMenu(final Deck deck, final javafx.scene.Node anchor) {
         final javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
-        menu.getStyleClass().add("card-menu");
+        // Mas grande que el de las cartas (Discord, 27-12-2026: "make the small
+        // text panel bigger"): aqui no tapa ninguna mesa.
+        menu.getStyleClass().addAll("card-menu", "deck-more-menu");
+        final forge.neo.deck.DeckContext where = contextFor(deck);
+        final javafx.scene.control.MenuItem open = new javafx.scene.control.MenuItem(NeoText.get("home.edit"));
+        open.setId("deck-more-edit");
+        open.setOnAction(e -> onEdit.edit(deck, where));
+        menu.getItems().add(open);
+        // Con el editor delante y no desde aqui: uno de Forge o de internet no
+        // se puede guardar en su sitio, y alli ya se guarda una copia.
+        if (onDeckArt != null && !where.isLimited() && !where.poolInSideboard() && !where.allowsMissing()) {
+            final javafx.scene.control.MenuItem art = new javafx.scene.control.MenuItem(
+                    NeoText.get("deckArt.title") + "\u2026");
+            art.setId("deck-more-art");
+            art.setOnAction(e -> onDeckArt.edit(deck, where));
+            menu.getItems().add(art);
+        }
         if (canRename(deck)) {
             final javafx.scene.control.MenuItem rename = new javafx.scene.control.MenuItem(
                     NeoText.get("deck.rename") + "\u2026");

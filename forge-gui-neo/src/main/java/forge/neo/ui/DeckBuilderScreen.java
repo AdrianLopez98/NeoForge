@@ -3831,6 +3831,13 @@ public class DeckBuilderScreen extends StackPane {
         overlay.show(dialog[0]);
     }
 
+    /** Entrar en el editor con ese panel ya abierto: "Mas..." del selector de mazos. */
+    public void openWholeDeckArt() {
+        if (editor.canSwapAllArt()) {
+            chooseDeckArt();
+        }
+    }
+
     /** El arte de todo el mazo de golpe. Ver {@link DeckArtPanel}. */
     private void chooseDeckArt() {
         overlay.setOnBackgroundClick(overlay::hide);
