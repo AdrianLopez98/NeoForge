@@ -7,6 +7,7 @@
 #      las reglas de construccion se aplican. Sin ventana. Si falla, rojo.
 #   2. la pantalla de inicio, capturada: que JavaFX abre ventana en un Mac.
 #   3. una partida de verdad contra la IA, capturada a mitad.
+#   4. la Aventura, abierta desde el menu y con un duelo jugado solo.
 #
 # Las capturas y los registros quedan en $OUT para mirarlos.
 set -uo pipefail
@@ -87,6 +88,52 @@ con_limite 900 "$BIN" ui --live --auto --snapshot="$OUT/partida.png" --wait=90 >
 tail -15 "$OUT/partida.log"
 if [ ! -s "$OUT/partida.png" ]; then
     echo "::warning::no ha salido la captura de la partida"
+fi
+
+echo "== 4. La Aventura, abierta desde el menu (como la abre el jugador)"
+# 27-12-2026: la primera vez que se probo en un Mac (un MacBook Pro M2 Pro) la
+# Aventura funciono: Forge ya arranca libGDX con useGlfwAsync, y JavaFX y
+# libGDX se reparten bien los hilos. Aqui se prueba lo que alli no: el .app,
+# que no trae bin/java y se relanza a si mismo con "adventure" (ver
+# AdventureLauncher.command y el mismo paso de linux/probar.sh), y sin perfil.
+# JAVA_TOOL_OPTIONS llega al padre y al hijo: neo.adventure.mac ensenya la
+# casilla (ver AdventureLauncher.availableHere), autoLaunch la abre sola,
+# selftest monta un duelo y auto lo juega hasta el final. Al volver al mapa el
+# hijo escribe "VUELTA AL ADVENTURE".
+#
+# Primero, sin ventanas, las cuentas de la Aventura en Mac.
+con_limite 120 "$BIN" adventuremaccheck > "$OUT/adventuremaccheck.log" 2>&1
+tail -4 "$OUT/adventuremaccheck.log"
+if ! grep -q '^OK - ' "$OUT/adventuremaccheck.log"; then
+    echo "::error::adventuremaccheck no ha pasado con el paquete de Mac"
+    fallos=$((fallos + 1))
+fi
+DATOS="$HOME/Library/Application Support/Forge"
+rm -f "$DATOS/neo/adventure.log"
+env JAVA_TOOL_OPTIONS="-Dneo.adventure.mac=true -Dneo.adventure.autoLaunch=true -Dneo.adventure.selftest=duel -Dneo.adventure.auto=true" \
+    "$BIN" ui > "$OUT/aventura.log" 2>&1 &
+aventura=$!
+# El juego no se cierra solo al acabar el duelo (vuelve al mapa): se vigila el
+# registro y se cierra en cuanto vuelve o el hijo revienta. Tope, 8 minutos.
+for _ in $(seq 1 96); do
+    sleep 5
+    kill -0 "$aventura" 2>/dev/null || break
+    if grep -qs -e "VUELTA AL ADVENTURE" -e "Could not find or load main class" -e "se ha cerrado por un error" \
+            "$OUT/aventura.log" "$DATOS/neo/adventure.log"; then
+        sleep 5
+        break
+    fi
+done
+kill "$aventura" 2>/dev/null
+pkill -f "$APP/" 2>/dev/null || true
+wait "$aventura" 2>/dev/null
+cp "$DATOS/neo/adventure.log" "$OUT/" 2>/dev/null || true
+tail -15 "$OUT/adventure.log" 2>/dev/null || tail -15 "$OUT/aventura.log"
+if grep -qs -e "Could not find or load main class" -e "se ha cerrado por un error" "$OUT/adventure.log" "$OUT/aventura.log"; then
+    echo "::error::la Aventura no arranca desde el paquete de Mac (ver adventure.log)"
+    fallos=$((fallos + 1))
+elif ! grep -qs "VUELTA AL ADVENTURE" "$OUT/adventure.log"; then
+    echo "::warning::la Aventura no ha llegado a terminar el duelo de prueba (ver adventure.log)"
 fi
 
 # El registro propio del juego, por si hay que mirar mas.

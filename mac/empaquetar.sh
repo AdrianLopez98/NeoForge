@@ -116,6 +116,13 @@ APP="$DIST/NeoForge.app"
 echo "== 7. Los recursos del motor, dentro del .app"
 RES="$APP/Contents/app/res"
 cp -R "$FORGE/forge-gui/res" "$RES"
+# Y un enlace en Contents/Resources: el Adventure de Forge busca sus planos en
+# "./res" (Config.resPath, relativo a la carpeta de trabajo), y el lanzador de
+# jpackage en Mac arranca SIEMPRE en Contents/Resources, le pida la carpeta que
+# le pida AdventureLauncher. Sin el enlace el Adventure se cerraba nada mas
+# abrir ("plane" is null en Config.getPlanePath). Probado el 27-12-2026 en un
+# MacBook Pro M2 Pro. Relativo y dentro del .app, para que la firma lo acepte.
+ln -s ../app/res "$APP/Contents/Resources/res"
 
 # Los 33.000 scripts de carta en UN zip, como en el paquete de Windows y en
 # todas las descargas de Forge: el motor lo lee solo, y sueltos tarda mas.
