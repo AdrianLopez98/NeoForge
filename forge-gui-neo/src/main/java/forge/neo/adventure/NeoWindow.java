@@ -93,7 +93,11 @@ final class NeoWindow {
                 if (window != null) {
                     try {
                         final Lwjgl3Graphics g = (Lwjgl3Graphics) Gdx.graphics;
-                        if (full) {
+                        if (full && forge.neo.platform.NeoOs.MAC) {
+                            // En Mac sigue en el modo de su lanzador: ver
+                            // WindowPlacement.place.
+                            window.setVisible(true);
+                        } else if (full) {
                             // Sin bordes, nunca exclusiva: ver
                             // WindowPlacement.enterBorderless.
                             window.setVisible(true);

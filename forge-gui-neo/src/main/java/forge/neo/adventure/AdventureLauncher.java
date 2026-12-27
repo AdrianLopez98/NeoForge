@@ -134,7 +134,12 @@ public final class AdventureLauncher {
                 prefsDir = new File(root, "Forge" + File.separator + "preferences");
             }
             AdventureSettings.prepare(prefsDir, !shared);
-            AdventureSettings.syncFullscreen(prefsDir, stage.isFullScreen());
+            // En Mac no: alli el Adventure no sigue a NeoForge a pantalla
+            // completa (ver WindowPlacement.place), y con su ajuste puesto su
+            // lanzador lo abriria en exclusiva, en otro escritorio.
+            if (!forge.neo.platform.NeoOs.MAC) {
+                AdventureSettings.syncFullscreen(prefsDir, stage.isFullScreen());
+            }
 
             final LoadingScreen loading = new LoadingScreen();
             loading.setDescription(NeoText.get("adventure.opening"));

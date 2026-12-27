@@ -68,7 +68,19 @@ final class WindowPlacement {
             final Lwjgl3Window window = g.getWindow();
             g.setTitle("NeoForge");
             setIcon(window);
-            if (fullscreen() || g.isFullscreen()) {
+            if (forge.neo.platform.NeoOs.MAC && (fullscreen() || g.isFullscreen())) {
+                // En Mac, nada de sin bordes: la ventana del tamanyo del
+                // monitor empieza debajo de la barra de menus y se sale por
+                // abajo, tapada por el Dock (probado el 27-12-2026: 1728x1117
+                // en 0,33 en una pantalla de 1117 de alto). Forge tampoco lo
+                // ofrece en Mac (GameLauncher). Si lo pidio NeoForge, ventana
+                // maximizada; si es el ajuste del propio Adventure, se deja en
+                // el modo con el que lo abrio su lanzador.
+                if (!g.isFullscreen()) {
+                    g.setResizable(true);
+                    maximizeOnShow = true;
+                }
+            } else if (fullscreen() || g.isFullscreen()) {
                 // Pantalla completa: antes se forzaba SIEMPRE la ventana con
                 // setWindowedMode ("solo se abre en ventana aunque marque
                 // pantalla completa", reportado el 19-09-2026). Y SIN BORDES,
@@ -112,6 +124,10 @@ final class WindowPlacement {
         try {
             final Lwjgl3Window window = ((Lwjgl3Graphics) Gdx.graphics).getWindow();
             window.setVisible(true);
+            if (maximizeOnShow) {
+                // Oculta, en Mac no se maximiza: se hace ya a la vista.
+                window.maximizeWindow();
+            }
             window.focusWindow();
         } catch (final Throwable e) {
             NeoDuelBridge.log("no se pudo ensenyar la ventana: " + e);
@@ -138,6 +154,9 @@ final class WindowPlacement {
 
     /** La ventana del Adventure esta ahora en pantalla completa SIN BORDES. */
     static volatile boolean borderless;
+
+    /** Mac: maximizarla al ensenyarla (ver place). */
+    private static volatile boolean maximizeOnShow;
 
     /**
      * Pantalla completa SIN BORDES: una ventana sin marco del tamanyo del
