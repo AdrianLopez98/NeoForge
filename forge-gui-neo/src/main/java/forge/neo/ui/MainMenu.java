@@ -219,10 +219,9 @@ public class MainMenu extends BorderPane {
         // combates y el editor de mazos nuestros. En espanyol el modo de siempre
         // pasa a llamarse "Quest", como en ingles, para no confundirlos.
         //
-        // NO en Mac: el Adventure (libGDX) y JavaFX quieren los dos el hilo
-        // principal, y eso en macOS no se ha probado. Mejor sin casilla que con
-        // una que no abre.
-        if (!forge.neo.platform.NeoOs.MAC) {
+        // En Mac, de momento solo con -Dneo.adventure.mac=true: ver
+        // AdventureLauncher.availableHere.
+        if (forge.neo.adventure.AdventureLauncher.availableHere()) {
             tile("adventure", modeCard(ModeArt.Mode.ADVENTURE, NeoText.get("menu.adventure"),
                     NeoText.get("menu.adventure.desc"),
                     NeoText.get(forge.neo.adventure.AdventureLauncher.isRunning()

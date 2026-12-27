@@ -11,7 +11,7 @@ import com.badlogic.gdx.graphics.Pixmap;
  * ventanita suya.
  *
  * <p>El menu de NeoForge pasa donde esta su ventana ({@code neo.adventure.bounds},
- * en pixeles de pantalla) y aqui se coloca la del Adventure exactamente encima,
+ * en las unidades de GLFW: ver {@link WindowUnits}) y aqui se coloca la del Adventure exactamente encima,
  * con el mismo tamanyo, el titulo "NeoForge" y nuestro icono. NeoForge se queda
  * detras: al cerrar el Adventure sigue ahi, sin haberse minimizado.
  *
@@ -204,7 +204,7 @@ final class WindowPlacement {
         }
     }
 
-    /** x, y, ancho, alto en pixeles de pantalla, o null si no se paso. */
+    /** x, y, ancho, alto en unidades de GLFW (ver WindowUnits), o null si no se paso. */
     private static int[] bounds() {
         final String s = System.getProperty("neo.adventure.bounds");
         if (s == null) {

@@ -10,8 +10,9 @@ import forge.neo.NeoPortable;
  * ForgeConstants: se usa tambien en el arranque, antes del motor.
  *
  * <p>La Aventura es la unica que cambia: el {@code .exe} portable lleva perfil
- * y la guarda donde Forge ({@code datos/adventure}); sin perfil (desarrollo,
- * Mac) se lanza con su propio APPDATA y queda en
+ * y la guarda donde Forge ({@code datos/adventure}); en Mac tambien, porque alli
+ * comparte la carpeta de NeoForge (ver AdventureLauncher.sharesForgeFolder); sin
+ * perfil en Windows y Linux (desarrollo) se lanza con su propio APPDATA y queda en
  * {@code <datos>/neo/adventure/Forge/adventure}. Es la misma regla que
  * {@code AdventureLauncher}.
  */
@@ -22,7 +23,7 @@ public final class DataPlaces {
 
     public static NeoBackup.Places desktop() {
         final File root = NeoLog.dataRoot();
-        final File adventure = NeoPortable.dataDir() != null
+        final File adventure = NeoPortable.dataDir() != null || forge.neo.platform.NeoOs.MAC
                 ? new File(root, "adventure")
                 : new File(root, "neo" + File.separator + "adventure" + File.separator + "Forge"
                         + File.separator + "adventure");

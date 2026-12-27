@@ -47,6 +47,8 @@ import java.util.List;
  * antiguo y le apagaria la musica. Con perfil -el {@code .exe}- el perfil manda
  * sobre {@code APPDATA} y comparte {@code datos\} con NeoForge, lo que no rompe
  * nada: NeoForge vuelve a poner su idioma y su musica en cada arranque.
+ * En Mac, con o sin perfil, la misma que NeoForge: alli Forge no mira
+ * {@code APPDATA} (ver {@link #sharesForgeFolder}).
  * {@code LOCALAPPDATA} no se toca: ahi solo hay caches, y compartir la de
  * imagenes evita volver a bajarlas (y el parpadeo del panel de detalle que
  * causaban las descargas mientras se jugaba).
@@ -62,6 +64,40 @@ public final class AdventureLauncher {
     public static boolean isRunning() {
         final Process p = running;
         return p != null && p.isAlive();
+    }
+
+    /**
+     * Si la casilla de la Aventura sale en este sistema.
+     *
+     * <p>En Mac, de momento solo con {@code -Dneo.adventure.mac=true}. El
+     * Adventure (libGDX) y JavaFX comparten alli el hilo principal de AppKit, y
+     * hasta el 27-12-2026 no se habia probado nunca. Ese dia, en un MacBook Pro
+     * M2 Pro, el proceso de la Aventura arranco, jugo cinco duelos seguidos y
+     * abrio el editor sin bloquearse: Forge ya usa {@code useGlfwAsync()}, y
+     * JavaFX se queda el hilo 0 mientras libGDX corre en el {@code main} de
+     * Java. Queda probarla desde el menu y en el paquete; cuando pase la
+     * prueba de {@code mac/probar.sh}, esto devuelve true siempre. Ver
+     * docs/plans/2026-12-27-aventura-macos.md.
+     */
+    public static boolean availableHere() {
+        return !forge.neo.platform.NeoOs.MAC || Boolean.getBoolean("neo.adventure.mac");
+    }
+
+    /**
+     * Si la Aventura usa la misma carpeta de Forge que NeoForge.
+     *
+     * <p>Con perfil (el {@code .exe}) si: el perfil manda. Sin perfil, en
+     * Windows y Linux se le da una propia cambiandole {@code APPDATA}. En Mac
+     * eso no hace nada: Forge alli no mira {@code APPDATA} y usa siempre
+     * {@code ~/Library/Application Support/Forge}, asi que la carpeta "propia"
+     * era una que el Adventure no leia nunca, y los ajustes que se le
+     * preparaban (idioma, sin musica, tus ajustes de NeoForge) se perdian
+     * (27-12-2026). En Mac es la misma carpeta, igual que con perfil: NeoForge
+     * vuelve a poner su idioma y su musica en cada arranque. Ver
+     * AdventureMacCheck.
+     */
+    static boolean sharesForgeFolder(final boolean profile, final boolean mac) {
+        return profile || mac;
     }
 
     /**
@@ -86,9 +122,10 @@ public final class AdventureLauncher {
             pb.directory(new File(ForgeConstants.ASSETS_DIR).getCanonicalFile());
             pb.redirectErrorStream(true);
 
-            final boolean profile = new File(ForgeConstants.PROFILE_FILE).isFile();
+            final boolean shared = sharesForgeFolder(new File(ForgeConstants.PROFILE_FILE).isFile(),
+                    forge.neo.platform.NeoOs.MAC);
             final File prefsDir;
-            if (profile) {
+            if (shared) {
                 prefsDir = new File(ForgeConstants.USER_PREFS_DIR);
             } else {
                 final File root = new File(ForgeConstants.USER_DIR, "neo" + File.separator + "adventure");
@@ -96,7 +133,7 @@ public final class AdventureLauncher {
                 pb.environment().put("APPDATA", root.getPath());
                 prefsDir = new File(root, "Forge" + File.separator + "preferences");
             }
-            AdventureSettings.prepare(prefsDir, !profile);
+            AdventureSettings.prepare(prefsDir, !shared);
             AdventureSettings.syncFullscreen(prefsDir, stage.isFullScreen());
 
             final LoadingScreen loading = new LoadingScreen();
@@ -192,9 +229,11 @@ public final class AdventureLauncher {
         final Scene sc = stage.getScene();
         final double sx = stage.getOutputScaleX();
         final double sy = stage.getOutputScaleY();
-        l.props.add("neo.adventure.bounds=" + Math.round((stage.getX() + sc.getX()) * sx) + ","
-                + Math.round((stage.getY() + sc.getY()) * sy) + ","
-                + Math.round(sc.getWidth() * sx) + "," + Math.round(sc.getHeight() * sy));
+        final boolean points = WindowUnits.glfwInPoints();
+        l.props.add("neo.adventure.bounds=" + WindowUnits.toGlfw(stage.getX() + sc.getX(), sx, points) + ","
+                + WindowUnits.toGlfw(stage.getY() + sc.getY(), sy, points) + ","
+                + WindowUnits.toGlfw(sc.getWidth(), sx, points) + ","
+                + WindowUnits.toGlfw(sc.getHeight(), sy, points));
         l.props.add("neo.adventure.maximized=" + stage.isMaximized());
         // Una sola ventana a la vista: si NeoForge esta en pantalla completa, el
         // Adventure que la sustituye tambien (ver WindowPlacement).

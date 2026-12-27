@@ -95,6 +95,14 @@ public final class NeoMain {
             return;
         }
 
+        // La Aventura en Mac: coordenadas de ventana y carpeta de datos, con el
+        // sistema como parametro. Sin motor ni ventana. Ver AdventureMacCheck.
+        if ("adventuremaccheck".equals(cmd)) {
+            banner("La Aventura en Mac: coordenadas de ventana y carpeta de datos");
+            forge.neo.adventure.AdventureMacCheck.run();
+            return;
+        }
+
         // Las reglas del reparto de dano de combate (arrollar, orden): Java
         // puro, sin motor ni ventana. Ver forge.neo.ui.DamageCheck.
         if ("damagecheck".equals(cmd)) {

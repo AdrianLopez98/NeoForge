@@ -42,7 +42,7 @@ final class NeoWindow {
     private static IGuiBase adventureGui;
     private static Lwjgl3Window adventureWindow;
 
-    /** Area util de la ventana del Adventure, en pixeles de pantalla. */
+    /** Area util de la ventana del Adventure, en unidades de GLFW (ver WindowUnits). */
     private static volatile int[] adventureClient;
     private static volatile boolean adventureMaximized;
     /** El Adventure estaba en pantalla completa: la nuestra sale igual, y al volver el suyo tambien. */
@@ -227,6 +227,7 @@ final class NeoWindow {
             return;
         }
         final double s = Screen.getPrimary().getOutputScaleX();
+        final boolean points = WindowUnits.glfwInPoints();
         stage.setMaximized(false);
         stage.setOpacity(0);
         stage.show();
@@ -234,19 +235,20 @@ final class NeoWindow {
         // (lo de dentro), que es lo que tiene que coincidir con la del Adventure.
         final double frameW = stage.getWidth() - scene.getWidth();
         final double frameH = stage.getHeight() - scene.getHeight();
-        stage.setX(c[0] / s - scene.getX());
-        stage.setY(c[1] / s - scene.getY());
-        stage.setWidth(c[2] / s + frameW);
-        stage.setHeight(c[3] / s + frameH);
+        stage.setX(WindowUnits.fromGlfw(c[0], s, points) - scene.getX());
+        stage.setY(WindowUnits.fromGlfw(c[1], s, points) - scene.getY());
+        stage.setWidth(WindowUnits.fromGlfw(c[2], s, points) + frameW);
+        stage.setHeight(WindowUnits.fromGlfw(c[3], s, points) + frameH);
         stage.setOpacity(1);
     }
 
-    /** Area util de nuestra ventana, en pixeles de pantalla. */
+    /** Area util de nuestra ventana, en unidades de GLFW (ver WindowUnits). */
     private static int[] stageClient() {
         final double s = Screen.getPrimary().getOutputScaleX();
-        return new int[] {(int) Math.round((stage.getX() + scene.getX()) * s),
-                (int) Math.round((stage.getY() + scene.getY()) * s),
-                (int) Math.round(scene.getWidth() * s), (int) Math.round(scene.getHeight() * s)};
+        final boolean points = WindowUnits.glfwInPoints();
+        return new int[] {WindowUnits.toGlfw(stage.getX() + scene.getX(), s, points),
+                WindowUnits.toGlfw(stage.getY() + scene.getY(), s, points),
+                WindowUnits.toGlfw(scene.getWidth(), s, points), WindowUnits.toGlfw(scene.getHeight(), s, points)};
     }
 
     private static void addIcons(final Stage stage) {
