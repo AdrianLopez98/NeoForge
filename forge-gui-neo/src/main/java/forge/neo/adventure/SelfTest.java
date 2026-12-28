@@ -393,27 +393,53 @@ final class SelfTest {
      * {@code -Dneo.adventure.selftest=duels} (+ {@code neo.adventure.duels=N}, 5
      * de fabrica): N duelos seguidos, con la VRAM de JavaFX apuntada al empezar
      * cada uno (la pone NeoDuelBridge) y al volver. Es la prueba de la pantalla
-     * en blanco del 23-09-2026, que salia "cada 3-5 duelos".
+     * en blanco del 23-09-2026, que salia "cada 3-5 duelos". En Mac, ademas, que
+     * el Adventure no dibuje durante el duelo y vuelva a dibujar despues (el
+     * cierre en {@code glClear} del 28-12-2026, ver RenderGuard): se espera
+     * hasta 5 s a que se reanude antes del siguiente.
      */
     private static void duels(final int n) {
         final int total = Integer.getInteger("neo.adventure.duels", 5);
+        final long skipped0 = RenderGuard.skipped;
         duel(() -> {
             NeoDuelBridge.log("autoprueba duels: " + n + " de " + total + " terminado | "
                     + forge.neo.platform.PrismGuard.vram() + " | reparaciones "
                     + forge.neo.platform.PrismGuard.repairs());
-            if (n < total) {
-                new Thread(() -> {
-                    try {
+            final long skippedInDuel = RenderGuard.skipped - skipped0;
+            final long resumes0 = RenderGuard.resumes;
+            new Thread(() -> {
+                try {
+                    logDrawing(skippedInDuel, resumes0);
+                    if (n < total) {
                         Thread.sleep(3000);
-                    } catch (final InterruptedException e) {
-                        return;
+                        Gdx.app.postRunnable(() -> duels(n + 1));
+                    } else {
+                        NeoDuelBridge.log("autoprueba duels: FIN");
                     }
-                    Gdx.app.postRunnable(() -> duels(n + 1));
-                }, "neo-adventure-selftest-duels").start();
-            } else {
-                NeoDuelBridge.log("autoprueba duels: FIN");
-            }
+                } catch (final InterruptedException e) {
+                    return;
+                }
+            }, "neo-adventure-selftest-duels").start();
         });
+    }
+
+    /** Fuera del hilo de libGDX: espera hasta 5 s a que el Adventure vuelva a dibujar. */
+    private static void logDrawing(final long skippedInDuel, final long resumes0) throws InterruptedException {
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba duels: dibujo en pausa: solo Mac");
+            return;
+        }
+        final long end = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < end
+                && (RenderGuard.isPaused() || RenderGuard.resumes == resumes0)) {
+            Thread.sleep(100);
+        }
+        final long resumed = RenderGuard.resumes - resumes0;
+        final boolean ok = skippedInDuel > 0 && resumed > 0 && !RenderGuard.isPaused();
+        NeoDuelBridge.log("autoprueba duels: dibujo " + (ok ? "[ok]" : "[MAL]") + " pausado durante el duelo ("
+                + skippedInDuel + " fotogramas saltados), "
+                + (RenderGuard.isPaused() ? "SIGUE PAUSADO" : "reanudado") + " (reanudaciones: " + resumed
+                + ", con su primer fotograma dibujado)" + (RenderGuard.installed() ? "" : "; RenderGuard SIN INSTALAR"));
     }
 
     private static void duel() {
