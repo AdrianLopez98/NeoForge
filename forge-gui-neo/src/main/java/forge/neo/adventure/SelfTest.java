@@ -616,7 +616,9 @@ final class SelfTest {
      * (mac/probar.sh solo la lanza con {@code CI=true}).
      */
     private static void resize() {
-        if (!WindowFit.armsHere()) {
+        // NeoOs.MAC y no WindowFit.armsHere: con el vigia apagado (para ver
+        // que la prueba falla sin el) la prueba tiene que correr igual.
+        if (!forge.neo.platform.NeoOs.MAC) {
             NeoDuelBridge.log("autoprueba resize: solo en Mac; FIN");
             return;
         }
