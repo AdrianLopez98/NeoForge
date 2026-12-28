@@ -8,11 +8,15 @@ import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
 import forge.model.FModel;
+import forge.neo.deck.DeckContext;
 import forge.player.GamePlayerUtil;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * PRUEBA sin manos: con -Dneo.adventure.selftest=true, en cuanto el Adventure
@@ -372,20 +376,118 @@ final class SelfTest {
                 }
                 final Deck deck = new Deck("Mazo de prueba NeoForge");
                 deck.getMain().add(FModel.getMagicDb().getCommonCards().getCard("Forest"), 20);
-                NeoDeckBridge.lastContext.storage().add(deck);
-                NeoWindow.giveBack(() -> NeoDuelBridge.log("autoprueba editor: "
-                        + "mazo = " + forge.adventure.util.Current.player().getSelectedDeck().getName()
-                        + " (" + forge.adventure.util.Current.player().getSelectedDeck().getMain().countAll()
-                        + " cartas), cartas en la coleccion = "
-                        + forge.adventure.util.Current.player().getCards().countAll()
-                        + ", GuiBase = " + forge.gui.GuiBase.getInterface().getClass().getSimpleName()));
+                // Autovender y guardar DESDE EL HILO DE JAVAFX, como el jugador
+                // (menu del catalogo, boton de guardar), y cronometrado.
+                // 28-12-2026: la prueba guardaba desde su propio hilo y no veia
+                // la espera de 10 s del hilo de JavaFX en Mac (ver GdxWait).
+                autoSellFromFx();
+                final long saveMs = timedOnFx(() -> NeoDeckBridge.lastContext.storage().add(deck));
+                NeoDuelBridge.log("autoprueba editor: " + (saveMs >= 0 && saveMs < 2000 ? "[ok]" : "[MAL]")
+                        + " guardar desde JavaFX: " + saveMs + " ms");
+                // FIN despues de la linea de la vuelta: se espera a que corra
+                // (en el hilo de libGDX), con tope, y el finally lo escribe
+                // pase lo que pase.
+                final CountDownLatch back = new CountDownLatch(1);
+                NeoWindow.giveBack(() -> {
+                    NeoDuelBridge.log("autoprueba editor: "
+                            + "mazo = " + forge.adventure.util.Current.player().getSelectedDeck().getName()
+                            + " (" + forge.adventure.util.Current.player().getSelectedDeck().getMain().countAll()
+                            + " cartas), cartas en la coleccion = "
+                            + forge.adventure.util.Current.player().getCards().countAll()
+                            + ", GuiBase = " + forge.gui.GuiBase.getInterface().getClass().getSimpleName());
+                    back.countDown();
+                });
+                if (!back.await(30, TimeUnit.SECONDS)) {
+                    NeoDuelBridge.log("autoprueba editor: [MAL] la vuelta al Adventure no llega en 30 s");
+                }
             } catch (final Throwable e) {
                 NeoDuelBridge.log("autoprueba editor ha fallado: " + e);
                 e.printStackTrace();
+            } finally {
+                NeoDuelBridge.log("autoprueba editor: FIN");
             }
         }, "neo-adventure-selftest-editor");
         t.setDaemon(true);
         t.start();
+    }
+
+    /**
+     * Una copia de Lightning Bolt a autovender con la primera opcion del menu
+     * del catalogo ("una a autovender"), ejecutada en el hilo de JavaFX. Bien
+     * si tarda menos de 2 s y autovender tiene una mas. Las cuentas se leen en
+     * el hilo de libGDX y por nombre: markSpare reparte entre las impresiones
+     * que tengas, no tiene por que ser la de getCard.
+     */
+    private static void autoSellFromFx() throws InterruptedException {
+        final forge.item.PaperCard bolt = FModel.getMagicDb().getCommonCards().getCard("Lightning Bolt");
+        if (bolt == null) {
+            NeoDuelBridge.log("autoprueba editor: [MAL] autovender desde JavaFX: no hay Lightning Bolt");
+            return;
+        }
+        final int before = autoSellCount(bolt.getName());
+        final List<DeckContext.Action> actions = onFx(() -> NeoDeckBridge.lastContext.catalogueActions(bolt, 0));
+        final DeckContext.Action one = actions == null || actions.isEmpty() ? null : actions.get(0);
+        if (one == null || !one.enabled()
+                || !forge.neo.NeoText.get("adventure.autosell.one").equals(one.label())) {
+            NeoDuelBridge.log("autoprueba editor: [MAL] autovender desde JavaFX: sin la opcion "
+                    + "'una a autovender' activa (" + (one == null ? "ninguna" : one.label() + ", "
+                    + one.enabled()) + ")");
+            return;
+        }
+        final long ms = timedOnFx(() -> one.run().run());
+        final int after = autoSellCount(bolt.getName());
+        final boolean ok = ms >= 0 && ms < 2000 && after == before + 1;
+        NeoDuelBridge.log("autoprueba editor: " + (ok ? "[ok] autovender desde JavaFX: " + ms + " ms"
+                : "[MAL] autovender desde JavaFX: " + ms + " ms (autovender " + before + "->" + after + ")"));
+    }
+
+    /** Copias de esa carta (todas las impresiones) en autovender, leidas en el hilo de libGDX. */
+    private static int autoSellCount(final String name) throws InterruptedException {
+        final CountDownLatch done = new CountDownLatch(1);
+        final int[] n = {-1};
+        Gdx.app.postRunnable(() -> {
+            try {
+                int c = 0;
+                for (final java.util.Map.Entry<forge.item.PaperCard, Integer> e
+                        : forge.adventure.util.Current.player().getAutoSellCards()) {
+                    if (e.getKey().getName().equalsIgnoreCase(name)) {
+                        c += e.getValue();
+                    }
+                }
+                n[0] = c;
+            } finally {
+                done.countDown();
+            }
+        });
+        done.await(30, TimeUnit.SECONDS);
+        return n[0];
+    }
+
+    /** Lo que devuelve {@code get} en el hilo de JavaFX; null si falla o no vuelve en 30 s. */
+    private static <T> T onFx(final Supplier<T> get) throws InterruptedException {
+        final CountDownLatch done = new CountDownLatch(1);
+        final List<T> out = new ArrayList<>();
+        javafx.application.Platform.runLater(() -> {
+            try {
+                out.add(get.get());
+            } catch (final Throwable e) {
+                NeoDuelBridge.log("autoprueba editor: fallo en el hilo de JavaFX: " + e);
+                e.printStackTrace();
+            } finally {
+                done.countDown();
+            }
+        });
+        return done.await(30, TimeUnit.SECONDS) && !out.isEmpty() ? out.get(0) : null;
+    }
+
+    /** Ms que tarda {@code r} en el hilo de JavaFX; -1 si falla o no vuelve en 30 s. */
+    private static long timedOnFx(final Runnable r) throws InterruptedException {
+        final Long ms = onFx(() -> {
+            final long t0 = System.nanoTime();
+            r.run();
+            return (System.nanoTime() - t0) / 1_000_000;
+        });
+        return ms == null ? -1 : ms;
     }
 
     /**
