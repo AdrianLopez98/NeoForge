@@ -94,7 +94,12 @@ final class NeoWindow {
                 if (window != null) {
                     try {
                         final Lwjgl3Graphics g = (Lwjgl3Graphics) Gdx.graphics;
-                        if (full && NeoOs.MAC) {
+                        // Mac: si ya esta como se pide, ni maximizar ni
+                        // redimensionar. Cada cambio rehace su superficie en el
+                        // hilo de AppKit mientras libGDX dibuja (ver RenderGuard),
+                        // y con un gestor en mosaico encima son dos cambios por vuelta.
+                        final boolean mac = NeoOs.MAC;
+                        if (full && mac) {
                             // Alli no hay sin bordes (WindowPlacement.place): solo
                             // llega aqui si lo pide SU ajuste, y vuelve en el modo en
                             // que lo abrio su lanzador. Al perder el foco se minimiza sola.
@@ -115,17 +120,24 @@ final class NeoWindow {
                             g.setWindowedMode(client[2], client[3]);
                             window.setPosition(client[0], client[1]);
                         } else if (maximized) {
-                            window.maximizeWindow();
+                            if (!(mac && GLFW.glfwGetWindowAttrib(window.getWindowHandle(),
+                                    GLFW.GLFW_MAXIMIZED) == GLFW.GLFW_TRUE)) {
+                                window.maximizeWindow();
+                            }
                         } else if (client != null) {
-                            window.restoreWindow();
-                            ((Lwjgl3Graphics) Gdx.graphics).setWindowedMode(client[2], client[3]);
-                            window.setPosition(client[0], client[1]);
+                            if (!(mac && sameSpot(window, g, client))) {
+                                window.restoreWindow();
+                                g.setWindowedMode(client[2], client[3]);
+                                window.setPosition(client[0], client[1]);
+                            }
                         }
                         window.setVisible(true);
                         window.focusWindow();
                     } catch (final Throwable e) {
                         NeoDuelBridge.log("no se pudo reponer la ventana del Adventure: " + e);
                     }
+                    // Tambien si lo de arriba fallo: nunca se queda sin dibujar.
+                    RenderGuard.resumeWhenSettled();
                 }
                 // La nuestra se esconde cuando la suya ya esta encima.
                 Platform.runLater(() -> {
@@ -215,8 +227,17 @@ final class NeoWindow {
         // Ya se ve la nuestra: ahora se esconde la suya.
         final Lwjgl3Window window = adventureWindow;
         if (window != null) {
+            // Mac: oculta no dibuja, ni al volver hasta que se asiente. Ver RenderGuard.
+            RenderGuard.pause();
             Gdx.app.postRunnable(() -> window.setVisible(false));
         }
+    }
+
+    /** La ventana del Adventure ya esta sin maximizar en ese sitio y con ese tamanyo. */
+    private static boolean sameSpot(final Lwjgl3Window window, final Lwjgl3Graphics g, final int[] client) {
+        return GLFW.glfwGetWindowAttrib(window.getWindowHandle(), GLFW.GLFW_MAXIMIZED) != GLFW.GLFW_TRUE
+                && window.getPositionX() == client[0] && window.getPositionY() == client[1]
+                && g.getWidth() == client[2] && g.getHeight() == client[3];
     }
 
     /** Nuestra ventana, encima de donde estaba la del Adventure. */

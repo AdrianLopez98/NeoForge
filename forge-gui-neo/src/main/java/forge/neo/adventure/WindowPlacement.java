@@ -60,6 +60,8 @@ final class WindowPlacement {
     }
 
     private static void place() {
+        // Mac: sin dibujar mientras la ventana esta oculta o cambiando. Ver RenderGuard.
+        RenderGuard.install();
         // Antes de que nadie pida un diseno: el libro de misiones (Q) cerraba
         // el Adventure en espanyol. Ver UiFileClash.
         UiFileClash.apply();
@@ -138,6 +140,10 @@ final class WindowPlacement {
         }
         // En Mac, que siga a su ventana: ver WindowFollow.
         WindowFollow.arm();
+        // Ensenyarla y maximizarla es el mismo cambio que al volver de un duelo:
+        // sin dibujar hasta que se asiente. Ver RenderGuard.
+        RenderGuard.pause();
+        RenderGuard.resumeWhenSettled();
         System.out.println(READY);
     }
 

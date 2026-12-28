@@ -21,6 +21,10 @@ import forge.neo.data.DataPlaces;
  * ({@link AdventureSettings#restore}). Y, despues, que la ventana se sigue al
  * redimensionarla y nace apaisada ({@link WindowFit}). Sin motor y sin
  * ventanas.
+ *
+ * <p>Y una cuarta, del cierre nativo en {@code glClear} al volver de un duelo
+ * (28-12-2026): cuando se da por asentada la ventana del Adventure para volver
+ * a dibujar ({@link RenderGuard}).
  */
 public final class AdventureMacCheck {
 
@@ -41,6 +45,7 @@ public final class AdventureMacCheck {
             check(false, "los ajustes de Forge: " + e);
         }
         follow();
+        drawing();
         System.out.println();
         if (failed > 0) {
             System.out.println("FALLO - " + failed + " de " + (passed + failed) + " comprobaciones");
@@ -149,6 +154,38 @@ public final class AdventureMacCheck {
                 && !n.sample(1280, 800, 2560, 1600, 1000),
                 "sin baseline: reajusta una vez (WindowFollow tiene que llamarlo)");
         check(!n.sample(1280, 800, 0, 0, 2000) && !n.sample(1280, 800, 0, 0, 3000), "sin pixeles (0x0): nada");
+    }
+
+    /** Cuando vuelve a dibujar el Adventure tras ocultarse o cambiar su ventana. Ver RenderGuard. */
+    private static void drawing() {
+        System.out.println("  Dibujo en pausa (RenderGuard)");
+        final RenderGuard.Settle hidden = new RenderGuard.Settle(0);
+        boolean never = true;
+        for (long t = 0; t < RenderGuard.CAP_MS; t += 100) {
+            never &= !hidden.ready(t, false, 1280, 800, 2560, 1600);
+        }
+        check(never, "oculta: no se reanuda (hasta el tope)");
+        final RenderGuard.Settle moving = new RenderGuard.Settle(0);
+        boolean still = true;
+        for (long t = 0; t < 2000; t += 100) {
+            final int w = t % 200 == 0 ? 1280 : 2560;
+            still &= !moving.ready(t, true, w, 1317, w * 2, 2634);
+        }
+        check(still, "visible pero cambiando de tamanyo (el mosaico de Amethyst): no");
+        final RenderGuard.Settle steady = new RenderGuard.Settle(0);
+        steady.ready(1000, true, 2560, 1317, 5120, 2634);
+        check(!steady.ready(1400, true, 2560, 1317, 5120, 2634), "visible y quieta 400 ms: todavia no");
+        check(steady.ready(1500, true, 2560, 1317, 5120, 2634), "visible y quieta 500 ms: se reanuda");
+        final RenderGuard.Settle backbuffer = new RenderGuard.Settle(0);
+        backbuffer.ready(0, true, 2560, 1317, 2560, 1317);
+        check(!backbuffer.ready(600, true, 2560, 1317, 5120, 2634),
+                "solo cambia la superficie (Retina): vuelve a contar");
+        final RenderGuard.Settle capped = new RenderGuard.Settle(0);
+        check(capped.ready(RenderGuard.CAP_MS, true, 1280, 1317, 2560, 2634) && capped.capped(RenderGuard.CAP_MS),
+                "a los 5 s se reanuda aunque siga cambiando");
+        check(!RenderGuard.install(false) && !RenderGuard.installed(), "fuera del Mac no se instala");
+        RenderGuard.pause();
+        check(!RenderGuard.isPaused(), "sin instalar, pausar no hace nada");
     }
 
     private static void check(final boolean ok, final String what) {

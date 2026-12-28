@@ -103,10 +103,11 @@ public final class NeoMain {
             return;
         }
 
-        // La Aventura en Mac: ventana, carpeta y ajustes de Forge, con el sistema
-        // como parametro. Sin motor ni ventana. Ver AdventureMacCheck.
+        // La Aventura en Mac: ventana, carpeta, ajustes de Forge y cuando se
+        // vuelve a dibujar, con el sistema como parametro. Sin motor ni ventana.
+        // Ver AdventureMacCheck.
         if ("adventuremaccheck".equals(cmd)) {
-            banner("La Aventura en Mac: ventana, carpeta y ajustes de Forge");
+            banner("La Aventura en Mac: ventana, carpeta, ajustes de Forge y dibujo en pausa");
             forge.neo.adventure.AdventureMacCheck.run();
             return;
         }
