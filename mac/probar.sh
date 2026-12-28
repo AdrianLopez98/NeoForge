@@ -129,7 +129,20 @@ pkill -f "$APP/" 2>/dev/null || true
 wait "$aventura" 2>/dev/null
 cp "$DATOS/neo/adventure.log" "$OUT/" 2>/dev/null || true
 tail -15 "$OUT/adventure.log" 2>/dev/null || tail -15 "$OUT/aventura.log"
-if grep -qs -e "Could not find or load main class" -e "se ha cerrado por un error" "$OUT/adventure.log" "$OUT/aventura.log"; then
+# Sin OpenGL no hay ventana del mapa: aviso, no error. CI de macOS x64,
+# 28-12-2026: las maquinas Intel de GitHub son virtuales y sin tarjeta grafica.
+# JavaFX dibuja por software (prism.sw), pero libGDX necesita OpenGL y GLFW se
+# para con "NSGL: Failed to find a suitable pixel format". Hasta ahi todo lo
+# del paquete ya ha funcionado (relanzarse con "adventure", JavaFX, el motor);
+# un Mac de verdad, Intel o no, trae OpenGL. Que no encuentre la clase
+# principal sigue siendo error: eso si es del paquete.
+SIN_OPENGL=(-e "GLFW_FORMAT_UNAVAILABLE" -e "Couldn't create window")
+if grep -qs "Could not find or load main class" "$OUT/adventure.log" "$OUT/aventura.log"; then
+    echo "::error::la Aventura no arranca desde el paquete de Mac (ver adventure.log)"
+    fallos=$((fallos + 1))
+elif grep -qs "${SIN_OPENGL[@]}" "$OUT/adventure.log" "$OUT/aventura.log"; then
+    echo "::warning::esta maquina no tiene OpenGL: la Aventura arranca pero no puede abrir su ventana (ver adventure.log)"
+elif grep -qs "se ha cerrado por un error" "$OUT/adventure.log" "$OUT/aventura.log"; then
     echo "::error::la Aventura no arranca desde el paquete de Mac (ver adventure.log)"
     fallos=$((fallos + 1))
 elif ! grep -qs "VUELTA AL ADVENTURE" "$OUT/adventure.log"; then
