@@ -219,8 +219,7 @@ public class MainMenu extends BorderPane {
         // combates y el editor de mazos nuestros. En espanyol el modo de siempre
         // pasa a llamarse "Quest", como en ingles, para no confundirlos.
         //
-        // En Mac, de momento solo con -Dneo.adventure.mac=true: ver
-        // AdventureLauncher.availableHere.
+        // En Mac tambien desde el 28-12-2026: ver AdventureLauncher.availableHere.
         if (forge.neo.adventure.AdventureLauncher.availableHere()) {
             tile("adventure", modeCard(ModeArt.Mode.ADVENTURE, NeoText.get("menu.adventure"),
                     NeoText.get("menu.adventure.desc"),

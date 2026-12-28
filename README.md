@@ -79,8 +79,7 @@ To start over from scratch, delete the `datos` folder (Windows) or that one (mac
 - **Horde mode**, solo: your deck against a library that plays itself. Nine hordes, three
   difficulties, three sizes, and 20 or 40 life (see below).
 - **Adventure** — Forge's Adventure mode **as it is** (world map, towns and dungeons), with
-  NeoForge's duels and deck builder inside it. It opens in its own window. Windows only for
-  now.
+  NeoForge's duels and deck builder inside it. It opens in its own window. On Windows and Mac.
 - **Quest** (Forge's classic campaign mode): duels, 37 challenges, 93 worlds, a booster shop,
   a bazaar and a collection.
 - **Draft** and **Sealed**, picking your own expansion, with the deck editable from your pool.
@@ -159,8 +158,8 @@ To read a small card: **right-click** enlarges it, and **Ctrl + wheel** zooms th
 [Releases](https://github.com/AdrianLopez98/NeoForge/releases) has a `.dmg` for **Apple
 Silicon** (`arm64`) and another for **Intel** (`x64`), and so does the
 [itch.io page](https://dokkodolabs.itch.io/neo-forge). It brings its own Java: open it, drag
-NeoForge into Applications and that's it. Everything works the same as on Windows **except
-Adventure** (Forge's Adventure mode), which isn't on Mac yet.
+NeoForge into Applications and that's it. Everything works the same as on Windows, Adventure
+included (it opens maximized rather than fullscreen).
 
 The first time, macOS blocks it, because it isn't signed with a paid Apple developer
 account: double-click, accept the warning, then **System Settings → Privacy & Security →

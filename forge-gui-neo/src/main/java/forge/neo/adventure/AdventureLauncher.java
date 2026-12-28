@@ -69,18 +69,23 @@ public final class AdventureLauncher {
     /**
      * Si la casilla de la Aventura sale en este sistema.
      *
-     * <p>En Mac, de momento solo con {@code -Dneo.adventure.mac=true}. El
-     * Adventure (libGDX) y JavaFX comparten alli el hilo principal de AppKit, y
-     * hasta el 27-12-2026 no se habia probado nunca. Ese dia, en un MacBook Pro
-     * M2 Pro, el proceso de la Aventura arranco, jugo cinco duelos seguidos y
-     * abrio el editor sin bloquearse: Forge ya usa {@code useGlfwAsync()}, y
-     * JavaFX se queda el hilo 0 mientras libGDX corre en el {@code main} de
-     * Java. Queda probarla desde el menu y en el paquete; cuando pase la
-     * prueba de {@code mac/probar.sh}, esto devuelve true siempre. Ver
-     * docs/plans/2026-12-27-aventura-macos.md.
+     * <p>En todos. En Mac estuvo escondida hasta el 28-12-2026: el Adventure
+     * (libGDX) y JavaFX comparten alli el hilo principal de AppKit, y no se
+     * habia probado nunca. En un MacBook Pro M2 Pro el proceso de la Aventura
+     * arranco, jugo cinco duelos seguidos y abrio el editor sin bloquearse:
+     * Forge ya usa {@code useGlfwAsync()}, y JavaFX se queda el hilo 0 mientras
+     * libGDX corre en el {@code main} de Java. Despues se jugo a mano desde el
+     * {@code .app} instalado del {@code .dmg}. Lo que hizo falta para Mac:
+     * {@link WindowUnits}, {@link #sharesForgeFolder}, la ventana maximizada de
+     * {@code WindowPlacement.place} y el enlace {@code res} de
+     * {@code mac/empaquetar.sh}. Lo prueba {@code mac/probar.sh}.
+     *
+     * <p>{@code -Dneo.adventure.mac=false} la vuelve a esconder en Mac, por si
+     * un Mac concreto no puede abrirla.
      */
     public static boolean availableHere() {
-        return !forge.neo.platform.NeoOs.MAC || Boolean.getBoolean("neo.adventure.mac");
+        return !forge.neo.platform.NeoOs.MAC
+                || !"false".equalsIgnoreCase(System.getProperty("neo.adventure.mac"));
     }
 
     /**

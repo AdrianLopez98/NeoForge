@@ -96,8 +96,7 @@ echo "== 4. La Aventura, abierta desde el menu (como la abre el jugador)"
 # libGDX se reparten bien los hilos. Aqui se prueba lo que alli no: el .app,
 # que no trae bin/java y se relanza a si mismo con "adventure" (ver
 # AdventureLauncher.command y el mismo paso de linux/probar.sh), y sin perfil.
-# JAVA_TOOL_OPTIONS llega al padre y al hijo: neo.adventure.mac ensenya la
-# casilla (ver AdventureLauncher.availableHere), autoLaunch la abre sola,
+# JAVA_TOOL_OPTIONS llega al padre y al hijo: autoLaunch la abre sola,
 # selftest monta un duelo y auto lo juega hasta el final. Al volver al mapa el
 # hijo escribe "VUELTA AL ADVENTURE".
 #
@@ -110,7 +109,7 @@ if ! grep -q '^OK - ' "$OUT/adventuremaccheck.log"; then
 fi
 DATOS="$HOME/Library/Application Support/Forge"
 rm -f "$DATOS/neo/adventure.log"
-env JAVA_TOOL_OPTIONS="-Dneo.adventure.mac=true -Dneo.adventure.autoLaunch=true -Dneo.adventure.selftest=duel -Dneo.adventure.auto=true" \
+env JAVA_TOOL_OPTIONS="-Dneo.adventure.autoLaunch=true -Dneo.adventure.selftest=duel -Dneo.adventure.auto=true" \
     "$BIN" ui > "$OUT/aventura.log" 2>&1 &
 aventura=$!
 # El juego no se cierra solo al acabar el duelo (vuelve al mapa): se vigila el
