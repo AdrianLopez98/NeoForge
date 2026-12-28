@@ -45,6 +45,18 @@ CONTROLES EN UN MAC
   - Cmd+Q cierra el juego.
 
 
+LA AVENTURA
+-----------
+
+La Aventura (el modo Aventura de Forge: mapa, pueblos y mazmorras) se abre en
+su propia ventana, maximizada: en Mac no va a pantalla completa. Los duelos y
+el editor de mazos de dentro son los de NeoForge. Sus partidas se guardan en
+~/Library/Application Support/Forge/adventure.
+
+Si no se abre, cuentanoslo y adjunta
+~/Library/Application Support/Forge/neo/adventure.log.
+
+
 DONDE GUARDA LAS COSAS
 ----------------------
 
@@ -91,6 +103,16 @@ CONTROLS ON A MAC
   - Zoom the table: pinch on the trackpad, or Cmd+scroll.
   - Move the zoomed table: Cmd+drag.
   - Shortcuts shown as "Ctrl" in the game work with Cmd (Cmd+Z undoes).
+
+ADVENTURE
+
+Adventure (Forge's Adventure mode: world map, towns and dungeons) opens in its
+own window, maximized: on a Mac it doesn't go fullscreen. The duels and the
+deck builder inside it are NeoForge's. Its saves go to
+~/Library/Application Support/Forge/adventure.
+
+If it doesn't open, tell us and attach
+~/Library/Application Support/Forge/neo/adventure.log.
 
 DATA
 
