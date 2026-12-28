@@ -76,7 +76,7 @@ final class GdxWait {
                 }
             }
         });
-        boolean ok;
+        final boolean ok;
         if (nested) {
             if (timeoutMs > 0) {
                 final Thread watch = new Thread(() -> {

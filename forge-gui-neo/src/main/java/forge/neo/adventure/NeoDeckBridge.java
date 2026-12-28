@@ -6,6 +6,8 @@ import forge.neo.deck.DeckEditor;
 import forge.neo.ui.DeckBuilderScreen;
 import javafx.application.Platform;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * editar un mazo del Adventure abre el deck builder de NeoForge.
  *
@@ -38,11 +40,20 @@ public final class NeoDeckBridge {
         NeoDuelBridge.log("abriendo nuestro editor con el mazo " + (deck == null ? "?" : deck.getName())
                 + " y " + context.pool().size() + " cartas distintas en la coleccion");
         NeoWindow.takeOver();
+        // Devolver la ventana una sola vez. 28-12-2026: con GdxWait el hilo de
+        // JavaFX sigue atendiendo clics mientras espera; dos "Salir" seguidos
+        // (uno durante el guardado) devolvian la ventana dos veces y el
+        // Adventure volvia una escena de mas.
+        final AtomicBoolean gone = new AtomicBoolean();
+        final Runnable giveBack = () -> {
+            if (gone.compareAndSet(false, true)) {
+                NeoWindow.giveBack(backToAdventure);
+            }
+        };
         Platform.runLater(() -> {
             try {
                 final DeckEditor editor = DeckEditor.copyOf(context, deck);
-                final DeckBuilderScreen screen = new DeckBuilderScreen(editor, NeoWindow.cardWidth(),
-                        () -> NeoWindow.giveBack(backToAdventure));
+                final DeckBuilderScreen screen = new DeckBuilderScreen(editor, NeoWindow.cardWidth(), giveBack);
                 NeoWindow.show(screen, "NeoForge · Adventure · " + deck.getName());
                 // Las teclas del duelo no valen aqui.
                 NeoWindow.scene().setOnKeyPressed(null);
@@ -50,7 +61,7 @@ public final class NeoDeckBridge {
             } catch (final Throwable e) {
                 NeoDuelBridge.log("no se pudo abrir nuestro editor: " + e);
                 e.printStackTrace();
-                NeoWindow.giveBack(backToAdventure);
+                giveBack.run();
             }
         });
     }
