@@ -21,9 +21,9 @@ import java.util.Set;
  * <li><b>Una casilla nueva no se pierde.</b> Si una version trae un modo que el
  * orden guardado no conoce, entra detras de la casilla que la precede de
  * fabrica — no al final, donde nadie la buscaria, ni escondida.</li>
- * <li><b>Lo guardado que ya no existe se ignora</b>, sin borrarlo: la Aventura
- * no esta en Mac, y un {@code neo.properties} copiado de Windows no tiene por
- * que perder su sitio.</li>
+ * <li><b>Lo guardado que ya no existe se ignora</b>, sin borrarlo: las casillas
+ * no son las mismas en todas partes, y un {@code neo.properties} copiado de otro
+ * sistema no tiene por que perder su sitio.</li>
  * <li><b>No se puede esconder la ultima casilla visible.</b> Un menu vacio no
  * tiene por donde entrar a jugar (principio 7).</li>
  * </ul>

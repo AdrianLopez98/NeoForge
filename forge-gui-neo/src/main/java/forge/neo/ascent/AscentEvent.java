@@ -96,7 +96,12 @@ public final class AscentEvent {
          */
         DUPLICATE_FOR_LIFE,
         /** Lo mismo, pagando con creditos. */
-        DUPLICATE_FOR_CREDITS
+        DUPLICATE_FOR_CREDITS,
+        /**
+         * Jugar la partida contra la Horda ({@link AscentHorde}): la apuesta ya
+         * esta cobrada, y lo que pasa al acabar lo dice {@link AscentHorde#settle}.
+         */
+        FIGHT_HORDE
     }
 
     /** Lo que hace una opcion. */
@@ -408,6 +413,9 @@ public final class AscentEvent {
         // cambia: el mismo nodo tiene que dar siempre el mismo evento.
         if (run.getMode() == AscentRun.Mode.COMMANDER && !run.allowsCopies()) {
             pool.removeIf(e -> "mirror".equals(e.id));
+        }
+        if (run.getAct() < AscentHorde.FIRST_ACT) {
+            pool.removeIf(e -> "horde".equals(e.id));
         }
         return pool.get(rng(run, node).nextInt(pool.size()));
     }
@@ -933,6 +941,20 @@ public final class AscentEvent {
                         run -> run.getCredits() >= mirrorPrice(run) && !AscentShop.duplicable(run).isEmpty(),
                         "ascent.event.needCredits",
                         (run, rnd) -> new Outcome("ascent.event.res.mirror", Extra.DUPLICATE_FOR_CREDITS)),
+                leave())));
+
+        // LA HORDA (Discord, justincasen1, 27-12-2026: "you could do an random
+        // event against a horde deck. Smaller horde deck"). El unico que se
+        // juega en la mesa. La apuesta se cobra AQUI y no al perder: si no,
+        // cerrar el juego a mitad saldria gratis. Ver AscentHorde.
+        out.add(new AscentEvent("horde", List.of(
+                new Choice("ascent.event.opt.fightHorde",
+                        new Object[]{AscentHorde.STAKE, AscentHorde.CREDITS},
+                        run -> run.getLife() > AscentHorde.STAKE, "ascent.event.needLife",
+                        (run, rnd) -> {
+                            run.hurt(AscentHorde.STAKE);
+                            return new Outcome("ascent.event.horde.text", Extra.FIGHT_HORDE, AscentHorde.LIFE);
+                        }),
                 leave())));
 
         return List.copyOf(out);

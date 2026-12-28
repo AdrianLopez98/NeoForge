@@ -32,7 +32,7 @@ final class NeoAppHorde {
     }
 
     void showHorde() {
-        app.scene.setRoot(new HordeScreen(app.cardWidth, new HordeScreen.Actions() {
+        final HordeScreen screen = new HordeScreen(app.cardWidth, new HordeScreen.Actions() {
             @Override
             public void start(final Horde horde, final HordeBattle.Level level, final HordeBattle.Size size,
                               final HordeBattle.Life life, final NeoFormat format, final Deck deck,
@@ -44,8 +44,13 @@ final class NeoAppHorde {
             public void back() {
                 app.showMainMenu();
             }
-        }));
+        });
+        app.scene.setRoot(screen);
         app.applyScale();
+        // -Dneo.horde.more=true: con «Mas hordas» abierto, para las capturas.
+        if (Boolean.getBoolean("neo.horde.more")) {
+            Platform.runLater(screen::showMore);
+        }
     }
 
     /** {@code --horde-live}: una partida que se juega sola, para las capturas. */

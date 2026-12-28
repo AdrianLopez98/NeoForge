@@ -47,6 +47,13 @@ public final class NeoSealed {
     /** Cuantos sobres trae un sellado de verdad. */
     public static final int DEFAULT_BOOSTERS = 6;
 
+    /**
+     * Y uno de Commander: seis de Commander Legends son 120 cartas, o sea ocho de
+     * quince. Con cuatro, a la mitad de los rivales les faltan cartas de su
+     * identidad y llevan mas de treinta tierras (medido con cmdsetscheck).
+     */
+    public static final int COMMANDER_BOOSTERS = 8;
+
     /** Cuantos rivales, como en el draft. */
     public static final int OPPONENTS = 7;
 
@@ -123,6 +130,16 @@ public final class NeoSealed {
      * sellado entre pools iguales.
      */
     public static DeckGroup create(final String name, final PackMix mix) {
+        return create(name, mix, false);
+    }
+
+    /**
+     * Igual, y con {@code commander} es un <b>sellado de Commander</b> (Discord,
+     * 27-12-2026): ademas de los sobres, cada uno abre uno de comandantes
+     * ({@link CommanderPacks}), y el mazo es de 60 con las reglas de
+     * {@link CommanderSetDraft}. Los rivales igual.
+     */
+    public static DeckGroup create(final String name, final PackMix mix, final boolean commander) {
         if (name == null || name.isBlank() || mix == null || mix.isEmpty()) {
             return null;
         }
@@ -131,7 +148,12 @@ public final class NeoSealed {
         final CardEdition lands = mix.entries().size() == 1 && mix.block() == null
                 ? mix.first() : mix.landSet();
         final String landCode = lands == null ? mix.first().getCode() : lands.getCode();
-        return create(name, () -> openBoosters(mix), landCode, mix.label() + " (" + mix.total() + ")");
+        final List<CardEdition> sets = new ArrayList<>();
+        for (final java.util.Map.Entry<CardEdition, Integer> e : mix.entries()) {
+            sets.add(e.getKey());
+        }
+        return create(name, () -> openBoosters(mix), landCode, mix.label() + " (" + mix.total() + ")",
+                commander ? CommanderPacks.of(sets) : null);
     }
 
     /**
@@ -142,6 +164,12 @@ public final class NeoSealed {
      */
     public static DeckGroup createCube(final String name, final forge.gamemodes.limited.CustomLimited cube,
                                        final int boosters) {
+        return createCube(name, cube, boosters, false);
+    }
+
+    /** Con {@code commander}, un sellado de Commander: el sobre de comandantes, primero los del cubo. */
+    public static DeckGroup createCube(final String name, final forge.gamemodes.limited.CustomLimited cube,
+                                       final int boosters, final boolean commander) {
         if (cube == null || boosters <= 0) {
             return null;
         }
@@ -154,19 +182,30 @@ public final class NeoSealed {
                 out.addAll(product.get());
             }
             return out;
-        }, cube.getLandSetCode(), cube.getName() + " (" + boosters + ")");
+        }, cube.getLandSetCode(), cube.getName() + " (" + boosters + ")",
+                commander ? CommanderPacks.among(cube.getCardPool().toFlatList()) : null);
         if (made != null) {
             DraftRun.saveProduct(name, DraftRun.Kind.SEALED, cube.getName());
         }
         return made;
     }
 
-    /** Lo comun: tu pool, los siete rivales con el suyo, y guardado. */
-    private static DeckGroup create(final String name, final java.util.function.Supplier<List<PaperCard>> open,
-                                    final String landCode, final String label) {
+    /**
+     * Lo comun: tu pool, los siete rivales con el suyo, y guardado.
+     *
+     * @param commanders los comandantes de esos sobres si es de Commander, o null
+     */
+    private static DeckGroup create(final String name, final java.util.function.Supplier<List<PaperCard>> boosters,
+                                    final String landCode, final String label, final List<PaperCard> commanders) {
         if (name == null || name.trim().isEmpty()) {
             return null;
         }
+        final CommanderPacks first = commanders == null ? null : CommanderPacks.deal(commanders, OPPONENTS + 1);
+        final java.util.function.Supplier<List<PaperCard>> open = first == null ? boosters : () -> {
+            final List<PaperCard> cards = first.get();
+            cards.addAll(boosters.get());
+            return cards;
+        };
         final List<PaperCard> mine = open.get();
         if (mine.isEmpty()) {
             return null;
@@ -177,6 +216,10 @@ public final class NeoSealed {
         for (final PaperCard c : mine) {
             pool.add(c);
         }
+        if (commanders != null) {
+            deck.getTags().add(CommanderDraft.TAG);
+            deck.getTags().add(CommanderDraft.PARTNERS_TAG);
+        }
 
         final DeckGroup group = new DeckGroup(name);
         group.setHumanDeck(deck);
@@ -186,11 +229,18 @@ public final class NeoSealed {
                 break;
             }
             try {
-                final Deck ai = new SealedDeckBuilder(theirs).buildDeck(landCode);
+                final Deck ai = commanders == null ? new SealedDeckBuilder(theirs).buildDeck(landCode)
+                        : CommanderAutoBuild.build(theirs, null, landCode);
+                if (ai == null) {
+                    continue;
+                }
                 // SealedDeckBuilder bautiza el mazo con el toString() de su
                 // objeto de colores, o sea "DeckColors@3c1f2651". Eso acaba en
                 // la pantalla, delante del jugador, como nombre del rival.
                 ai.setName("Rival " + (i + 1));
+                if (commanders != null) {
+                    ai.getTags().add(CommanderDraft.PARTNERS_TAG);
+                }
                 group.addAiDeck(ai);
             } catch (final RuntimeException e) {
                 System.err.println("[sellado] el rival " + (i + 1) + " no se ha podido montar: " + e);

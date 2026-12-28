@@ -23,6 +23,7 @@ import forge.neo.ascent.AscentRelic;
 import forge.neo.ascent.AscentRelics;
 import forge.neo.ascent.AscentRun;
 import forge.neo.card.RelicEmblem;
+import forge.neo.fx.LeagueEmblems;
 import forge.neo.fx.MapNodes;
 import forge.neo.fx.Relief;
 import forge.neo.fx.SpriteBaker;
@@ -82,6 +83,10 @@ public final class FxExport {
         }
         for (final AscentNode.Kind k : AscentNode.Kind.values()) {
             job.add("nodes/" + k.name().toLowerCase(Locale.ROOT), () -> MapNodes.of(k.name()).bake(NODE, 0));
+        }
+        for (int i = 0; i < LeagueEmblems.COUNT; i++) {
+            final int d = i;
+            job.add("league/" + d, () -> LeagueEmblems.of(d).bake(EMBLEM, 0));
         }
         final Map<String, SignatureSprite> sprites = new TreeMap<>();
         final Map<String, Double> longest = longest(sprites);

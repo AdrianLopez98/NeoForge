@@ -1,0 +1,24 @@
+# Hecha por tommie: https://against-the-horde.com/deck/uR5QwNKxmmRvpZzDCCeH
+face: Biogenic Ooze
+author: tommie
+token: 23 g_2_2_ooze
+token: 15 g_3_3_ooze
+card: 6 Acidic Slime
+card: 1 Aeve, Progenitor Ooze
+card: 2 Baleful Beholder
+card: 1 Biogenic Ooze
+card: 18 Expanding Ooze
+card: 13 Gelatinous Cube
+card: 1 Predator Ooze
+card: 1 Ravenous Slime
+card: 2 Sludge Monster
+card: 1 Slurrk, All-Ingesting
+card: 1 Uchuulon
+card: 1 Gutter Grime
+card: 1 March of the World Ooze
+card: 1 Arms of Hadar
+card: 1 Creeping Renaissance
+card: 2 Crippling Fear
+card: 1 Power Word Kill
+card: 6 Slime Against Humanity
+card: 2 Split the Party

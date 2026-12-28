@@ -162,7 +162,7 @@ public final class NeoUpdate {
      * puntito del boton.
      */
     public static String newer() {
-        if (!NeoSettings.updateCheck()) {
+        if (!NeoSettings.updateCheck() && !byHand) {
             return null;
         }
         return ItchVersion.offerFor(NeoVersion.neoVersion(), latest, null);
@@ -170,10 +170,59 @@ public final class NeoUpdate {
 
     /** La version de la que hay que avisar en grande, o {@code null}. */
     public static String offer() {
-        if (!NeoSettings.updateCheck()) {
+        if (!NeoSettings.updateCheck() && !byHand) {
             return null;
         }
         return ItchVersion.offerFor(NeoVersion.neoVersion(), latest, NeoSettings.get(DISMISSED, null));
+    }
+
+    /** Se ha buscado a mano desde Ajustes: lo que salga se ensenya aunque los avisos esten apagados. */
+    private static volatile boolean byHand;
+
+    /**
+     * "Buscar actualizaciones", en Ajustes (Ana, 28-12-2026: con "Ahora no" ya no
+     * habia forma de volver a lo de actualizar). Una pregunta por pulsacion, con el
+     * tope de tiempo de siempre y sin mirar el ajuste de avisar: la pide el jugador.
+     * Si hay una nueva se olvida el "Ahora no", y el menu la vuelve a ofrecer.
+     *
+     * @param done en el hilo de JavaFX: si se ha podido saber, y la version nueva
+     *             o {@code null} si esta al dia
+     */
+    public static void checkNow(final java.util.function.BiConsumer<Boolean, String> done) {
+        final String mine = NeoVersion.neoVersion();
+        final String fake = System.getProperty("neo.update.fake");
+        final Thread t = new Thread(() -> {
+            String found = null;
+            try {
+                found = fake != null ? ItchVersion.clean(fake)
+                        : mine == null ? null : ItchVersion.fetch(ItchVersion.url(channel()), "NeoForge/" + mine);
+            } catch (final Throwable e) {
+                System.err.println("[neo] buscar actualizaciones: " + e);
+            }
+            final String answer = found;
+            Platform.runLater(() -> {
+                final String newer = found(mine, answer);
+                done.accept(answer != null, newer);
+                // El menu de debajo: su aviso y el puntito.
+                UpdateFlow.refreshMenu();
+            });
+        }, "neo-update-check-now");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Apunta lo que se ha encontrado a mano; la version nueva o {@code null}. */
+    static String found(final String mine, final String answer) {
+        final String newer = ItchVersion.offerFor(mine, answer, null);
+        if (answer != null) {
+            latest = answer;
+            byHand = true;
+        }
+        if (newer != null && NeoSettings.get(DISMISSED, null) != null) {
+            NeoSettings.set(DISMISSED, null);
+            NeoSettings.save();
+        }
+        return newer;
     }
 
     /** Cuantas veces se ha puesto en marcha en este arranque: 0 o 1. */

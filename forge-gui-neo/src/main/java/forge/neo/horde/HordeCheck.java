@@ -52,6 +52,14 @@ public final class HordeCheck {
             streaks(Integer.getInteger("neo.horde.streaks"));
             return;
         }
+        final String show = System.getProperty("neo.horde.list");
+        if (show != null) {
+            // -Dneo.horde.list=elves,rats: que cartas les tocan, para mirarlas a ojo.
+            for (final String id : show.split(",")) {
+                System.out.println("  [lista] " + id + ": " + Horde.byId(id).rolled(new Random()).getCards());
+            }
+            return;
+        }
         passed = 0;
         failed = 0;
         FModel.getPreferences().setPref(FPref.MATCH_AI_TIMEOUT, "2");
@@ -60,10 +68,20 @@ public final class HordeCheck {
             measure(measure);
             return;
         }
+        final int again = Integer.getInteger("neo.horde.alliesCheck", 0);
+        if (again > 0) {
+            // Solo lo de los aliados, muchas veces: sus partidas son al azar.
+            for (int i = 0; i < again; i++) {
+                allies();
+            }
+            System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
+            return;
+        }
         lists();
         rules();
         startingLife();
         formats();
+        stalemate();
         games();
         allies();
         table();
@@ -99,40 +117,73 @@ public final class HordeCheck {
 
     private static void lists() {
         System.out.println("  Las listas");
-        for (final Horde h : Horde.all()) {
-            final List<String> bad = new ArrayList<>();
-            for (final Map.Entry<String, Integer> e : h.getCards().entrySet()) {
-                final PaperCard c = FModel.getMagicDb().getCommonCards().getCard(e.getKey());
-                if (c == null) {
-                    bad.add("no existe " + e.getKey());
-                } else if (c.getRules().getType().isLand()) {
-                    bad.add("es una tierra " + e.getKey());
-                } else if (c.getRules().getOracleText().matches("(?is).*shuffles? (it|[^.]*graveyard)[^.]*librar.*")) {
-                    // Su biblioteca es su vida: una que se baraje (Vigor, Kozilek)
-                    // la cura, y si es la ultima la partida no acaba nunca.
-                    bad.add("vuelve a la biblioteca " + e.getKey());
-                }
-            }
-            for (final String t : h.getTokens().keySet()) {
-                if (FModel.getMagicDb().getAllTokens().getToken(t) == null) {
-                    bad.add("no existe la ficha " + t);
-                }
-            }
-            if (h.size() != 100) {
-                bad.add("suma " + h.size());
-            }
-            if (HordeBattle.face(h) == null) {
-                bad.add("sin cara: " + h.getFace());
-            }
-            check(bad.isEmpty(), h + ": " + h.tokenCount() + " fichas y " + h.cardCount() + " cartas"
-                    + (bad.isEmpty() ? "" : " " + bad));
-            for (final HordeBattle.Size s : HordeBattle.Size.values()) {
-                final Deck d = battle(h, HordeBattle.Level.NORMAL, s, NeoFormat.COMMANDER, 7).getDeck();
-                if (d.getMain().countAll() != s.cards) {
-                    check(false, h + " " + s + ": " + d.getMain().countAll() + " cartas");
-                }
+        for (final Horde listed : Horde.everything()) {
+            // Las de un tipo de criatura no tienen lista hasta que se juegan: se
+            // miran varias, que cada una sale con cartas distintas.
+            for (long seed = 0; seed < (listed.isRandom() ? 5 : 1); seed++) {
+                list(listed.rolled(new Random(seed)), seed == 0);
             }
         }
+        randomLists();
+        faces();
+    }
+
+    /** Que las que se sortean cambien de una partida a otra, y con la misma semilla no. */
+    private static void randomLists() {
+        final List<String> bad = new ArrayList<>();
+        for (final Horde h : Horde.tribes()) {
+            final Map<String, Integer> a = h.rolled(new Random(1)).getCards();
+            if (!a.equals(h.rolled(new Random(1)).getCards()) || a.equals(h.rolled(new Random(2)).getCards())
+                    || !h.getCards().isEmpty() || a.size() < 20) {
+                bad.add(h + " (" + a.size() + " cartas distintas)");
+            }
+        }
+        check(bad.isEmpty(), "las " + Horde.tribes().size() + " por criatura cambian en cada partida" + (bad.isEmpty() ? "" : " " + bad));
+        check(Horde.find("no-existe") == null && Horde.byId("no-existe") == Horde.all().get(0),
+                "una horda que no existe se nota al buscarla");
+        for (final Horde h : Horde.community()) {
+            check(h.getAuthor() != null, h + " dice quien la hizo: " + h.getAuthor());
+        }
+    }
+
+    private static void list(final Horde h, final boolean say) {
+        final List<String> bad = new ArrayList<>();
+        for (final Map.Entry<String, Integer> e : h.getCards().entrySet()) {
+            final PaperCard c = FModel.getMagicDb().getCommonCards().getCard(e.getKey());
+            if (c == null) {
+                bad.add("no existe " + e.getKey());
+            } else if (c.getRules().getType().isLand()) {
+                bad.add("es una tierra " + e.getKey());
+            } else if (c.getRules().getOracleText().matches("(?is).*shuffles? (it|[^.]*graveyard)[^.]*librar.*")) {
+                // Su biblioteca es su vida: una que se baraje (Vigor, Kozilek)
+                // la cura, y si es la ultima la partida no acaba nunca.
+                bad.add("vuelve a la biblioteca " + e.getKey());
+            }
+        }
+        for (final String t : h.getTokens().keySet()) {
+            if (FModel.getMagicDb().getAllTokens().getToken(t) == null) {
+                bad.add("no existe la ficha " + t);
+            }
+        }
+        if (h.size() != 100) {
+            bad.add("suma " + h.size());
+        }
+        if (HordeBattle.face(h) == null) {
+            bad.add("sin cara: " + h.getFace());
+        }
+        if (say || !bad.isEmpty()) {
+            check(bad.isEmpty(), h + ": " + h.tokenCount() + " fichas y " + h.cardCount() + " cartas"
+                    + (bad.isEmpty() ? "" : " " + bad));
+        }
+        for (final HordeBattle.Size s : HordeBattle.Size.values()) {
+            final Deck d = battle(h, HordeBattle.Level.NORMAL, s, NeoFormat.COMMANDER, 7).getDeck();
+            if (d.getMain().countAll() != s.cards) {
+                check(false, h + " " + s + ": " + d.getMain().countAll() + " cartas");
+            }
+        }
+    }
+
+    private static void faces() {
         // Las de reglas, dibujadas por nosotros y con su texto: nunca el arte de
         // una carta de Magic, que traia escrito lo que hace ESA carta.
         final List<String> faces = new ArrayList<>();
@@ -148,7 +199,7 @@ public final class HordeCheck {
         // Ni una de las nuestras en la base de cartas: si entraran, saldrian en
         // el constructor, en la Quest y en la enciclopedia.
         final List<String> leaked = new ArrayList<>();
-        for (final Horde h : Horde.all()) {
+        for (final Horde h : Horde.everything()) {
             for (final String name : HordeCards.tokenNames(h).keySet()) {
                 if (FModel.getMagicDb().getCommonCards().contains(name)) {
                     leaked.add(name);
@@ -337,6 +388,71 @@ public final class HordeCheck {
     }
 
     // ------------------------------------------------------------------
+    //  Partidas que no acaban
+    // ------------------------------------------------------------------
+
+    /**
+     * Las tablas de verdad (Ghostly Prison: a la Horda le cuesta mana atacarte y
+     * no tiene) se cortan y no son un fallo; el jugador sale de ellas matando lo
+     * que queda; y un motor parado sigue saliendo como "sin acabar".
+     */
+    private static void stalemate() {
+        System.out.println("  Partidas que no acaban");
+        final HordeSim tied = prison(-1, 0, 120, 60);
+        check(tied.finished && tied.stalemate && !tied.survivorWon(),
+                "la Horda sin biblioteca y sin poder atacar: tablas a los " + HordeSim.STALEMATE_TURNS + " turnos ("
+                        + tied.stalemateText() + ", turno " + tied.turn() + ")");
+        final HordeSim out = prison(4, 0, 120, 60);
+        check(out.finished && !out.stalemate && out.survivorWon(),
+                "y en cuanto matas la criatura que le queda, ganas (turno " + out.turn() + ")");
+        final HordeSim slow = prison(-1, 3000, 20, 60);
+        check(slow.finished && slow.stalemate && slow.emptyTurns < HordeSim.STALEMATE_TURNS,
+                "si salta el tope de tiempo pero los turnos siguen pasando, tambien (" + slow.stalemateText() + ")");
+        final HordeSim hung = prison(-1, 60000, 20, 4);
+        check(!hung.finished && !hung.stalemate && hung.emptyTurns >= 3,
+                "y con el motor parado en ese mismo punto, no: sin acabar (" + hung.stuck + ")");
+    }
+
+    /**
+     * Una partida en ese punto: tu con Ghostly Prison y sin nada mas, la Horda
+     * con una criatura y sin biblioteca.
+     *
+     * @param killAt con 0 o mas, la criatura muere cuando la Horda lleva esos turnos asi
+     * @param stallMs lo que tarda cada turno desde el tercero asi
+     */
+    private static HordeSim prison(final int killAt, final long stallMs, final int seconds, final long aliveSeconds) {
+        final boolean[] ready = new boolean[1];
+        final HordeSim out = new HordeSim(battle(Horde.byId("goblins"), HordeBattle.Level.NORMAL, HordeBattle.Size.SHORT,
+                NeoFormat.STANDARD, 1), basics("Plains", 60), NeoFormat.STANDARD).atMain(sim -> {
+                    if (!ready[0]) {
+                        ready[0] = true;
+                        put(sim, "Ghostly Prison", sim.survivor);
+                        put(sim, "Runeclaw Bear", sim.horde);
+                        for (final Card c : new ArrayList<>(sim.horde.getCardsIn(ZoneType.Library))) {
+                            sim.game.getAction().exile(c, null, null);
+                        }
+                    } else if (killAt >= 0 && sim.emptyTurns >= killAt) {
+                        for (final Card c : new ArrayList<>(sim.horde.getCreaturesInPlay())) {
+                            sim.game.getAction().destroy(c, null, false, null);
+                        }
+                    } else if (stallMs > 0 && sim.emptyTurns >= 3) {
+                        try {
+                            Thread.sleep(stallMs);
+                        } catch (final InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                });
+        out.aliveSeconds = aliveSeconds;
+        return out.play(seconds);
+    }
+
+    private static void put(final HordeSim sim, final String name, final forge.game.player.Player who) {
+        sim.game.getAction().moveToPlay(Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard(name), who),
+                null, null);
+    }
+
+    // ------------------------------------------------------------------
     //  Partidas enteras
     // ------------------------------------------------------------------
 
@@ -344,7 +460,14 @@ public final class HordeCheck {
         System.out.println("  Una partida entera por horda");
         final List<Deck> decks = survivors(NeoFormat.COMMANDER);
         int i = 0;
-        for (final Horde h : Horde.all()) {
+        // De las que se sortean, cuatro: la que mas vuela, la que menos fichas
+        // lleva y dos normales. Las veinte serian diez minutos mas de bateria.
+        final List<Horde> all = new ArrayList<>(Horde.all());
+        all.addAll(Horde.community());
+        for (final String id : new String[] {"faeries", "dragons", "elves", "snakes"}) {
+            all.add(Horde.find(id));
+        }
+        for (final Horde h : all) {
             final Deck d = decks.get(i++ % decks.size());
             final HordeSim s = new HordeSim(battle(h, HordeBattle.Level.NORMAL, HordeBattle.Size.SHORT,
                     NeoFormat.COMMANDER, i), d, NeoFormat.COMMANDER).play(240);
@@ -401,7 +524,8 @@ public final class HordeCheck {
 
     private static String result(final Horde h, final Deck d, final HordeSim s) {
         return String.format(Locale.ROOT, "%s contra %s: %s en el turno %d (vida %d, le quedan %d cartas y %d criaturas)",
-                h, d.getName(), !s.finished ? "SIN ACABAR" : s.survivorWon() ? "gana el superviviente"
+                h, d.getName(), !s.finished ? "SIN ACABAR (" + s.stuck + ")" : s.stalemate
+                        ? "TABLAS (" + s.stalemateText() + ")" : s.survivorWon() ? "gana el superviviente"
                         : "gana la Horda", s.turn(), s.survivor.getLife(), s.library(), s.creatures());
     }
 
@@ -435,10 +559,12 @@ public final class HordeCheck {
             }).play(300);
             check(teams[0], n + " aliado(s): los supervivientes son un equipo contra la Horda");
             final int wait = HordeBattle.Level.NORMAL.setupTurns * (n + 1);
-            check(s.survivorFirst && s.turnsBeforeHorde == wait, n + " aliado(s): empiezas tu y la Horda llega tras "
+            // Pegandole fuerte puede caer antes de jugar: el danyo le quita biblioteca.
+            final boolean fell = s.turnsBeforeHorde < 0 && s.survivorWon();
+            check(s.survivorFirst && (fell || s.turnsBeforeHorde == wait), n + " aliado(s): empiezas tu y la Horda llega tras "
                     + wait + " turnos de supervivientes (" + s.turnsBeforeHorde + ")");
-            check(s.firstTurnSpells >= n + 1, n + " aliado(s): en su primer turno revela una vez por superviviente ("
-                    + s.firstTurnSpells + " cartas que no son fichas)");
+            check(fell || s.firstTurnSpells >= Math.min(n + 1, s.spellsLeft), n + " aliado(s): en su primer turno revela una vez por superviviente ("
+                    + s.firstTurnSpells + " cartas que no son fichas, y le quedaban " + s.spellsLeft + ")");
             check(s.finished && s.broken.isEmpty(), n + " aliado(s): " + result(zombies, decks.get(0), s)
                     + (s.broken.isEmpty() ? "" : " " + s.broken));
         }
@@ -510,7 +636,7 @@ public final class HordeCheck {
         final HordeBattle.Level[] levels = System.getProperty("neo.horde.level") == null
                 ? HordeBattle.Level.values()
                 : new HordeBattle.Level[] {HordeBattle.Level.valueOf(System.getProperty("neo.horde.level"))};
-        for (final Horde h : Horde.all()) {
+        for (final Horde h : Horde.everything()) {
             if (!only.isEmpty() && !("," + only + ",").contains("," + h.getId() + ",")) {
                 continue;
             }
@@ -519,6 +645,7 @@ public final class HordeCheck {
                 int done = 0;
                 int turns = 0;
                 int early = 0;
+                int ties = 0;
                 final List<String> bad = new ArrayList<>();
                 for (int i = 0; i < n; i++) {
                     final HordeSim s = new HordeSim(battle(h, level, size, format, i, allies),
@@ -527,6 +654,7 @@ public final class HordeCheck {
                         done++;
                         turns += s.turn();
                         won += s.survivorWon() ? 1 : 0;
+                        ties += s.stalemate ? 1 : 0;
                         early += !s.survivorWon() && s.hordeTurns <= 1 ? 1 : 0;
                     }
                     if (s.stuck != null) {
@@ -535,8 +663,8 @@ public final class HordeCheck {
                     }
                     bad.addAll(s.broken);
                 }
-                System.out.printf(Locale.ROOT, "  [medida] %-11s %-7s %-7s %-9s +%d aliados (%d cartas) gana %2d de %2d (%d caen en el primer turno de la Horda), %4.1f turnos%s%n",
-                        h, level, size, format, allies, HordeBattle.cards(size, allies + 1), won, done, early,
+                System.out.printf(Locale.ROOT, "  [medida] %-11s %-7s %-7s %-9s +%d aliados (%d cartas) gana %2d de %2d (%d caen en el primer turno de la Horda, %d tablas), %4.1f turnos%s%n",
+                        h, level, size, format, allies, HordeBattle.cards(size, allies + 1), won, done, early, ties,
                         done == 0 ? 0 : turns / (double) done,
                         bad.isEmpty() ? "" : "  ROTO: " + bad);
             }

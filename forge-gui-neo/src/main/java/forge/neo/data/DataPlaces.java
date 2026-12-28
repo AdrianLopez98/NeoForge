@@ -10,10 +10,10 @@ import forge.neo.NeoPortable;
  * ForgeConstants: se usa tambien en el arranque, antes del motor.
  *
  * <p>La Aventura es la unica que cambia: el {@code .exe} portable lleva perfil
- * y la guarda donde Forge ({@code datos/adventure}); sin perfil (desarrollo,
- * Mac) se lanza con su propio APPDATA y queda en
- * {@code <datos>/neo/adventure/Forge/adventure}. Es la misma regla que
- * {@code AdventureLauncher}.
+ * y la guarda donde Forge ({@code datos/adventure}); sin perfil (desarrollo) se
+ * lanza con su propio APPDATA y queda en
+ * {@code <datos>/neo/adventure/Forge/adventure}. En Mac, siempre donde Forge. La
+ * regla es {@link #adventureShares}, la misma que usa {@code AdventureLauncher}.
  */
 public final class DataPlaces {
 
@@ -22,11 +22,29 @@ public final class DataPlaces {
 
     public static NeoBackup.Places desktop() {
         final File root = NeoLog.dataRoot();
-        final File adventure = NeoPortable.dataDir() != null
+        return new NeoBackup.Places(root,
+                adventure(root, NeoPortable.dataDir() != null, forge.neo.platform.NeoOs.MAC));
+    }
+
+    /** Donde quedan las partidas de la Aventura. */
+    public static File adventure(final File root, final boolean profile, final boolean mac) {
+        return adventureShares(profile, mac)
                 ? new File(root, "adventure")
                 : new File(root, "neo" + File.separator + "adventure" + File.separator + "Forge"
                         + File.separator + "adventure");
-        return new NeoBackup.Places(root, adventure);
+    }
+
+    /**
+     * Si la Aventura usa la misma carpeta de Forge que NeoForge.
+     *
+     * <p>Con perfil si, porque el perfil manda. Sin el, en Windows y Linux se le
+     * da una propia cambiandole {@code APPDATA}. En Mac eso no sirve: Forge usa
+     * alli siempre {@code ~/Library/Application Support/Forge}
+     * ({@code ForgeProfileProperties}), y los ajustes que se le preparaban en la
+     * "propia" no los leia nadie (sh4ka, GitHub #23, 27-12-2026).
+     */
+    public static boolean adventureShares(final boolean profile, final boolean mac) {
+        return profile || mac;
     }
 
     /** "windows", "mac" o "linux": para el manifest y para decir de donde viene un zip. */

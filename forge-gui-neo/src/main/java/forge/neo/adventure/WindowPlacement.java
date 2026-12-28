@@ -5,13 +5,14 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Window;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Pixmap;
+import forge.neo.platform.NeoOs;
 
 /**
  * que el Adventure salga EN LA PANTALLA DE NEOFORGE y no en una
  * ventanita suya.
  *
  * <p>El menu de NeoForge pasa donde esta su ventana ({@code neo.adventure.bounds},
- * en pixeles de pantalla) y aqui se coloca la del Adventure exactamente encima,
+ * en unidades de GLFW: {@link WindowUnits}) y aqui se coloca la del Adventure exactamente encima,
  * con el mismo tamanyo, el titulo "NeoForge" y nuestro icono. NeoForge se queda
  * detras: al cerrar el Adventure sigue ahi, sin haberse minimizado.
  *
@@ -68,7 +69,18 @@ final class WindowPlacement {
             final Lwjgl3Window window = g.getWindow();
             g.setTitle("NeoForge");
             setIcon(window);
-            if (fullscreen() || g.isFullscreen()) {
+            final boolean full = fullscreen() || g.isFullscreen();
+            if (full && NeoOs.MAC) {
+                // En Mac, nada de sin bordes: esa ventana empieza debajo de la
+                // barra de menus y se sale por abajo, tapada por el Dock (sh4ka,
+                // GitHub #23; Forge tampoco lo ofrece alli, ver GameLauncher).
+                // Si la pantalla completa la trae NeoForge, sale maximizada; si es
+                // el ajuste del propio Adventure, como la abrio su lanzador.
+                if (!g.isFullscreen()) {
+                    g.setResizable(true);
+                    maximizeOnShow = true;
+                }
+            } else if (full) {
                 // Pantalla completa: antes se forzaba SIEMPRE la ventana con
                 // setWindowedMode ("solo se abre en ventana aunque marque
                 // pantalla completa", reportado el 19-09-2026). Y SIN BORDES,
@@ -112,6 +124,10 @@ final class WindowPlacement {
         try {
             final Lwjgl3Window window = ((Lwjgl3Graphics) Gdx.graphics).getWindow();
             window.setVisible(true);
+            if (maximizeOnShow) {
+                // Ya a la vista: oculta, en Mac no se maximiza.
+                window.maximizeWindow();
+            }
             window.focusWindow();
         } catch (final Throwable e) {
             NeoDuelBridge.log("no se pudo ensenyar la ventana: " + e);
@@ -138,6 +154,9 @@ final class WindowPlacement {
 
     /** La ventana del Adventure esta ahora en pantalla completa SIN BORDES. */
     static volatile boolean borderless;
+
+    /** Solo Mac: maximizarla al ensenyarla (ver {@link #place}). En el hilo de libGDX. */
+    private static boolean maximizeOnShow;
 
     /**
      * Pantalla completa SIN BORDES: una ventana sin marco del tamanyo del
@@ -204,7 +223,7 @@ final class WindowPlacement {
         }
     }
 
-    /** x, y, ancho, alto en pixeles de pantalla, o null si no se paso. */
+    /** x, y, ancho, alto en unidades de GLFW (ver WindowUnits), o null si no se paso. */
     private static int[] bounds() {
         final String s = System.getProperty("neo.adventure.bounds");
         if (s == null) {

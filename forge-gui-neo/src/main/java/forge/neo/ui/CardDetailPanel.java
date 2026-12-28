@@ -184,7 +184,30 @@ public class CardDetailPanel extends ScrollPane {
         return textZoom;
     }
 
+    /**
+     * Solo el dibujo y, debajo, el texto mas grande. Ver
+     * {@code NeoSettings.HOVER_DETAIL_TEXT}: la letra IMPRESA de la carta no se
+     * lee a este tamanyo, y el texto de verdad quedaba debajo de una carta
+     * entera, muchas veces fuera del panel.
+     */
+    private boolean artAndText;
+
+    /** Cuanto crece la letra con {@link #artAndText}, sobre la de Ctrl + rueda. */
+    private static final double ART_AND_TEXT_ZOOM = 1.2;
+
+    /** El ultimo ancho repartido a la imagen. Ver {@link #setImageWidth}. */
+    private double imageWidth;
+
+    public void setArtAndText(final boolean on) {
+        if (artAndText != on) {
+            artAndText = on;
+            applyTextZoom();
+            refresh();
+        }
+    }
+
     private void applyTextZoom() {
+        final double textZoom = this.textZoom * (artAndText ? ART_AND_TEXT_ZOOM : 1);
         rules.setStyle("-fx-font-size: " + String.format(java.util.Locale.ROOT, "%.2f", textZoom) + "em;");
         name.setStyle("-fx-font-size: " + String.format(java.util.Locale.ROOT, "%.2f", 1.15 * textZoom) + "em;");
         type.setStyle("-fx-font-size: " + String.format(java.util.Locale.ROOT, "%.2f", 0.92 * textZoom) + "em;");
@@ -225,6 +248,12 @@ public class CardDetailPanel extends ScrollPane {
             final String pt = st.getPower() + " / " + st.getToughness();
             text = (text == null ? "" : text + "\n\n") + pt;
         }
+        // La lealtad con la que entra solo esta en la carta impresa: sin ella
+        // delante hay que escribirla.
+        if (artAndText && st.isPlaneswalker() && st.getLoyalty() != null && !st.getLoyalty().isEmpty()) {
+            text = (text == null ? "" : text + "\n\n")
+                    + forge.util.Localizer.getInstance().getMessage("lblLoyalty") + ": " + st.getLoyalty();
+        }
         rules.setText(text == null ? "" : text.replace("\\n", "\n"));
         showWithSymbols(name, nameFlow);
         showWithSymbols(rules, rulesFlow);
@@ -249,8 +278,21 @@ public class CardDetailPanel extends ScrollPane {
 
         final Image img = CardImages.get(forge.neo.card.TokenArt.keyFor(current, st.getImageKey()));
         big.setImage(img);
+        // Las que no llevan el dibujo en su sitio (Sagas, partidas, batallas...)
+        // y las de imagen propia, enteras.
+        big.setViewport(artAndText && img != null && CardNode.hasPlainFrame(current, st)
+                ? artOf(img, st) : null);
+        setImageWidth(imageWidth);
         big.setVisible(img != null);
         big.setManaged(img != null);
+    }
+
+    /** El dibujo; el de un planeswalker acaba antes, que su linea de tipo va mas arriba. */
+    private static javafx.geometry.Rectangle2D artOf(final Image img, final CardStateView st) {
+        final javafx.geometry.Rectangle2D box = CardNode.artBox(img);
+        return !st.isPlaneswalker() || img.getWidth() > img.getHeight() ? box
+                : new javafx.geometry.Rectangle2D(box.getMinX(), box.getMinY(),
+                        box.getWidth(), box.getHeight() * 0.83);
     }
 
     /**
@@ -305,8 +347,11 @@ public class CardDetailPanel extends ScrollPane {
 
     /** Ajusta la imagen al ancho que de verdad hay disponible. */
     private void setImageWidth(final double w) {
+        imageWidth = w;
         final double clamped = Math.max(60, w);
-        final double h = clamped * CardNode.ASPECT;
+        final javafx.geometry.Rectangle2D box = big.getViewport();
+        final double h = box == null ? clamped * CardNode.ASPECT
+                : clamped * box.getHeight() / box.getWidth();
         big.setFitWidth(clamped);
         big.setFitHeight(h);
         bigClip.setWidth(clamped);

@@ -8,6 +8,7 @@ import forge.card.CardEdition;
 import forge.neo.NeoText;
 import forge.model.CardBlock;
 import forge.neo.draft.CubeOptions;
+import forge.neo.draft.DraftSeed;
 import forge.neo.draft.NeoSealed;
 import forge.neo.draft.PackMix;
 import javafx.geometry.Insets;
@@ -76,6 +77,10 @@ public class DraftSetupScreen extends BorderPane {
          */
         void startMix(PackMix mix);
 
+        /** Empezar el draft de un codigo, ya abierto y comprobado ({@link DraftSeed#start}). */
+        default void startShared(final forge.neo.draft.NeoDraft draft) {
+        }
+
         void back();
 
         /**
@@ -90,9 +95,10 @@ public class DraftSetupScreen extends BorderPane {
     /**
      * Las preguntas que caben aqui: una expansion, una MEZCLA de varias (con
      * sus sobres), un BLOQUE de Forge (que rellena la mezcla), todo Magic, o
-     * un cubo. Mezcla y bloque: pedido en itch.io el 29-09-2026.
+     * un cubo. Mezcla y bloque: pedido en itch.io el 29-09-2026. Y el codigo
+     * de un draft que te han pasado ({@link DraftSeed}; Discord, 27-12-2026).
      */
-    private enum Mode { SET, MIX, BLOCK, ALL, CUBE }
+    private enum Mode { SET, MIX, BLOCK, ALL, CUBE, CODE }
 
     /** Sobres por jugador en un draft. */
     private static final int DRAFT_PACKS = 3;
@@ -107,6 +113,15 @@ public class DraftSetupScreen extends BorderPane {
      */
     private final javafx.scene.control.CheckBox cubeCommander =
             new javafx.scene.control.CheckBox(NeoText.get("draftNew.cubeCommander"));
+    /**
+     * Lo mismo con cualquier expansion, mezcla, bloque o todas las cartas
+     * (Discord, 27-12-2026: "playing commander draft would be cool"). Ver
+     * {@code CommanderSetDraft}. Lo lee quien abre los sobres.
+     */
+    private final javafx.scene.control.CheckBox commander =
+            new javafx.scene.control.CheckBox(NeoText.get("draftNew.commander"));
+    /** Lo que ha pedido el jugador: con Commander Legends la casilla se marca sola. */
+    private boolean wantCommander = Boolean.getBoolean("neo.draft.commander");
     /** Las tierras se draftean y no hay basicas gratis (Discord, 29-11-2026: "desert cubes"). */
     private final javafx.scene.control.CheckBox cubeNoBasics =
             new javafx.scene.control.CheckBox(NeoText.get("draftNew.noBasics"));
@@ -119,6 +134,14 @@ public class DraftSetupScreen extends BorderPane {
     private final Label neighbors = new Label();
     private List<CardBlock> shownBlocks = new ArrayList<>();
     private Button[] modeButtons;
+    /** El codigo que te han pasado, y lo que se va a draftear con el. */
+    private final TextField codeField = new TextField();
+    private final VBox codeSummary = new VBox(6);
+    private DraftSeed.Parsed parsed;
+    private VBox codeSection;
+    private Region setSection;
+    private Region season;
+    private Region neighborsRow;
     private Button go;
 
     private final FlowPane grid = new FlowPane(10, 10);
@@ -140,6 +163,11 @@ public class DraftSetupScreen extends BorderPane {
      * {@link forge.neo.draft.DraftSeason}). Lo lee quien abre los sobres.
      */
     private int seasonDrafts = Integer.getInteger("neo.draft.season", 0);
+
+    /** Si se draftea como Commander. Un cubo lo dice en sus {@link CubeOptions}. */
+    public boolean commander() {
+        return wantCommander;
+    }
 
     public int seasonDrafts() {
         return seasonDrafts;
@@ -216,6 +244,12 @@ public class DraftSetupScreen extends BorderPane {
         pager.fitTo(scroll, grid, UiScale.px(210), UiScale.px(50), 8);
 
         cubeCommander.getStyleClass().add("caption");
+        commander.getStyleClass().add("caption");
+        commander.setId("draft-commander");
+        commander.setOnAction(e -> {
+            wantCommander = commander.isSelected();
+            refreshChosen();
+        });
         cubeNoBasics.getStyleClass().add("caption");
         cubeNoBasics.setId("draft-no-basics");
         cubeNote.getStyleClass().add("caption");
@@ -245,10 +279,11 @@ public class DraftSetupScreen extends BorderPane {
         VBox.setVgrow(setBox, Priority.ALWAYS);
 
         // Solo crece la segunda: con las dos, un cubo suelto dejaba un hueco en medio.
-        final Region first = section(NeoText.get("draftNew.step1"), modeRow());
+        final Region first = section(NeoText.get("draftNew.step1"), new VBox(8, modeRow(), commander));
         VBox.setVgrow(first, Priority.NEVER);
-        final VBox content = new VBox(12, first,
-                section(NeoText.get("draftNew.step2"), setBox));
+        setSection = section(NeoText.get("draftNew.step2"), setBox);
+        codeSection = codeSection();
+        final VBox content = new VBox(12, first, setSection, codeSection);
         content.setPadding(new Insets(4, 30, 10, 30));
         setCenter(content);
 
@@ -268,6 +303,9 @@ public class DraftSetupScreen extends BorderPane {
                         return;
                     }
                     actions.startCube(chosenCube.getName(), cubeOptions());
+                    break;
+                case CODE:
+                    startCode(actions);
                     break;
                 case MIX:
                 case BLOCK:
@@ -301,10 +339,12 @@ public class DraftSetupScreen extends BorderPane {
         editNeighbors.setId("draft-neighbors-edit");
         editNeighbors.setMinWidth(Region.USE_PREF_SIZE);
         editNeighbors.setOnAction(e -> actions.editNeighbors());
-        final HBox neighborsRow = new HBox(10, neighbors, editNeighbors);
-        neighborsRow.setAlignment(Pos.CENTER_LEFT);
+        final HBox seats = new HBox(10, neighbors, editNeighbors);
+        seats.setAlignment(Pos.CENTER_LEFT);
+        neighborsRow = seats;
         HBox.setHgrow(neighbors, Priority.SOMETIMES);
-        final VBox left = new VBox(4, chosenLabel, neighborsRow, seasonRow());
+        season = seasonRow();
+        final VBox left = new VBox(4, chosenLabel, neighborsRow, season);
         left.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(left, Priority.SOMETIMES);
 
@@ -335,6 +375,12 @@ public class DraftSetupScreen extends BorderPane {
             cubeNoBasics.setSelected(Boolean.getBoolean("neo.draft.cubeNoBasics"));
             // =cube: "Un cubo", con la barra de CubeCobra.
             switchMode(Mode.CUBE, modeButtons, modeButtons[4]);
+            return;
+        }
+        if ("code".equals(t)) {
+            // =code: "Con un codigo", con el de -Dneo.draft.code pegado.
+            switchMode(Mode.CODE, modeButtons, modeButtons[5]);
+            codeField.setText(System.getProperty("neo.draft.code", ""));
             return;
         }
         if ("random".equals(t)) {
@@ -375,7 +421,9 @@ public class DraftSetupScreen extends BorderPane {
         final Button blockB = new Button(NeoText.get("draftNew.block"));
         final Button all = new Button(NeoText.get("draftNew.allCards"));
         final Button cube = new Button(NeoText.get("draftNew.cube"));
-        final Button[] all3 = {set, mixB, blockB, all, cube};
+        final Button code = new Button(NeoText.get("ascent.seed.code"));
+        code.setId("draft-from-code");
+        final Button[] all3 = {set, mixB, blockB, all, cube, code};
         modeButtons = all3;
         for (final Button b : all3) {
             b.getStyleClass().add("segment");
@@ -388,6 +436,10 @@ public class DraftSetupScreen extends BorderPane {
         blockB.setOnAction(e -> switchMode(Mode.BLOCK, all3, blockB));
         all.setOnAction(e -> switchMode(Mode.ALL, all3, all));
         cube.setOnAction(e -> switchMode(Mode.CUBE, all3, cube));
+        code.setOnAction(e -> {
+            switchMode(Mode.CODE, all3, code);
+            codeField.requestFocus();
+        });
 
         row.getChildren().addAll(all3);
         return row;
@@ -412,8 +464,122 @@ public class DraftSetupScreen extends BorderPane {
         cubeImport.setManaged(mode == Mode.CUBE);
         cubeBox.setVisible(mode == Mode.CUBE);
         cubeBox.setManaged(mode == Mode.CUBE);
+        final boolean shared = mode == Mode.CODE;
+        commander.setVisible(!shared && mode != Mode.CUBE);
+        commander.setManaged(!shared && mode != Mode.CUBE);
+        setSection.setVisible(!shared);
+        setSection.setManaged(!shared);
+        codeSection.setVisible(shared);
+        codeSection.setManaged(shared);
+        // Un codigo es UN draft: la temporada abre los suyos.
+        season.setVisible(!shared);
+        season.setManaged(!shared);
+        neighborsRow.setVisible(!shared);
+        neighborsRow.setManaged(!shared);
+        go.setText(NeoText.get(shared ? "draft.seed.play" : "draftNew.start"));
         refreshMix();
         refreshChosen();
+        if (shared) {
+            refreshCode();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    //  Con un codigo
+    // ------------------------------------------------------------------
+
+    private VBox codeSection() {
+        codeField.setId("draft-code-field");
+        codeField.getStyleClass().add("text-input");
+        codeField.setPromptText(NeoText.get("draft.seed.paste", forge.neo.NeoVersion.neoVersion()));
+        codeField.setMaxWidth(UiScale.px(760));
+        codeField.textProperty().addListener((o, was, is) -> {
+            // Buscar el cubo del codigo lee todos los cubos: solo si el texto cambia.
+            parsed = is == null || is.isBlank() ? null : DraftSeed.parse(is);
+            refreshCode();
+        });
+        final Label why = new Label(NeoText.get("draft.seed.desc"));
+        why.getStyleClass().add("duel-name");
+        why.setWrapText(true);
+        why.setMaxWidth(UiScale.px(760));
+        why.setMinHeight(Region.USE_PREF_SIZE);
+        codeSummary.setPadding(new Insets(8, 0, 0, 0));
+        final Region box = section(NeoText.get("draft.seed.code"), new VBox(12, why, codeField, codeSummary));
+        box.setVisible(false);
+        box.setManaged(false);
+        return (VBox) box;
+    }
+
+    /** Con que se va a draftear, o por que no vale: antes de pulsar, no despues. */
+    private void refreshCode() {
+        codeSummary.getChildren().clear();
+        final Object[] problem = parsed == null ? null
+                : parsed.ok() ? parsed.recipe.problem() : new Object[] {parsed.error};
+        go.setDisable(parsed == null || problem != null);
+        if (parsed == null) {
+            return;
+        }
+        if (problem != null) {
+            codeProblem(problem);
+            return;
+        }
+        final CubeOptions cube = parsed.recipe.cubeOptions();
+        final List<String> lines = new ArrayList<>();
+        lines.add(cube != null ? parsed.recipe.productName()
+                : parsed.recipe.isCommander()
+                        ? commanderText(parsed.recipe.productName(), parsed.recipe.commanderBoosters())
+                : parsed.recipe.isAllCards() ? NeoText.get("draftNew.chosenAll")
+                : NeoText.get("draftNew.chosen", parsed.recipe.productName()));
+        if (cube != null) {
+            if (cube.players > 0) {
+                lines.add(NeoText.get("draft.seed.players", cube.players));
+            }
+            if (cube.commander) {
+                lines.add(NeoText.get("draft.seed.commander"));
+            }
+            if (cube.noBasics) {
+                lines.add(NeoText.get("draft.seed.noBasics"));
+            }
+        }
+        final Label plays = new Label(NeoText.get("draft.seed.plays"));
+        plays.getStyleClass().add("caption");
+        codeSummary.getChildren().add(plays);
+        for (final String line : lines) {
+            final Label l = new Label(line);
+            l.getStyleClass().add("quest-ok");
+            l.setWrapText(true);
+            codeSummary.getChildren().add(l);
+        }
+    }
+
+    /** "Sobre de comandantes y 4 sobres de Dominaria, dos cartas por turno"; sin nombre, de todo Magic. */
+    private static String commanderText(final String product, final int boosters) {
+        return product.isEmpty() ? NeoText.get("draftNew.chosenAllCommander", boosters)
+                : NeoText.get("draftNew.chosenCommander", product, boosters);
+    }
+
+    private void codeProblem(final Object[] problem) {
+        final Label l = new Label(NeoText.get((String) problem[0],
+                java.util.Arrays.copyOfRange(problem, 1, problem.length)));
+        l.setId("draft-code-problem");
+        l.getStyleClass().add("quest-problem");
+        l.setWrapText(true);
+        l.setMaxWidth(UiScale.px(760));
+        l.setMinHeight(Region.USE_PREF_SIZE);
+        codeSummary.getChildren().setAll(l);
+    }
+
+    private void startCode(final Actions actions) {
+        if (parsed == null || !parsed.ok()) {
+            return;
+        }
+        final DraftSeed.Started started = parsed.recipe.start();
+        if (started.draft == null) {
+            codeProblem(started.problem);
+            go.setDisable(true);
+        } else {
+            actions.startShared(started.draft);
+        }
     }
 
     private CubeOptions cubeOptions() {
@@ -626,22 +792,34 @@ public class DraftSetupScreen extends BorderPane {
 
     private void refreshChosen() {
         refreshCubeOptions();
+        // Commander Legends y compania ya son de Commander: marcada, y no se puede quitar.
+        final boolean already = mode == Mode.SET && forge.neo.draft.CommanderDraft.isNative(chosen);
+        commander.setSelected(already || wantCommander);
+        commander.setDisable(already);
         switch (mode) {
+            case CODE:
+                chosenLabel.setText("");
+                break;
             case ALL:
-                chosenLabel.setText(NeoText.get("draftNew.chosenAll"));
+                chosenLabel.setText(wantCommander
+                        ? commanderText("", forge.neo.draft.NeoDraft.commanderBoosters((CardEdition) null))
+                        : NeoText.get("draftNew.chosenAll"));
                 break;
             case CUBE:
                 chosenLabel.setText(chosenCube == null ? ""
                         : NeoText.get("draftNew.chosen", chosenCube.getName()));
                 break;
             case MIX:
-                chosenLabel.setText(PackMixView.chosen(mix, DRAFT_PACKS));
+                chosenLabel.setText(wantCommander && mix.total() == DRAFT_PACKS
+                        ? commanderText(mix.label(), forge.neo.draft.NeoDraft.commanderBoosters(mix))
+                        : PackMixView.chosen(mix, DRAFT_PACKS));
                 break;
             case BLOCK:
                 chosenLabel.setText(NeoText.get("mix.blockHelp"));
                 break;
             default:
-                chosenLabel.setText(chosen == null ? ""
+                chosenLabel.setText(chosen == null ? "" : wantCommander && !already
+                        ? commanderText(chosen.getName(), forge.neo.draft.NeoDraft.commanderBoosters(chosen))
                         : NeoText.get("draftNew.chosen", chosen.getName()));
                 break;
         }

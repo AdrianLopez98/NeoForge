@@ -59,7 +59,7 @@ public class TableScreen extends Pane {
     private static final double LINE_H = 14;
     private static final double PAD = 10;
 
-    private final double cardWidth;
+    private double cardWidth;
     private final double sideWidth;
 
     private final OpponentTabs opponentTabs = new OpponentTabs();
@@ -1000,6 +1000,10 @@ public class TableScreen extends Pane {
         // El techo crece con el tamanyo de la mano (GitHub #2), hasta el 40 %.
         double handH = Math.min(hand.prefHeight(contentW),
                 h * Math.min(0.40, 0.205 * forge.neo.NeoSettings.handScale()));
+        // Asomando por abajo necesita menos franja: la mesa se queda la diferencia.
+        if (forge.neo.NeoSettings.handPeek()) {
+            handH *= HandFan.PEEK_BAND;
+        }
         // La ficha cabe entera en la fila de la mano: si es mas alta, la fila crece.
         handH = Math.max(handH, cardH);
 
@@ -1150,6 +1154,7 @@ public class TableScreen extends Pane {
         // fuera de la pantalla.
         final double cmdPref = commandZone.preferredWidth();
         final double cmdW = cmdPref <= 0 ? 0 : Math.min(contentW * 0.34, cmdPref + 16);
+        hand.setPeekLeft(barBesideHand ? 0 : cardX);
         if (barBesideHand) {
             // La ficha, pegada abajo como la mano, y la mano a su derecha.
             final double cy = y + Math.max(0, handArea - cardH - PAD);
@@ -2601,6 +2606,26 @@ public class TableScreen extends Pane {
         return null;
     }
 
+    /**
+     * La ventana ha cambiado de tamanyo con la partida en marcha: las mismas
+     * proporciones que en el constructor. Solo en un monitor muy ancho ({@code NeoApp.partOfWideScreen}).
+     */
+    public void fitCards(final double w) {
+        if (Math.abs(w - cardWidth) < 0.5) {
+            return;
+        }
+        cardWidth = w;
+        hand.setBaseWidth(w * 1.12);
+        handPeek.setCardWidth(w * 2.4);
+        commandZone.setCardWidth(w * 1.12);
+        for (final PlayerField f : oppFields) {
+            f.setBaseCardWidth(w * 0.92);
+        }
+        selfField.setBaseCardWidth(w);
+        promptBanner.setBaseCardWidth(w * 1.55);
+        requestLayout();
+    }
+
     /** Lo que mide la columna de la derecha, para que la carta grande no la tape. */
     private double sideWidthNow() {
         return side.isVisible() ? side.getWidth() : 0;
@@ -2628,6 +2653,7 @@ public class TableScreen extends Pane {
      * solo se nota en la partida siguiente parece que no funciona.
      */
     private void applyDetailSetting() {
+        detail.setArtAndText(forge.neo.NeoSettings.hoverDetailText());
         final boolean want = forge.neo.NeoSettings.hoverDetail();
         final boolean has = side.getChildren().contains(detail);
         if (want == has) {

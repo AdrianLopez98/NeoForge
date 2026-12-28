@@ -116,6 +116,13 @@ APP="$DIST/NeoForge.app"
 echo "== 7. Los recursos del motor, dentro del .app"
 RES="$APP/Contents/app/res"
 cp -R "$FORGE/forge-gui/res" "$RES"
+# Y un enlace en Contents/Resources, para la Aventura: el Adventure de Forge busca
+# sus mapas en "./res" (Config.resPath), y el lanzador de jpackage en Mac arranca
+# siempre en Contents/Resources, le pida la carpeta que le pida AdventureLauncher.
+# Sin el, se cerraba nada mas abrir ("plane" is null en Config.getPlanePath; sh4ka,
+# GitHub #23, 27-12-2026). Relativo y dentro del .app, para que la firma lo acepte.
+ln -s ../app/res "$APP/Contents/Resources/res"
+[ -d "$APP/Contents/Resources/res/adventure" ]
 
 # Los 33.000 scripts de carta en UN zip, como en el paquete de Windows y en
 # todas las descargas de Forge: el motor lo lee solo, y sueltos tarda mas.
@@ -202,5 +209,7 @@ rm -rf "$WORK/instalada"
 ditto "$MNT/NeoForge.app" "$WORK/instalada/NeoForge.app"
 hdiutil detach "$MNT" || hdiutil detach -force "$MNT"
 codesign --verify --deep --strict "$WORK/instalada/NeoForge.app"
+# Y que el enlace de la Aventura (paso 7) ha llegado entero dentro del .dmg.
+[ -d "$WORK/instalada/NeoForge.app/Contents/Resources/res/adventure" ]
 rm -rf "$WORK/instalada"
 echo "  firma valida tambien instalada desde el .dmg"

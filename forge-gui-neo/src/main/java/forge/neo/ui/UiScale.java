@@ -118,6 +118,14 @@ public final class UiScale {
         return Math.max(1, Math.min(MAX, height / REFERENCE_HEIGHT));
     }
 
+    /**
+     * Cuanto puede crecer una pantalla con poco contenido sin que se note vacia: 1 en
+     * una baja (un portatil, la Steam Deck, una tele al 300%) y hasta 1,3 en 1080p.
+     */
+    static double roomy() {
+        return Math.max(1, Math.min(1.3, screenHeight / growth() / 800));
+    }
+
     /** {@code px} pensados para 1080p, llevados a la pantalla de ahora. */
     public static double px(final double px) {
         return px * growth();

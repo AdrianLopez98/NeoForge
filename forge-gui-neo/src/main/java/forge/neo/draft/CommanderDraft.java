@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 
+import forge.card.CardEdition;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.GameType;
@@ -54,6 +55,58 @@ public final class CommanderDraft {
     }
 
     /**
+     * Los comandantes de UN color hacen pareja aunque no lleven Partner escrito.
+     * Es la regla de los drafts de Commander Masters (Discord, 28-12-2026:
+     * <i>"mono colored commanders have partners to let you have 2 color
+     * identity"</i>) y Forge la trae, pero la deduce de que haya cartas de esa
+     * expansion en el mazo ({@code DraftImpliedPartnership=SingleIdentity}). La
+     * llevan los mazos de {@link CommanderSetDraft} y del sellado de Commander.
+     */
+    public static final String PARTNERS_TAG = "CommanderDraftPartners";
+
+    /** Si esa expansion ya se draftea como Commander en Forge (Commander Legends, Baldur's Gate...). */
+    public static boolean isNative(final CardEdition edition) {
+        return edition != null && edition.getDraftType() == CardEdition.DraftType.Commander;
+    }
+
+    /** Si esos dos hacen pareja con la regla de {@link #PARTNERS_TAG}. Lo contesta el motor. */
+    static boolean monoPartners(final PaperCard a, final PaperCard b) {
+        return a != b && !a.getName().equals(b.getName()) && a.getRules().canBePartnerCommanders(b.getRules(), true);
+    }
+
+    /** Si en ese mazo pueden ir los dos en la zona de mando. */
+    static boolean canPartner(final Deck deck, final PaperCard a, final PaperCard b) {
+        return a.getRules().canBePartnerCommanders(b.getRules()) || pairsMono(deck) && monoPartners(a, b);
+    }
+
+    /** Si ese mazo juega con la regla: por la marca, o porque se draftearon sobres de Commander Masters. */
+    private static boolean pairsMono(final Deck deck) {
+        return deck != null && impliedPartner() != null && (deck.getTags().contains(PARTNERS_TAG)
+                || forge.deck.DeckFormat.hasImpliedPartnership(deck.getAllCardsInASinglePool(false, false).toFlatList()));
+    }
+
+    private static PaperCard impliedPartner;
+
+    /** Una carta cualquiera de una expansion con esa regla: es lo que busca {@code DeckFormat}. */
+    private static synchronized PaperCard impliedPartner() {
+        if (impliedPartner == null) {
+            for (final CardEdition e : FModel.getMagicDb().getEditions()) {
+                if (isNative(e) && e.getDraftOptions().impliesMonocoloredPartnership()) {
+                    for (final PaperCard c : FModel.getMagicDb().getCommonCards().getAllCards(e)) {
+                        // Incolora: la banda tambien se mira contra la identidad.
+                        if (!c.getRules().getType().isBasicLand() && c.getRules().getColorIdentity().isColorless()
+                                && !c.getRules().getType().isConspiracy()) {
+                            impliedPartner = c;
+                            return c;
+                        }
+                    }
+                }
+            }
+        }
+        return impliedPartner;
+    }
+
+    /**
      * Los comandantes que se pueden elegir sin haberlos draftado.
      *
      * <p>⚠️ DESDE FORGE #12919 (18-11-2026) los decide el motor A PARTIR DEL
@@ -97,10 +150,17 @@ public final class CommanderDraft {
      * en todo el limitado de Forge), y la banda de {@code DeckFormat.CommanderDraft}
      * es de 0 a 15 cartas y de la identidad del comandante: contarla daria por
      * ilegal cualquier draft. Se mira sin ella, que es lo que se juega.
+     *
+     * <p>Si {@link #pairsMono}, a la copia que se mira se le deja en la banda
+     * una carta de Commander Masters: asi es {@code DeckFormat} quien da por
+     * buena la pareja de un color cada uno, con su regla y no con una nuestra.
      */
     public static String problem(final Deck deck) {
         final Deck played = new Deck(deck, deck.getName());
         played.getOrCreate(DeckSection.Sideboard).clear();
+        if (pairsMono(deck)) {
+            played.getOrCreate(DeckSection.Sideboard).add(impliedPartner(), 1);
+        }
         return GameType.CommanderDraft.getDeckFormat().getDeckConformanceProblem(played);
     }
 

@@ -77,6 +77,60 @@ final class AdventureSettings {
         }
     }
 
+    /** Lo que {@link #prepare} escribe en el forge.preferences del Adventure. */
+    private static final String[] TOUCHED = {"UI_LANGUAGE", "UI_SELECTOR_MODE", "UI_ENABLE_MUSIC", "UI_VOL_MUSIC",
+        "UI_VOL_SOUNDS", "UI_ENABLE_SOUNDS", "UI_LOAD_UNKNOWN_CARDS"};
+
+    /**
+     * Como estan ahora los ajustes que {@link #prepare} va a cambiar, para
+     * {@link #restore}. Los que no esten en el fichero no salen en el mapa.
+     *
+     * <p>Solo hace falta en Mac, donde la carpeta es la del Forge que el jugador
+     * tenga instalado (28-12-2026): sin devolverselos, su Forge se quedaba sin
+     * musica, en el idioma de NeoForge y abriendo directo en el modo aventura.
+     */
+    static java.util.Map<String, String> remember(final File prefsDir) {
+        final java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        try {
+            for (final String line : forgePrefs(new File(prefsDir, "forge.preferences"))) {
+                for (final String key : TOUCHED) {
+                    if (line.startsWith(key + "=")) {
+                        out.put(key, line.substring(key.length() + 1));
+                    }
+                }
+            }
+        } catch (final IOException e) {
+            System.out.println("[aventura] no se pudieron leer los ajustes de Forge: " + e);
+            return null;
+        }
+        return out;
+    }
+
+    /** Devuelve lo de {@link #remember}: lo que habia vuelve y lo que no estaba se quita. El resto no se toca. */
+    static void restore(final File prefsDir, final java.util.Map<String, String> before) {
+        final File file = new File(prefsDir, "forge.preferences");
+        try {
+            final List<String> lines = forgePrefs(file);
+            lines.removeIf(line -> {
+                for (final String key : TOUCHED) {
+                    if (line.startsWith(key + "=")) {
+                        return !before.containsKey(key);
+                    }
+                }
+                return false;
+            });
+            Files.write(file.toPath(), lines, StandardCharsets.UTF_8);
+            setForgePrefs(file, before);
+        } catch (final IOException e) {
+            System.out.println("[aventura] no se pudieron devolver los ajustes de Forge: " + e);
+        }
+    }
+
+    private static List<String> forgePrefs(final File file) throws IOException {
+        return file.isFile() ? new ArrayList<>(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8))
+                : new ArrayList<>();
+    }
+
     /** Clave de NeoSettings: el fullScreen del Adventure lo puso NeoForge, no el jugador. */
     private static final String FULLSCREEN_BY_NEO = "adventure.fullscreenByNeo";
 
@@ -157,9 +211,7 @@ final class AdventureSettings {
 
     private static void setForgePrefs(final File file, final java.util.Map<String, String> values)
             throws IOException {
-        final List<String> lines = file.isFile()
-                ? new ArrayList<>(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8))
-                : new ArrayList<>();
+        final List<String> lines = forgePrefs(file);
         for (final java.util.Map.Entry<String, String> e : values.entrySet()) {
             boolean found = false;
             for (int i = 0; i < lines.size(); i++) {

@@ -110,7 +110,7 @@ public final class HordeFace {
     /** Una por horda, para exportar las siluetas y para la maqueta. */
     public static List<HordeFace> all() {
         final List<HordeFace> out = new ArrayList<>();
-        for (final Horde h : Horde.all()) {
+        for (final Horde h : Horde.everything()) {
             out.add(make(h.getId(), false));
         }
         return Collections.unmodifiableList(out);
@@ -136,6 +136,59 @@ public final class HordeFace {
                 return new HordeFace(id, "PHYREXIAN", "#1C2420", "#8FB09A", "#E2EFE4", "#111713", first);
             case "eldrazi":
                 return new HordeFace(id, "KRAKEN", "#1F2233", "#8C93C8", "#DEE1FA", "#141623", first);
+            // Las de «Mas hordas» (27-12-2026): siluetas que ya habia, cada una con su color.
+            case "elves":
+                return new HordeFace(id, "LAUREL", "#15291B", "#58B374", "#CFF2D9", "#0D1B12", first);
+            case "vampires":
+                return new HordeFace(id, "CHALICE", "#2B1019", "#B8405E", "#F6C9D4", "#1B0A10", first);
+            case "merfolk":
+                return new HordeFace(id, "SHELL", "#10263A", "#4C9BD0", "#CBE7FA", "#0A1825", first);
+            case "spirits":
+                return new HordeFace(id, "LANTERN", "#1D2838", "#93B4D8", "#E6F1FD", "#121A26", first);
+            case "skeletons":
+                return new HordeFace(id, "SKULL", "#25241F", "#B5AD94", "#F2EEDF", "#181713", first);
+            case "dragons":
+                return new HordeFace(id, "FLAME", "#341A0C", "#E8863A", "#FFE0C0", "#221007", first);
+            case "elementals":
+                return new HordeFace(id, "PEAK", "#2F1F14", "#C98A4E", "#F8E2CB", "#1E130C", first);
+            case "insects":
+                return new HordeFace(id, "AMULET", "#20280F", "#93B03E", "#EAF4C2", "#141A08", first);
+            case "rats":
+                return new HordeFace(id, "MOUND", "#262022", "#93808A", "#E9DDE3", "#181416", first);
+            case "wolves":
+                return new HordeFace(id, "FANG", "#1F2629", "#7F9AA6", "#DCE9EF", "#13181A", first);
+            case "cats":
+                return new HordeFace(id, "EYE", "#30240F", "#E0AE48", "#FFEBC0", "#1F1708", first);
+            case "knights":
+                return new HordeFace(id, "SHIELD", "#232B38", "#A9BAD2", "#F0F5FC", "#161C26", first);
+            case "angels":
+                return new HordeFace(id, "WINGS", "#33301F", "#F0DC98", "#FFF9E2", "#211F13", first);
+            case "demons":
+                return new HordeFace(id, "HORN", "#2A0F0F", "#D03A34", "#FFCBC6", "#1A0909", first);
+            case "pirates":
+                return new HordeFace(id, "COMPASS", "#12282A", "#4AA8A8", "#CDF2F1", "#0B1A1B", first);
+            case "faeries":
+                return new HordeFace(id, "MIRROR", "#2A1A38", "#B48AE0", "#EEDFFF", "#1B1025", first);
+            case "spiders":
+                return new HordeFace(id, "TOTEM", "#1C1B2B", "#7F78BE", "#DDDAF6", "#11111C", first);
+            case "snakes":
+                return new HordeFace(id, "COIL", "#17291F", "#4FA583", "#CDF0E1", "#0E1A14", first);
+            case "birds":
+                return new HordeFace(id, "SUN", "#16283A", "#7FC0EC", "#E1F3FF", "#0D1926", first);
+            case "soldiers":
+                return new HordeFace(id, "STANDARD", "#2E1D1D", "#CC8A72", "#FCE3DA", "#1D1212", first);
+            case "darkelves":
+                return new HordeFace(id, "MASK", "#1B1E16", "#7D9A52", "#E0ECC9", "#11130E", first);
+            case "aether":
+                return new HordeFace(id, "GEAR", "#122A2E", "#3FC0C8", "#C8F6F8", "#0A1B1E", first);
+            case "horses":
+                return new HordeFace(id, "BANNER", "#2D2114", "#CFA06A", "#FAE8D2", "#1D150C", first);
+            case "frogs":
+                return new HordeFace(id, "CUP", "#1B2C10", "#7CC44A", "#DFF7CC", "#101C09", first);
+            case "infectious":
+                return new HordeFace(id, "SEAL", "#1A2614", "#86C06A", "#DDF3D2", "#10190C", first);
+            case "oozes":
+                return new HordeFace(id, "URN", "#14281A", "#4FC878", "#C9F8D8", "#0C1A11", first);
             default:
                 // Una horda nueva sin dibujo no puede romper nada: el sigilo generico.
                 return new HordeFace(id, "SIGIL", "#212832", "#7A8798", "#D3DCE7", "#1A2028", first);

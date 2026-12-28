@@ -131,6 +131,17 @@ public final class DraftRun {
         NeoSettings.save();
     }
 
+    /** El codigo para repetir sus sobres ({@link DraftSeed}); null si no lleva. */
+    public static void saveCode(final String eventName, final Kind kind, final String code) {
+        NeoSettings.set(kind.prefix() + "." + eventName + ".code", code);
+        NeoSettings.save();
+    }
+
+    /** Null en los de antes del 28-12-2026, los sellados y los de la red. */
+    public String code() {
+        return NeoSettings.get(key("code"), null);
+    }
+
     /**
      * De que son los sobres, o vacio si no se sabe (Discord, 22-12-2026: <i>"after
      * you draft a cube, the description in the Draft selection menu shows a set as
@@ -719,6 +730,7 @@ public final class DraftRun {
         NeoSettings.set(key("seats"), null);
         NeoSettings.set(key("season"), null);
         NeoSettings.set(key("product"), null);
+        NeoSettings.set(key("code"), null);
         NeoSettings.set(key("results"), null);
         NeoSettings.set(key("power"), null);
         if (name.equals(NeoSettings.get(currentKey(kind), null))) {

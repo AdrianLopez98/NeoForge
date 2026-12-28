@@ -1,11 +1,11 @@
-**NeoForge para macOS 1.0.83 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.84 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Mazos**: importa un fichero `.dck` y cambia el arte de todo un mazo desde su menú «Más…».
-- **Botón de menú en la mesa**, con los ajustes y rendirse dentro.
-- **Sobres de The Big Score** en la tienda de la Quest.
-- **Turno del rival**: el juego se para al empezar su combate, a tiempo de girar sus criaturas.
-- **Mulligan**: te dice cuándo es gratis.
+- **El modo Aventura ya funciona en Mac**, gracias a sh4ka, que mandó el código y lo probó en su MacBook.
+- **Liga**, un modo nuevo: seis ligas, de Bronce a Leyenda, contra 47 rivales que también juegan entre ellos.
+- **Draft y sellado de Commander** con cualquier expansión, y un código para compartir tu draft.
+- **Series por expansiones**, dentro de Sellado, y más hordas en la Horda.
+- **Pasarlo todo hasta que mantengas un botón**, y ver las partidas de la IA con pausa.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:
@@ -25,7 +25,7 @@ La primera vez tarda en abrir (~45 s): está leyendo las 33.000 cartas. Trae su 
 
 **En un Mac:** clic derecho (o Ctrl+clic) amplía una carta, pellizcar acerca la mesa, Cmd+arrastrar la mueve, y los atajos que dicen "Ctrl" funcionan con Cmd.
 
-> Es una beta: está compilada y probada en las máquinas Mac de GitHub, pero todavía no se ha jugado en un Mac de verdad. Si algo falla, abre un issue y adjunta `~/Library/Application Support/Forge/neo/neo.log`.
+> Es una beta: está compilada y probada en las máquinas Mac de GitHub, y sh4ka ha jugado en su MacBook una versión con su código. Si algo falla, abre un issue y adjunta `~/Library/Application Support/Forge/neo/neo.log`.
 
 ---
 

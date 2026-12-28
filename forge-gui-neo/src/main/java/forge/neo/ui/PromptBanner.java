@@ -99,7 +99,7 @@ public class PromptBanner extends VBox {
     /** Lo que hay que mover el raton para que un click pase a ser arrastrar. */
     private static final double SLOP = 5;
 
-    private final double baseCardWidth;
+    private double baseCardWidth;
     /** La esquina de agrandar. */
     private final Region grip = new Region();
     private double fracX;
@@ -300,6 +300,12 @@ public class PromptBanner extends VBox {
             return;
         }
         scale = clamped;
+        applyScale();
+    }
+
+    /** Solo en un monitor muy ancho ({@code NeoApp.partOfWideScreen}): la ventana mide otra cosa. */
+    void setBaseCardWidth(final double w) {
+        baseCardWidth = w;
         applyScale();
     }
 

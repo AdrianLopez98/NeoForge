@@ -186,7 +186,8 @@ public class DraftRunScreen extends BorderPane {
         bottom.setPadding(new Insets(6, 30, 20, 30));
 
         if (mustBuild && !eliminated) {
-            final Label why = new Label(NeoText.get(noLands ? "draft.noLands" : "draft.buildFirst"));
+            final Label why = new Label(NeoText.get(noLands ? "draft.noLands" : "draft.buildFirst",
+                    forge.neo.draft.CommanderDraft.is(run.getDeck()) ? 60 : 40));
             why.getStyleClass().add("caption");
             why.setWrapText(true);
             bottom.getChildren().add(why);
@@ -240,6 +241,15 @@ public class DraftRunScreen extends BorderPane {
         // sitio en todas las pantallas (las notas de diseño, principio 12).
         // Por eso Volver se anyade DESPUES de editar y antes de la tanda.
         buttons.setAlignment(Pos.CENTER_RIGHT);
+
+        // El codigo, abajo a la izquierda y siempre a la vista: quien lo pegue
+        // abre los mismos sobres (DraftSeed). Los de antes no tienen.
+        final Button code = AscentCodeButton.of(run.code(), "btn-secondary", false);
+        if (code != null) {
+            final Region codeGap = new Region();
+            HBox.setHgrow(codeGap, javafx.scene.layout.Priority.ALWAYS);
+            buttons.getChildren().addAll(code, codeGap);
+        }
 
         final Button back = new Button(NeoText.get("common.back"));
         back.getStyleClass().add("btn-secondary");

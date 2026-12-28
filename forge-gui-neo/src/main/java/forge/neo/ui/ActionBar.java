@@ -231,7 +231,7 @@ public class ActionBar extends VBox {
             lastPrompt = next;
             setWarning(null);
         }
-        prompt.setText(next);
+        setHolding(forge.neo.match.HoldPriority.held());
     }
 
     private String lastPrompt = "";
@@ -275,6 +275,17 @@ public class ActionBar extends VBox {
         warning.setVisible(show);
         warning.setManaged(show);
         warning.pseudoClassStateChanged(INFO, show && !blocking);
+    }
+
+    /**
+     * "Te pararas en tu proxima prioridad", mientras se mantiene el boton
+     * ({@code HoldPriority}). DETRAS del "Esperando a..." y solo con avisos
+     * cortos: como linea aparte agrandaba la barra plegada en cada pulsacion
+     * (foldedbarcheck), y una pregunta no se puede tapar nunca.
+     */
+    public void setHolding(final boolean on) {
+        prompt.setText(on && !lastPrompt.contains("\n") && lastPrompt.length() < 60
+                ? (lastPrompt + "  " + NeoText.get("holdPriority.held")).trim() : lastPrompt);
     }
 
     private static final javafx.css.PseudoClass INFO =
@@ -364,6 +375,13 @@ public class ActionBar extends VBox {
     /** Si el segundo boton esta escondido. Para pruebas. */
     public boolean isSecondaryHidden() {
         return secondaryHidden;
+    }
+
+    /** Solo pruebas ({@code -Dneo.ok.testAt}): pulsa el OK como el raton. */
+    public String fireOkForTest() {
+        final String said = ok.isDisabled() ? null : ok.getText();
+        ok.fire();
+        return said;
     }
 
     /**

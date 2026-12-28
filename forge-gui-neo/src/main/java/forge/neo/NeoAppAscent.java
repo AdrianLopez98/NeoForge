@@ -3,6 +3,7 @@ package forge.neo;
 import forge.neo.ascent.AscentBattle;
 import forge.neo.ascent.AscentEvent;
 import forge.neo.ascent.AscentFeat;
+import forge.neo.ascent.AscentHorde;
 import forge.neo.ascent.AscentNode;
 import forge.neo.ascent.AscentRelics;
 import forge.neo.ascent.AscentRewards;
@@ -520,10 +521,7 @@ final class NeoAppAscent {
             if (demo.getCredits() < 200) {
                 demo.addCredits(200 - demo.getCredits());
             }
-            final AscentEventScreen screen = new AscentEventScreen(demo, ev,
-                    new java.util.Random(7), app.cardWidth, () -> showMap(demo));
-            app.scene.setRoot(screen);
-            app.applyScale();
+            final AscentEventScreen screen = showEvent(demo, demo.available().get(0), ev);
             // -Dneo.ascent.eventPick=N: pulsa esa opcion sola, para capturar lo
             // que viene DESPUES (la rejilla del mazo, el 1 de 3, el resultado).
             final int pick = Integer.getInteger("neo.ascent.eventPick", -1);
@@ -676,14 +674,87 @@ final class NeoAppAscent {
             // rebobinar, y lo que evita es volver a tirar el evento (y sus
             // apuestas) saliendo del juego y entrando otra vez.
             run.clear(node);
-            app.scene.setRoot(new AscentEventScreen(run, AscentEvent.of(run, node),
-                    AscentEvent.rng(run, node), app.cardWidth, () -> showMap(run)));
-            app.applyScale();
+            showEvent(run, node, AscentEvent.of(run, node));
             return;
         }
         // Tesoro: se cobra el premio y al mapa.
         run.clear(node);
         reward(run, node);
+    }
+
+    private AscentEventScreen showEvent(final AscentRun run, final AscentNode node, final AscentEvent event) {
+        final AscentEventScreen screen = new AscentEventScreen(run, event, AscentEvent.rng(run, node), app.cardWidth,
+                new AscentEventScreen.Actions() {
+                    @Override
+                    public void done() {
+                        showMap(run);
+                    }
+
+                    @Override
+                    public void fightHorde() {
+                        NeoAppAscent.this.fightHorde(run, node, event);
+                    }
+                });
+        app.scene.setRoot(screen);
+        app.applyScale();
+        return screen;
+    }
+
+    /**
+     * La partida del evento de la Horda ({@link AscentHorde}). No es un nodo de
+     * pelear: perderla no acaba la run, asi que ni {@code runAtStake} ni
+     * {@code markFighting}. Y sin "Reiniciar", que seria repetirla gratis.
+     */
+    private void fightHorde(final AscentRun run, final AscentNode node, final AscentEvent event) {
+        app.table = new TableScreen(app.cardWidth, app.sideWidth);
+        app.table.getDetailPanel().setTextZoom(NeoSettings.getDouble(NeoSettings.TEXT_ZOOM, 1.15));
+        app.showTable();
+        final TableBinder binder = new TableBinder(app.table);
+        app.binder = binder;
+        app.noRestartFor = binder;
+        app.table.setPrompt(NeoText.get("app.preparingDuel"));
+        // Si se rompe el motor, su hilo puede no volver: la apuesta se devuelve
+        // al salir por el aviso.
+        binder.setOnAbandoned(why -> {
+            if (why == TableBinder.Abandon.CRASH) {
+                AscentHorde.refund(run);
+            }
+        });
+        final Thread engine = new Thread(() -> {
+            Boolean won = null;
+            try {
+                // -Dneo.ascent.hordeAuto=true: la partida se juega sola, para las capturas.
+                won = AscentHorde.fight(run, node, Boolean.getBoolean("neo.ascent.hordeAuto")
+                        ? NeoMatchUI.Mode.AUTO_PLAY : NeoMatchUI.Mode.HUMAN, TIMEOUT_SECS, binder);
+            } catch (final RuntimeException e) {
+                System.err.println("[neo] la Horda de Ascenso ha fallado: " + e);
+                e.printStackTrace();
+            } finally {
+                final Boolean got = won;
+                Platform.runLater(() -> {
+                    if (app.noRestartFor == binder) {
+                        app.noRestartFor = null;
+                    }
+                    // Si ya se salio por las bravas, el jugador esta en otra
+                    // pantalla y la apuesta, cobrada (o devuelta, si fue el motor).
+                    if (app.abandonedBinder == binder) {
+                        app.abandonedBinder = null;
+                        return;
+                    }
+                    app.binder = null;
+                    if (got == null) {
+                        // Un fallo nuestro: la apuesta vuelve y se puede elegir otra vez.
+                        AscentHorde.refund(run);
+                        showEvent(run, node, event);
+                    } else {
+                        final AscentEvent.Outcome outcome = AscentHorde.settle(run, node, got);
+                        showEvent(run, node, event).showSettled(outcome);
+                    }
+                });
+            }
+        }, "Game-neo-ascent-horde");
+        engine.setDaemon(true);
+        engine.start();
     }
 
     /**

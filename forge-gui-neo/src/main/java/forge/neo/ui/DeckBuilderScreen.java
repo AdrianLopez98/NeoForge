@@ -4414,7 +4414,8 @@ public class DeckBuilderScreen extends StackPane {
     private void autoBuildDeck() {
         if (editor.mainCount() > 0) {
             confirmYesNo(NeoText.get("deck.autoBuild.confirm.title"),
-                    NeoText.get("deck.autoBuild.confirm.body", editor.mainCount()),
+                    NeoText.get("deck.autoBuild.confirm.body", editor.mainCount(),
+                            editor.usesCommander() ? 60 : 40),
                     this::doAutoBuild);
         } else {
             doAutoBuild();

@@ -85,7 +85,7 @@ public class PlayerField extends Pane {
     /** Si la pila de mando del rival se esta ensenyando (hay algo en la zona). */
     private boolean commandShown;
     private final boolean opponent;
-    private final double baseCardWidth;
+    private double baseCardWidth;
 
     /**
      * Si el cementerio y el exilio se pintan EN la mesa, en el borde exterior.
@@ -723,6 +723,18 @@ public class PlayerField extends Pane {
         library.setManaged(on && !opponent);
         command.setVisible(on && commandShown);
         command.setManaged(on && commandShown);
+        requestLayout();
+    }
+
+    /** Solo en un monitor muy ancho ({@code NeoApp.partOfWideScreen}): la ventana mide otra cosa. */
+    void setBaseCardWidth(final double w) {
+        baseCardWidth = w;
+        creatureRow.setBaseCardWidth(w);
+        permanentRow.setBaseCardWidth(w);
+        landRow.setBaseCardWidth(w);
+        for (final ZonePile pile : java.util.List.of(graveyard, exile, library, command)) {
+            pile.setCardWidth(w * 0.62);
+        }
         requestLayout();
     }
 

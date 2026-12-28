@@ -238,6 +238,12 @@ public final class CubeCobra {
         return FILES.get(cube.getName());
     }
 
+    /** El id de CubeCobra de un cubo importado, por su nombre en la lista; null si no es de esos. */
+    static synchronized String idOf(final String cubeName) {
+        final File f = FILES.get(cubeName);
+        return f == null ? null : f.getName().substring(0, f.getName().length() - 4);
+    }
+
     /** Quita un cubo importado. true si estaba. */
     public static synchronized boolean delete(final CustomLimited cube) {
         final File f = cube == null ? null : FILES.remove(cube.getName());

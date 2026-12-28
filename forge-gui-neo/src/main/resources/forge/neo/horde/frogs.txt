@@ -1,0 +1,37 @@
+# Hecha por Shotz: https://against-the-horde.com/deck/LfG2KiYs4qslEfjDWSKm
+face: Yargle, Glutton of Urborg
+author: Shotz
+token: 20 g_3_3_frog_lizard
+token: 40 g_1_1_frog
+card: 1 Anurid Barkripper
+card: 2 Anurid Murkdiver
+card: 1 Anurid Swarmsnapper
+card: 2 Bloated Toad
+card: 2 Chub Toad
+card: 2 Crocanura
+card: 2 Frog-Squirrels
+card: 1 Frogmite
+card: 1 Frogmyr Enforcer
+card: 2 Gigantoad
+card: 1 Halo Hopper
+card: 1 Haze Frog
+card: 1 Jade Avenger
+card: 1 Leapfrog
+card: 1 Morgue Toad
+card: 2 Noxious Toad
+card: 1 Pollywog Prodigy
+card: 1 Pollywog Symbiote
+card: 1 Pond Prophet
+card: 1 Psychic Frog
+card: 1 Rampant Frogantua
+card: 1 Steeple Creeper
+card: 1 Trollbred Guardian
+card: 1 Twenty-Toed Toad
+card: 1 Unwilling Ingredient
+card: 1 Valley Mightcaller
+card: 1 Waterspout Warden
+card: 1 Whiptongue Frog
+card: 2 Witch's Familiar
+card: 1 Wretched Anurid
+card: 1 Yargle and Multani
+card: 1 Yargle, Glutton of Urborg

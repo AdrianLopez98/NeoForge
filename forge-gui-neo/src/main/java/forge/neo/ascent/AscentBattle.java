@@ -927,7 +927,7 @@ public final class AscentBattle {
      * cerrada— se da por <b>no ganada</b>: en un modo donde perder es final,
      * lo unico que no se puede hacer es regalar una victoria que no paso.
      */
-    private static boolean won(final NeoGame.Result result) {
+    static boolean won(final NeoGame.Result result) {
         if (result.winner == null || result.winner.isBlank()) {
             return false;
         }
@@ -1267,7 +1267,7 @@ public final class AscentBattle {
     }
 
     /** Las reliquias que lleva el jugador, ya como cartas. */
-    private static List<PaperCard> relicCards(final AscentRun run) {
+    static List<PaperCard> relicCards(final AscentRun run) {
         final List<PaperCard> out = new ArrayList<>();
         for (final AscentRelic relic : run.relics()) {
             final PaperCard card = AscentRelics.cardOf(relic);

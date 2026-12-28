@@ -58,11 +58,12 @@ final class CommanderCubeDraft extends BoosterDraft {
      *
      * @return null si el motor no ha podido montar el producto
      */
-    static CommanderCubeDraft create() {
+    static CommanderCubeDraft create(final forge.gamemodes.limited.CustomLimited cube) {
         final CommanderCubeDraft d = new CommanderCubeDraft();
         if (!d.generateProduct()) {
             return null;
         }
+        CubeProduct.into(d.product, cube);
         d.initializeBoosters();
         return d;
     }

@@ -91,6 +91,65 @@ public final class TableKeys {
         scene.addEventFilter(KeyEvent.KEY_PRESSED, guard);
         scene.addEventFilter(KeyEvent.KEY_RELEASED, guard);
         numberedChoices(scene, table);
+        holdToStop(scene, table);
+    }
+
+    /** La tecla que esta parando, para soltarla con ELLA y no con otra. Null: ninguna. */
+    private static KeyCode holding;
+
+    /**
+     * <b>Mantener una tecla para pararse</b> en la proxima prioridad
+     * ({@code forge.neo.match.HoldPriority}). Va aqui, y no en los atajos, por lo
+     * de arriba (las dos mesas) y porque un atajo es un golpe: esto cuenta
+     * mientras dura. Pasar con Espacio con ella puesta no la suelta. Perder la
+     * ventana si: el "soltar" ya no llega nunca.
+     */
+    private static void holdToStop(final Scene scene, final Supplier<TableScreen> table) {
+        forge.neo.match.HoldPriority.setListener(on -> {
+            final TableScreen now = table.get();
+            if (now != null) {
+                now.getActionBar().setHolding(on);
+            }
+        });
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+            final TableScreen now = table.get();
+            if (holding != null || now == null || now.getScene() != scene
+                    || scene.getFocusOwner() instanceof javafx.scene.control.TextInputControl
+                    || !forge.neo.match.HoldPriority.on()
+                    || forge.neo.NeoShortcuts.actionFor(ev) != forge.neo.NeoShortcuts.Action.HOLD_PRIORITY) {
+                return;
+            }
+            holding = ev.getCode();
+            forge.neo.match.HoldPriority.hold(true);
+        });
+        scene.addEventFilter(KeyEvent.KEY_RELEASED, ev -> {
+            if (ev.getCode() == holding) {
+                freeHold();
+            }
+        });
+        final javafx.beans.value.ChangeListener<Boolean> focus = (o, was, is) -> {
+            if (!is) {
+                freeHold();
+            }
+        };
+        scene.windowProperty().addListener((o, was, is) -> {
+            if (was != null) {
+                was.focusedProperty().removeListener(focus);
+            }
+            if (is != null) {
+                is.focusedProperty().addListener(focus);
+            }
+        });
+        if (scene.getWindow() != null) {
+            scene.getWindow().focusedProperty().addListener(focus);
+        }
+    }
+
+    private static void freeHold() {
+        if (holding != null) {
+            holding = null;
+            forge.neo.match.HoldPriority.hold(false);
+        }
     }
 
     /**

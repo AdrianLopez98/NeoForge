@@ -52,8 +52,21 @@ public final class NeoDraft implements PackSource {
     private CardPool pack;
     private int packSize;
 
+    /** De que es y con que semilla, para su codigo ({@link DraftSeed}); null en un torneo de la Quest. */
+    private String spec;
+    private Long seed;
+    private String code;
+    /** Cuantas veces se ha llamado al motor: cada una lleva su azar. */
+    private int step;
+
     private NeoDraft(final IBoosterDraft draft) {
+        this(draft, null, null);
+    }
+
+    private NeoDraft(final IBoosterDraft draft, final String spec, final Long seed) {
         this.draft = draft;
+        this.spec = spec;
+        this.seed = seed;
         // Los asientos (DraftSeats): tus rivales a tu lado y nombre para los
         // demas. Un torneo de la Quest (of) no: alli los pone la Quest.
         List<DraftSeats.Seat> dealt;
@@ -63,7 +76,25 @@ public final class NeoDraft implements PackSource {
             dealt = java.util.Collections.emptyList();
         }
         this.seats = dealt;
-        advance(true);
+        // Los asientos, antes y con su azar de siempre: son nombres, y no viajan en el codigo.
+        seeded(() -> {
+            advance(true);
+            return null;
+        });
+        if (seed != null) {
+            code = DraftSeed.encode(spec, seed, printCards());
+        }
+    }
+
+    /** Lo que se le pide al motor, con el azar de este paso si el draft lleva semilla. */
+    private <T> T seeded(final java.util.function.Supplier<T> body) {
+        return seed == null ? body.get() : DraftSeed.with(seed, ++step, body);
+    }
+
+    /** El codigo para repetir estos sobres ({@link DraftSeed}), o null si no lleva (la Quest). */
+    @Override
+    public String code() {
+        return code;
     }
 
     /** Quien se sienta en cada asiento, uno por rival; vacio en un torneo de la Quest. */
@@ -91,7 +122,10 @@ public final class NeoDraft implements PackSource {
 
     @Override
     public String passNote() {
-        return DraftSeats.passNote(seats, round());
+        // En el sobre de comandantes hace mas falta saber que se elige, y que con
+        // uno de un solo color cabe otro.
+        return draft instanceof CommanderSetDraft && round() == 1 ? forge.neo.NeoText.get("draft.commanderPack")
+                : DraftSeats.passNote(seats, round());
     }
 
     /**
@@ -118,8 +152,12 @@ public final class NeoDraft implements PackSource {
     }
 
     public static NeoDraft start(final LimitedPoolType type) {
-        final BoosterDraft d = BoosterDraft.createDraft(type);
-        return d == null ? null : new NeoDraft(d);
+        return start(type, DraftSeed.fresh());
+    }
+
+    static NeoDraft start(final LimitedPoolType type, final long seed) {
+        final BoosterDraft d = DraftSeed.with(seed, 0, () -> BoosterDraft.createDraft(type));
+        return d == null ? null : new NeoDraft(d, DraftSeason.SPEC_ALL, type == LimitedPoolType.Full ? seed : null);
     }
 
     /**
@@ -143,16 +181,20 @@ public final class NeoDraft implements PackSource {
      * @return null si esa expansion no tiene sobre
      */
     public static NeoDraft start(final CardEdition edition) {
+        return start(edition, DraftSeed.fresh());
+    }
+
+    static NeoDraft start(final CardEdition edition, final long seed) {
         if (edition == null || !edition.hasBoosterTemplate()) {
             return null;
         }
         final String code = edition.getCode();
-        final BoosterDraft d = BoosterDraft.createDraft(LimitedPoolType.Block,
-                blockFor(edition), new String[] {code, code, code});
+        final BoosterDraft d = DraftSeed.with(seed, 0, () -> BoosterDraft.createDraft(LimitedPoolType.Block,
+                blockFor(edition), new String[] {code, code, code}));
         if (d == null) {
             return null;
         }
-        final NeoDraft neo = new NeoDraft(d);
+        final NeoDraft neo = new NeoDraft(d, DraftSeason.specOf(edition), seed);
         neo.productName = edition.getName() + " (" + code + ")";
         return neo;
     }
@@ -167,20 +209,81 @@ public final class NeoDraft implements PackSource {
      * @return null si la mezcla esta vacia o el motor no ha podido abrirla
      */
     public static NeoDraft start(final PackMix mix) {
+        return start(mix, DraftSeed.fresh());
+    }
+
+    static NeoDraft start(final PackMix mix, final long seed) {
         if (mix == null || mix.isEmpty()) {
             return null;
         }
         final CardBlock block = mix.block() != null && mix.block().getLandSet() != null
                 ? mix.block() : blockFor(mix.first());
-        final BoosterDraft d = BoosterDraft.createDraft(LimitedPoolType.Block, block, mix.codes());
+        final BoosterDraft d = DraftSeed.with(seed, 0,
+                () -> BoosterDraft.createDraft(LimitedPoolType.Block, block, mix.codes()));
         if (d == null) {
             return null;
         }
-        final NeoDraft neo = new NeoDraft(d);
-        neo.productName = mix.entries().size() == 1
+        final NeoDraft neo = new NeoDraft(d, DraftSeason.specOf(mix), seed);
+        neo.productName = nameOf(mix);
+        return neo;
+    }
+
+    /** Un Commander Draft de esa expansion, o de todas las cartas con null ({@link CommanderSetDraft}). */
+    public static NeoDraft startCommander(final CardEdition edition) {
+        return DraftSeason.startDraft(DraftSeason.commander(DraftSeason.specOf(edition)));
+    }
+
+    /** Lo mismo con una mezcla. */
+    public static NeoDraft startCommander(final PackMix mix) {
+        return mix == null || mix.isEmpty() ? null
+                : DraftSeason.startDraft(DraftSeason.commander(DraftSeason.specOf(mix)));
+    }
+
+    /** El de un producto apuntado ({@link DraftSeason#startDraft}): "all", "set:DOM" o "mix:...". */
+    static NeoDraft startCommander(final String product, final long seed) {
+        final BoosterDraft d;
+        if (DraftSeason.SPEC_ALL.equals(product)) {
+            d = DraftSeed.with(seed, 0, CommanderSetDraft::all);
+        } else {
+            final PackMix mix = product.startsWith("mix:") ? DraftSeason.mixOf(product)
+                    : PackMix.of(FModel.getMagicDb().getEditions().get(product.substring(4)), DRAFT_PACKS);
+            if (mix == null || mix.isEmpty() || !mix.first().hasBoosterTemplate()) {
+                return null;
+            }
+            final CardBlock block = mix.block() != null && mix.block().getLandSet() != null
+                    ? mix.block() : blockFor(mix.first());
+            d = DraftSeed.with(seed, 0, () -> CommanderSetDraft.of(block, CommanderPacks.codes(mix.codes())));
+        }
+        final NeoDraft neo = new NeoDraft(d, DraftSeason.COMMANDER + product, seed);
+        neo.productName = DraftSeason.nameOf(product);
+        return neo;
+    }
+
+    /** Los sobres de ese draft, sin contar el de comandantes: lo dice la pantalla antes de abrirlos. */
+    public static int commanderBoosters(final CardEdition edition) {
+        return CommanderPacks.boosters(edition == null ? null : PackMix.of(edition, DRAFT_PACKS));
+    }
+
+    public static int commanderBoosters(final PackMix mix) {
+        return CommanderPacks.boosters(mix);
+    }
+
+    private static final int DRAFT_PACKS = 3;
+
+    /** El draft del motor: lo miran las pruebas. */
+    IBoosterDraft engineForTest() {
+        return draft;
+    }
+
+    /** Las cartas de la huella del codigo: tu primer sobre, o la mesa entera en {@link CommanderSetDraft}. */
+    List<PaperCard> printCards() {
+        return draft instanceof CommanderSetDraft c ? c.opened() : currentCards();
+    }
+
+    static String nameOf(final PackMix mix) {
+        return mix.entries().size() == 1
                 ? mix.first().getName() + " (" + mix.first().getCode() + ")"
                 : mix.label();
-        return neo;
     }
 
     /**
@@ -284,6 +387,13 @@ public final class NeoDraft implements PackSource {
 
     /** Igual, con los jugadores de la mesa y sin basicas gratis si se piden ({@link CubeOptions}). */
     public static NeoDraft startCube(final String cubeName, final CubeOptions options) {
+        return startCube(cubeName, options, DraftSeed.fresh());
+    }
+
+    static NeoDraft startCube(final String cubeName, final CubeOptions options, final long seed) {
+        // Antes de sembrar: la primera vez, el motor lee sus cubos con varios
+        // hilos a la vez, que HEREDAN el azar y lo gastan cada vez en un orden.
+        BoosterDraft.loadCustomDrafts();
         forge.gamemodes.limited.CustomLimited match = null;
         for (final forge.gamemodes.limited.CustomLimited c : cubes()) {
             if (c.getName().equals(cubeName)) {
@@ -308,13 +418,13 @@ public final class NeoDraft implements PackSource {
             }
         });
         try {
-            final BoosterDraft d = options.commander ? CommanderCubeDraft.create()
-                    : options.noBasics ? NoBasicsDraft.create()
-                    : BoosterDraft.createDraft(LimitedPoolType.Custom);
+            final BoosterDraft d = DraftSeed.with(seed, 0, () -> options.commander ? CommanderCubeDraft.create(chosen)
+                    : options.noBasics ? NoBasicsDraft.create(chosen)
+                    : CubeProduct.Draft.create(chosen));
             if (d == null) {
                 return null;
             }
-            final NeoDraft neo = new NeoDraft(d);
+            final NeoDraft neo = new NeoDraft(d, DraftSeason.specOfCube(chosen.getName(), options), seed);
             neo.productName = chosen.getName();
             return neo;
         } finally {
@@ -411,6 +521,10 @@ public final class NeoDraft implements PackSource {
         if (pack == null || wanted == null) {
             return null;
         }
+        return seeded(() -> pickNow(wanted));
+    }
+
+    private PaperCard pickNow(final PaperCard wanted) {
         final LimitedPlayer me = draft.getHumanPlayer();
         PaperCard chosen = wanted;
         if (me.hasArchdemonCurse()) {
@@ -425,8 +539,11 @@ public final class NeoDraft implements PackSource {
     /** Pasar sin coger nada. Alguna carta del propio draft lo provoca. */
     public void skip() {
         if (pack != null) {
-            draft.skipChoice();
-            advance(true);
+            seeded(() -> {
+                draft.skipChoice();
+                advance(true);
+                return null;
+            });
         }
     }
 
@@ -585,6 +702,7 @@ public final class NeoDraft implements PackSource {
         DraftRun.markSplit(name, DraftRun.Kind.DRAFT);
         DraftRun.saveSeats(name, seats);
         DraftRun.saveProduct(name, DraftRun.Kind.DRAFT, productName());
+        DraftRun.saveCode(name, DraftRun.Kind.DRAFT, code());
         FModel.getDecks().getDraft().add(group);
         return group;
     }
@@ -595,9 +713,9 @@ public final class NeoDraft implements PackSource {
      * guarda en la Quest, no en los drafts de siempre.
      */
     public DeckGroup toGroup(final String name) {
-        draft.postDraftActions();
-
-        final Deck[] ai = rivalDecks(draft);
+        // Un paso fijo, y no el siguiente: "Aceptar" y "Cancelar" del nombre
+        // guardan los dos, y los mazos de los rivales tienen que ser los mismos.
+        final Deck[] ai = seed == null ? closeAndBuild() : DraftSeed.with(seed, DraftSeed.DECKS, this::closeAndBuild);
         final LimitedPlayer[] rivals = draft.getOpposingPlayers();
         for (int i = 0; i < ai.length && i < rivals.length; i++) {
             ai[i].setDraftNotes(rivals[i].getSerializedDraftNotes());
@@ -628,6 +746,12 @@ public final class NeoDraft implements PackSource {
         if (draft instanceof forge.gamemodes.limited.BoosterDraft bd && bd.isCommanderDraft()) {
             mine.getTags().add(CommanderDraft.TAG);
         }
+        if (draft instanceof CommanderSetDraft) {
+            mine.getTags().add(CommanderDraft.PARTNERS_TAG);
+            for (final Deck d : ai) {
+                d.getTags().add(CommanderDraft.PARTNERS_TAG);
+            }
+        }
         if (noBasics()) {
             mine.getTags().add(NoBasicsDeck.TAG);
         }
@@ -635,6 +759,11 @@ public final class NeoDraft implements PackSource {
         group.setHumanDeck(mine);
         group.addAiDecks(ai);
         return group;
+    }
+
+    private Deck[] closeAndBuild() {
+        draft.postDraftActions();
+        return rivalDecks(draft);
     }
 
     /**
@@ -820,7 +949,7 @@ public final class NeoDraft implements PackSource {
      * (y si la base no los tuviera, Llanuras: un coste generico se paga con
      * cualquier cosa).
      */
-    private static void addBasics(final CardPool main, final ColorSet colours, final int count, final String landCode) {
+    static void addBasics(final CardPool main, final ColorSet colours, final int count, final String landCode) {
         final List<PaperCard> basics = new ArrayList<>();
         for (final forge.card.MagicColor.Color c : colours.getOrderedColors()) {
             final PaperCard b = basic(c.getBasicLandType(), landCode);

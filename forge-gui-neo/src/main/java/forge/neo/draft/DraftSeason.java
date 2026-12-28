@@ -687,6 +687,43 @@ public final class DraftSeason {
         return "mix:" + codes + (mix.block() == null ? "" : ";" + encode(mix.block().getName()));
     }
 
+    /** Delante de un producto que se draftea como Commander ({@link CommanderSetDraft}). */
+    static final String COMMANDER = "cmd:";
+
+    /**
+     * El mismo producto, como Commander Draft. Commander Legends y compania ya lo
+     * son sin pedirlo, y un cubo lo lleva en sus opciones: esos se quedan igual.
+     */
+    public static String commander(final String spec) {
+        final String s = spec == null ? SPEC_ALL : spec;
+        if (isCommander(s) || s.startsWith("cube:")) {
+            return s;
+        }
+        final PackMix mix = s.startsWith("mix:") ? mixOf(s) : null;
+        final List<CardEdition> sets = new ArrayList<>();
+        if (s.startsWith("set:")) {
+            sets.add(FModel.getMagicDb().getEditions().get(s.substring(4)));
+        } else if (mix != null) {
+            for (final java.util.Map.Entry<CardEdition, Integer> e : mix.entries()) {
+                sets.add(e.getKey());
+            }
+        }
+        boolean already = !sets.isEmpty();
+        for (final CardEdition e : sets) {
+            already &= CommanderDraft.isNative(e);
+        }
+        return already ? s : COMMANDER + s;
+    }
+
+    static boolean isCommander(final String spec) {
+        return spec != null && spec.startsWith(COMMANDER);
+    }
+
+    /** El producto a secas: de que son los sobres. */
+    static String product(final String spec) {
+        return isCommander(spec) ? spec.substring(COMMANDER.length()) : spec;
+    }
+
     /** El producto de un cubo. */
     public static String specOfCube(final String cubeName, final CubeOptions options) {
         return "cube:" + options.flags() + ":" + encode(cubeName);
@@ -708,43 +745,69 @@ public final class DraftSeason {
         return d;
     }
 
+    /** Los nombres de un producto guardado, o vacio si es de todas las cartas. */
+    static String nameOf(final String full) {
+        final String spec = product(full);
+        if (spec.startsWith("cube:")) {
+            return decode(spec.substring(5).split(":", 2)[1]);
+        }
+        if (spec.startsWith("set:")) {
+            final CardEdition ed = FModel.getMagicDb().getEditions().get(spec.substring(4));
+            return ed == null ? "" : ed.getName() + " (" + ed.getCode() + ")";
+        }
+        final PackMix mix = spec.startsWith("mix:") ? mixOf(spec) : null;
+        return mix == null ? "" : NeoDraft.nameOf(mix);
+    }
+
     static NeoDraft startDraft(final String spec) {
+        return startDraft(spec, DraftSeed.fresh());
+    }
+
+    /** La mezcla que dice un producto guardado ("mix:DOM,DOM,M19;Bloque"), o null si falta una expansion. */
+    static PackMix mixOf(final String spec) {
+        final String body = spec.substring(4);
+        final int semi = body.indexOf(';');
+        final String block = semi < 0 ? null : decode(body.substring(semi + 1));
+        final PackMix mix = new PackMix();
+        for (final String code : split(semi < 0 ? body : body.substring(0, semi))) {
+            final CardEdition ed = FModel.getMagicDb().getEditions().get(code);
+            if (ed == null) {
+                return null;
+            }
+            mix.add(ed);
+        }
+        if (block != null) {
+            for (final forge.model.CardBlock b : PackMix.blocks()) {
+                if (block.equals(b.getName())) {
+                    mix.setBlock(b);
+                    break;
+                }
+            }
+        }
+        return mix;
+    }
+
+    /** Lo mismo con esa semilla: el draft de un codigo ({@link DraftSeed}). */
+    static NeoDraft startDraft(final String spec, final long seed) {
         try {
+            if (isCommander(spec)) {
+                return NeoDraft.startCommander(product(spec), seed);
+            }
             if (spec == null || SPEC_ALL.equals(spec)) {
-                return NeoDraft.start(forge.gamemodes.limited.LimitedPoolType.Full);
+                return NeoDraft.start(forge.gamemodes.limited.LimitedPoolType.Full, seed);
             }
             if (spec.startsWith("set:")) {
                 final CardEdition ed = FModel.getMagicDb().getEditions().get(spec.substring(4));
-                return ed == null ? null : NeoDraft.start(ed);
+                return ed == null ? null : NeoDraft.start(ed, seed);
             }
             if (spec.startsWith("mix:")) {
-                final String body = spec.substring(4);
-                final int semi = body.indexOf(';');
-                final String codes = semi < 0 ? body : body.substring(0, semi);
-                final String block = semi < 0 ? null : decode(body.substring(semi + 1));
-                final PackMix mix = new PackMix();
-                for (final String code : split(codes)) {
-                    final CardEdition ed = FModel.getMagicDb().getEditions().get(code);
-                    if (ed == null) {
-                        return null;
-                    }
-                    mix.add(ed);
-                }
-                if (block != null) {
-                    for (final forge.model.CardBlock b : PackMix.blocks()) {
-                        if (block.equals(b.getName())) {
-                            mix.setBlock(b);
-                            break;
-                        }
-                    }
-                }
-                return NeoDraft.start(mix);
+                return NeoDraft.start(mixOf(spec), seed);
             }
             if (spec.startsWith("cube:")) {
                 final String body = spec.substring(5);
                 final int colon = body.indexOf(':');
                 return colon < 0 ? null : NeoDraft.startCube(decode(body.substring(colon + 1)),
-                        CubeOptions.fromFlags(body.substring(0, colon)));
+                        CubeOptions.fromFlags(body.substring(0, colon)), seed);
             }
         } catch (final RuntimeException e) {
             System.err.println("[temporada] no se han podido abrir los sobres de " + spec + ": " + e);
@@ -801,7 +864,7 @@ public final class DraftSeason {
         return out;
     }
 
-    private static String encode(final String s) {
+    static String encode(final String s) {
         try {
             return URLEncoder.encode(s, "UTF-8");
         } catch (final java.io.UnsupportedEncodingException e) {
@@ -809,7 +872,7 @@ public final class DraftSeason {
         }
     }
 
-    private static String decode(final String s) {
+    static String decode(final String s) {
         try {
             return URLDecoder.decode(s, "UTF-8");
         } catch (final java.io.UnsupportedEncodingException | IllegalArgumentException e) {

@@ -362,6 +362,21 @@ public final class NeoSettings {
                 ? forced : get(ARCHENEMY_WHO, "me"));
     }
 
+    /**
+     * <b>La mano asomando por abajo, como en Arena</b> (GitHub #9, 28-12-2026).
+     * Apagado de fabrica. {@code -Dneo.handPeek=true} lo fuerza.
+     * Ver {@code forge.neo.ui.HandFan}.
+     */
+    public static final String HAND_PEEK = "handPeek";
+
+    public static boolean handPeek() {
+        final String forced = System.getProperty("neo.handPeek");
+        if (forced != null && !forced.isEmpty()) {
+            return Boolean.parseBoolean(forced);
+        }
+        return getBool(HAND_PEEK, false);
+    }
+
     public static boolean handFan() {
         final String forced = System.getProperty("neo.handFan");
         if (forced != null && !forced.isEmpty()) {
@@ -696,6 +711,18 @@ public final class NeoSettings {
      * encoge hasta desaparecer cuando el stack lo necesita.
      */
     public static final String HOVER_DETAIL = "hoverDetail";
+
+    /**
+     * En ese panel, solo el dibujo de la carta y debajo el texto de reglas mas
+     * grande, en vez de la carta entera (GitHub #9, 28-12-2026: <i>"card text is
+     * also too small to be readable there"</i>, la letra impresa). Apagado de
+     * fabrica. {@code -Dneo.hoverDetailText=true} lo fuerza.
+     */
+    public static final String HOVER_DETAIL_TEXT = "hoverDetailText";
+
+    public static boolean hoverDetailText() {
+        return Boolean.getBoolean("neo.hoverDetailText") || getBool(HOVER_DETAIL_TEXT, false);
+    }
 
     /**
      * A que tamanyo se bajan las imagenes de Scryfall: normal, large o png (solo
@@ -1401,6 +1428,13 @@ public final class NeoSettings {
      * con "Pararse cuando pasa algo importante" apagado: encendido ya para.
      */
     public static final String STOP_AT_MAIN = "stopAtMain";
+
+    /**
+     * Pasar la prioridad siempre, tambien pudiendo responder, y pararse solo en
+     * la primera fase principal y mientras se mantiene un boton. Discord,
+     * 28-12-2026. <b>Apagado</b> de fabrica. Ver {@code forge.neo.match.HoldPriority}.
+     */
+    public static final String HOLD_PRIORITY = "holdPriority";
 
     /**
      * Que los disparos de TUS reliquias de Ascenso se resuelvan solos.

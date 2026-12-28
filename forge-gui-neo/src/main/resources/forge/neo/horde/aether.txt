@@ -1,0 +1,27 @@
+# Hecha por ShekelLord: https://against-the-horde.com/deck/62zycMcQrgGClQoJkYEe
+face: Pia Nalaar
+author: ShekelLord
+token: 15 c_2_2_a_construct
+token: 30 c_1_1_a_servo
+token: 20 c_1_1_a_thopter_flying
+card: 1 Angel of Invention
+card: 3 Chief of the Foundry
+card: 1 Cultivator of Blades
+card: 4 Eager Construct
+card: 1 Experimental Aviator
+card: 1 Kambal, Consul of Allocation
+card: 1 Marionette Master
+card: 2 Master Trinketeer
+card: 2 Master of Etherium
+card: 2 Maverick Thopterist
+card: 4 Ornithopter
+card: 1 Pia Nalaar
+card: 1 Reckless Fireweaver
+card: 2 Visionary Augmenter
+card: 1 Weaponcraft Enthusiast
+card: 2 Whirler Rogue
+card: 1 Tempered Steel
+card: 1 Engineered Might
+card: 2 Inspired Charge
+card: 1 Servo Exhibition
+card: 1 Wake the Past

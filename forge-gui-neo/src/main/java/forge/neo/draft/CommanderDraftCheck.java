@@ -102,6 +102,17 @@ public final class CommanderDraftCheck {
         editor.removeCommander(chosen);
         check(editor.getDeck().get(DeckSection.Sideboard).count(chosen) == before,
                 "vuelve a la banda al quitarlo");
+        // Con dos copias en el mazo, la que sobra vuelve a tus cartas: se perdia.
+        // A mano: cuantas tienes se cuenta al abrir el editor, y solo tocaria una.
+        editor.getDeck().get(DeckSection.Sideboard).remove(chosen, before);
+        editor.getDeck().getMain().add(chosen, 2);
+        editor.setCommander(chosen);
+        check(editor.getDeck().get(DeckSection.Sideboard).count(chosen) == 1
+                        && editor.getDeck().getMain().count(chosen) == 0,
+                "de dos copias en el mazo, la que no es comandante vuelve a la banda");
+        editor.removeCommander(chosen);
+        check(editor.getDeck().get(DeckSection.Sideboard).count(chosen) == 2, "y al quitarlo siguen las dos");
+        editor.getDeck().get(DeckSection.Sideboard).remove(chosen, 2 - before);
         editor.setCommander(chosen);
 
         // 4. Sesenta cartas en su identidad.

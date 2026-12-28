@@ -2,6 +2,8 @@ package forge.neo.platform;
 
 import java.util.List;
 
+import forge.neo.NeoApp;
+
 import javafx.geometry.Rectangle2D;
 
 /** En que monitor se abre (WindowSpot), sin monitores: solo la cuenta. */
@@ -26,6 +28,20 @@ public final class WindowSpotCheck {
                 List.of(main, new Rectangle2D(-1920, 0, 1920, 1080)), WindowSpot.write(left)) == 1);
         check("un ajuste estropeado no rompe nada", WindowSpot.pick(two, "a,b,c,d") == -1
                 && WindowSpot.pick(two, "1,2") == -1);
+        // Medir la ventana en vez del monitor: solo en los muy anchos (NeoApp.partOfWideScreen).
+        for (final double[] m : new double[][] {{1366, 728}, {1920, 1080}, {1920, 1032}, {1920, 1160}, {2560, 1392},
+                {3840, 2112}, {1280, 752}, {1728, 1079}, {1080, 1872}}) {
+            check(String.format("monitor normal de %.0fx%.0f: se mide el monitor, este como este la ventana", m[0], m[1]),
+                    !NeoApp.partOfWideScreen(m[0] / 2, m[1], m[0], m[1])
+                            && !NeoApp.partOfWideScreen(m[0], m[1] - 31, m[0], m[1])
+                            && !NeoApp.partOfWideScreen(900, 600, m[0], m[1]));
+        }
+        for (final double[] m : new double[][] {{5120, 1392}, {3440, 1392}, {2560, 1032}, {3840, 1032}}) {
+            check(String.format("muy ancho de %.0fx%.0f: maximizada, el monitor; en un trozo, la ventana", m[0], m[1]),
+                    !NeoApp.partOfWideScreen(m[0], m[1] - 31, m[0], m[1])
+                            && NeoApp.partOfWideScreen(m[0] / 3, m[1] - 31, m[0], m[1])
+                            && NeoApp.partOfWideScreen(m[0] / 2, m[1] - 31, m[0], m[1]));
+        }
         System.out.printf("%d bien, %d mal%n", good, bad);
         System.exit(bad == 0 ? 0 : 1);
     }

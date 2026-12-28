@@ -218,6 +218,27 @@ public class CardNode extends StackPane {
      */
     public static final String ART_ONLY = "tableArtOnly";
 
+    /**
+     * Si {@link #ART_ONLY} vale tambien en la mano. Encendido de fabrica: es lo
+     * que hacia el ajuste desde el 17-12-2026, y a quien lo tuviera puesto no le
+     * cambia nada. Se puede apagar desde el 28-12-2026 (GitHub #9): hay quien
+     * quiere la mesa limpia y la mano con la carta entera.
+     * {@code -Dneo.handArtOnly=false} lo fuerza.
+     */
+    public static final String ART_ONLY_HAND = "handArtOnly";
+
+    /** @see #ART_ONLY_HAND */
+    public static boolean artOnlyInHand() {
+        // Asomando por abajo, la mano va con la carta entera: el nombre y el
+        // coste de «solo el arte» van abajo, en la mitad que no se ve.
+        if (forge.neo.NeoSettings.handPeek()) {
+            return false;
+        }
+        final String forced = System.getProperty("neo.handArtOnly");
+        return forced != null && !forced.isEmpty() ? Boolean.parseBoolean(forced)
+                : forge.neo.NeoSettings.getBool(ART_ONLY_HAND, true);
+    }
+
     /** Si este nodo es de la mesa y puede ir con solo el arte. Ver {@link #ART_ONLY}. */
     private boolean artOnlyEligible;
 
@@ -448,6 +469,58 @@ public class CardNode extends StackPane {
      * justo el fallo que hacia que un aura se viera "solo un poquito".
      */
     private double baseViewOrder;
+
+    /**
+     * La mano que asoma por abajo ({@code HandFan}, {@code NeoSettings.HAND_PEEK}):
+     * lo que sube la carta con el raton encima para verse entera, a que aumento, y
+     * a que franja responde. 0 es una carta normal, y todo esto no hace nada.
+     */
+    private double raise;
+    private double raiseZoom = 1;
+    private double raiseStripLeft;
+    private double raiseStripRight;
+    /** Cuanto de la carta queda fuera de la pantalla en reposo. */
+    private double hiddenBelow;
+
+    /**
+     * Pone (o quita, con {@code up} 0) el gesto de la mano que asoma.
+     *
+     * <p>La franja es el trozo de carta que NO tapa la vecina, en coordenadas de
+     * la carta: con las cartas muy solapadas, reteniendo el raton en la carta
+     * entera la de al lado no se podria alcanzar. Y en cuanto el raton sube por
+     * encima de la mano la carta baja, o no habria forma de llegar a la barra
+     * del jugador, que queda debajo de ella.
+     */
+    public void setRaise(final double up, final double zoom, final double stripLeft,
+                         final double stripRight, final double hidden) {
+        if (lifted && up > 0 && (Math.abs(raise - up) > 0.5 || Math.abs(raiseZoom - zoom) > 0.001)) {
+            // La mano se ha repartido (has robado, ha cambiado la ventana) con
+            // esta levantada: que no se quede a la altura de antes.
+            setScaleX(zoom);
+            setScaleY(zoom);
+            setTranslateY(baseTranslateY - up);
+        }
+        raise = up;
+        raiseZoom = zoom;
+        raiseStripLeft = stripLeft;
+        raiseStripRight = stripRight;
+        if (hiddenBelow != hidden) {
+            hiddenBelow = hidden;
+            // Lo que se lanza desde el cementerio no va desvaido: solapado, se
+            // veria la carta de debajo a traves. Lo dice su rotulo.
+            pseudoClassStateChanged(PEEKING, hidden > 0);
+            bigCostShown = null;
+            placeStatusTags();
+            showBigCost();
+        }
+    }
+
+    private static final javafx.css.PseudoClass PEEKING = javafx.css.PseudoClass.getPseudoClass("peeking");
+
+    /** El lado de cada simbolo del coste grande: menos en la mano que asoma, que la carta es mayor. */
+    private double bigCostPx() {
+        return getCardWidth() * (hiddenBelow > 0 ? 0.13 : BIG_COST_SIZE);
+    }
 
     public CardNode(final double width) {
         // Arabe (de derecha a izquierda): esto se dibuja como siempre. Ver Rtl.
@@ -884,13 +957,11 @@ public class CardNode extends StackPane {
         if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) {
             return null;
         }
-        final double iw = img.getWidth();
-        final double ih = img.getHeight();
-        final boolean crop = iw > ih;
-        final double x = crop ? 0 : iw * 0.072;
-        final double y = crop ? 0 : ih * 0.16;
-        final double rw = crop ? iw : iw * (0.93 - 0.072);
-        final double rh = crop ? ih : ih * (0.552 - 0.16);
+        final javafx.geometry.Rectangle2D box = artBox(img);
+        final double x = box.getMinX();
+        final double y = box.getMinY();
+        final double rw = box.getWidth();
+        final double rh = box.getHeight();
         final double shape = 1 / ASPECT;
         if (rw / rh > shape) {
             final double nw = rh * shape;
@@ -898,6 +969,15 @@ public class CardNode extends StackPane {
         }
         final double nh = rw / shape;
         return new javafx.geometry.Rectangle2D(x, y + (rh - nh) / 2, rw, nh);
+    }
+
+    /** El recuadro del dibujo ENTERO, en pixeles de la imagen. De aqui recorta {@link #artWindow}. */
+    public static javafx.geometry.Rectangle2D artBox(final Image img) {
+        final double iw = img.getWidth();
+        final double ih = img.getHeight();
+        return iw > ih ? new javafx.geometry.Rectangle2D(0, 0, iw, ih)
+                : new javafx.geometry.Rectangle2D(iw * 0.072, ih * 0.16,
+                        iw * (0.93 - 0.072), ih * (0.552 - 0.16));
     }
 
     /**
@@ -929,7 +1009,20 @@ public class CardNode extends StackPane {
     private boolean wantsArtOnly(final CardStateView st, final boolean hasArt) {
         if (!artOnlyEligible || !hasArt || card == null || st == null
                 || !handCard && card.getZone() != ZoneType.Battlefield || card.isFaceDown()
-                || !(Boolean.getBoolean("neo.artOnly") || forge.neo.NeoSettings.getBool(ART_ONLY, false))) {
+                || !(Boolean.getBoolean("neo.artOnly") || forge.neo.NeoSettings.getBool(ART_ONLY, false))
+                || handCard && !artOnlyInHand()) {
+            return false;
+        }
+        return hasPlainFrame(card, st);
+    }
+
+    /**
+     * Si el dibujo de esta carta esta donde el marco normal, que es donde lo
+     * busca {@link #artWindow}. Tambien lo pregunta el panel de detalle con
+     * «el arte y el texto» ({@code CardDetailPanel.setArtAndText}).
+     */
+    public static boolean hasPlainFrame(final CardView card, final CardStateView st) {
+        if (card == null || st == null || card.isFaceDown()) {
             return false;
         }
         final forge.card.CardTypeView t = st.getType();
@@ -1025,8 +1118,8 @@ public class CardNode extends StackPane {
         hintTag.setMaxWidth(w * 0.86);
         for (final javafx.scene.Node n : bigCost.getChildren()) {
             if (n instanceof javafx.scene.image.ImageView iv) {
-                iv.setFitWidth(w * BIG_COST_SIZE);
-                iv.setFitHeight(w * BIG_COST_SIZE);
+                iv.setFitWidth(bigCostPx());
+                iv.setFitHeight(bigCostPx());
             }
         }
         final javafx.scene.Node clock = ((javafx.scene.Group) sickTag.getGraphic()).getChildren().get(0);
@@ -2019,12 +2112,14 @@ public class CardNode extends StackPane {
         StackPane.setMargin(statusTags, new javafx.geometry.Insets(0, 0, bottom, w * 0.035));
         // Lo de abajo en la mano (coste en grande, de que zona viene y el aviso
         // del coste), por encima de la tira del nombre y sin pisarse.
-        final boolean strip = artName.isVisible();
-        StackPane.setMargin(bigCost, new javafx.geometry.Insets(0, 0, strip ? bottom : w * 0.05, w * 0.04));
+        // Y en la mano que asoma, por encima de lo que queda fuera de la pantalla.
+        final boolean strip = artName.isVisible() || hiddenBelow > 0;
+        final double floor = hiddenBelow > 0 ? hiddenBelow + w * 0.05 : bottom;
+        StackPane.setMargin(bigCost, new javafx.geometry.Insets(0, 0, strip ? floor : w * 0.05, w * 0.04));
         StackPane.setMargin(originTag, new javafx.geometry.Insets(0, 0,
-                strip ? bottom + w * (BIG_COST_SIZE + 0.03) : w * 0.06, 0));
+                strip ? floor + w * (BIG_COST_SIZE + 0.03) : w * 0.06, 0));
         StackPane.setMargin(hintTag, new javafx.geometry.Insets(0, 0,
-                strip ? bottom + w * (BIG_COST_SIZE + 0.17) : w * 0.2, 0));
+                strip ? floor + w * (BIG_COST_SIZE + 0.17) : w * 0.2, 0));
     }
 
     private void refreshKeywords() {
@@ -2626,14 +2721,19 @@ public class CardNode extends StackPane {
 
     /** Solo se rehace si cambia: la mano se repinta en cada aviso del motor. */
     private void showBigCost() {
-        final String want = bigCostAlways || artOnly ? bigCostText : null;
+        // Asomando se solapan mas, y el coste impreso (arriba a la derecha) lo
+        // tapa la de al lado.
+        final String want = bigCostAlways || artOnly || hiddenBelow > 0 ? bigCostText : null;
         if (java.util.Objects.equals(want, bigCostShown)) {
+            if (hiddenBelow > 0) {
+                bigCost.setVisible(want != null && !(lifted && !bigCostAlways));
+            }
             return;
         }
         bigCostShown = want;
         bigCost.getChildren().clear();
         if (want != null) {
-            final double size = getCardWidth() * BIG_COST_SIZE;
+            final double size = bigCostPx();
             for (final ManaSymbols.Piece p : ManaSymbols.split(want)) {
                 final javafx.scene.image.Image icon = p.symbol == null ? null : forge.neo.ui.ManaIcons.icon(p.symbol);
                 if (icon != null) {
@@ -2645,7 +2745,8 @@ public class CardNode extends StackPane {
                 }
             }
         }
-        bigCost.setVisible(!bigCost.getChildren().isEmpty());
+        // Levantada se ve entera, con su coste impreso.
+        bigCost.setVisible(!bigCost.getChildren().isEmpty() && !(raise > 0 && lifted && !bigCostAlways));
     }
 
     public void setOrigin(final String zone) {
@@ -2723,6 +2824,11 @@ public class CardNode extends StackPane {
         final double h = getHeight();
         if (w <= 0 || h <= 0) {
             return null;
+        }
+        if (raise > 0) {
+            // Un poco por arriba tambien: inclinada, la esquina sube del sitio.
+            return new javafx.geometry.BoundingBox(getLayoutX() + raiseStripLeft, getLayoutY() - w * 0.05,
+                    raiseStripRight - raiseStripLeft, h);
         }
         double bw = w;
         double bh = h;
@@ -2891,8 +2997,13 @@ public class CardNode extends StackPane {
         // pasar el raton por encima es justo el gesto de "ensenyamela".
         setViewOrder(Math.min(baseViewOrder, 0) - 1);
         setEffect(lift);
-        final double zoom = forge.neo.NeoSettings.hoverZoom();
-        final double up = hoverLift(zoom);
+        final double zoom = raise > 0 ? raiseZoom : forge.neo.NeoSettings.hoverZoom();
+        final double up = raise > 0 ? raise : hoverLift(zoom);
+        if (raise > 0) {
+            setMouseTransparent(false);
+            watchRealExit();
+            showBigCost();
+        }
         if (!animations) {
             setScaleX(zoom);
             setScaleY(zoom);
@@ -2985,7 +3096,13 @@ public class CardNode extends StackPane {
         if (lifted(lastLifted) == this) {
             lastLifted = null;
         }
+        // Mientras baja no coge el raton: tapaba la barra del jugador y a la
+        // vecina, que es a donde iba el raton.
+        final boolean falling = raise > 0 && lifted && animations;
         lifted = false;
+        if (raise > 0) {
+            showBigCost();
+        }
         liftedProp.set(false);
         setViewOrder(baseViewOrder);
         setEffect(null);
@@ -3003,6 +3120,10 @@ public class CardNode extends StackPane {
         final TranslateTransition t = new TranslateTransition(HOVER_TIME, this);
         t.setToY(baseTranslateY);
         t.setInterpolator(Interpolator.EASE_OUT);
+        if (falling) {
+            setMouseTransparent(true);
+            t.setOnFinished(e -> setMouseTransparent(false));
+        }
         t.play();
     }
 }

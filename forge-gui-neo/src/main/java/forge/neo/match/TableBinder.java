@@ -84,6 +84,13 @@ public class TableBinder {
         this.watchEnd = on;
     }
 
+    /** Si nadie de la mesa eres tu, ni el de abajo: cada uno con SU cara y SU funda (la Liga). */
+    private volatile boolean strangers;
+
+    public void setStrangers(final boolean on) {
+        this.strangers = on;
+    }
+
     public boolean wantsWatchEnd() {
         return watchEnd;
     }
@@ -634,7 +641,7 @@ public class TableBinder {
      */
     private javafx.scene.image.Image faceOf(final PlayerView p, final boolean opponent) {
         try {
-            if (!opponent) {
+            if (!opponent && !strangers) {
                 return forge.neo.look.NeoLook.currentAvatar().image();
             }
             // Un rival con una cara importada (Personalizar -> Rivales): el
@@ -721,7 +728,7 @@ public class TableBinder {
      */
     private javafx.scene.image.Image sleeveOf(final PlayerView p, final boolean opponent) {
         try {
-            if (!opponent) {
+            if (!opponent && !strangers) {
                 // La del MAZO con el que juegas, si lleva una; si no, la tuya
                 // de Personalizar. Ver NeoLook.sleeveAtTable().
                 return forge.neo.look.NeoLook.sleeveAtTable().image();

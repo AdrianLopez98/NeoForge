@@ -22,14 +22,25 @@ public final class AscentCodeButton {
 
     /** El boton, o {@code null} si la run no tiene codigo (las de antes de que existiera). */
     public static Button of(final String code) {
+        return of(code, "ascent-button", false);
+    }
+
+    /**
+     * El mismo, para el codigo de un draft ({@link forge.neo.draft.DraftSeed}),
+     * que se ensenya fuera del pergamino. {@code small}: solo las ocho letras de
+     * la semilla, donde no cabe entero; se copia entero igual.
+     */
+    public static Button of(final String code, final String style, final boolean small) {
         if (code == null || code.isEmpty()) {
             return null;
         }
-        final String label = NeoText.get("ascent.seed.codeButton",
-                forge.neo.ascent.AscentPoolPresets.shownCode(code));
+        final String label = NeoText.get("ascent.seed.codeButton", small
+                ? code.substring(Math.max(0, code.length() - 9))
+                : forge.neo.ascent.AscentPoolPresets.shownCode(code));
         final Button b = new Button(label);
         b.setId("ascent-code");
-        b.getStyleClass().add("ascent-button");
+        b.getStyleClass().add(style);
+        b.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         b.setTooltip(new Tooltip(NeoText.get("ascent.seed.copyHint")));
         final PauseTransition back = new PauseTransition(Duration.millis(1500));
         back.setOnFinished(e -> b.setText(label));

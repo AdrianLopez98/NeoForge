@@ -90,7 +90,10 @@ public final class HordeBattle implements NeoGame.Seating {
 
     private final Horde horde;
     private final Level level;
-    private final Life life;
+    /** Con cuantas vidas empieza cada superviviente. */
+    private final int life;
+    /** Lo que lleva de mas el jugador en la zona de mando: sus reliquias de Ascenso. */
+    private final List<PaperCard> relics;
     private final NeoFormat format;
     private final String name;
     private final Map<String, String> tokens;
@@ -119,18 +122,43 @@ public final class HordeBattle implements NeoGame.Seating {
      */
     public HordeBattle(final Horde horde, final Level level, final Size size, final Life life, final NeoFormat format,
                        final String name, final Random random, final List<Deck> allies) {
+        this(horde, level, level.setupTurns, cards(size, allies.size() + 1), life.points, format, name, random, allies,
+                Collections.<PaperCard>emptyList());
+    }
+
+    /**
+     * Una horda a medida, para un combate suelto dentro de otro modo: el evento
+     * de Ascenso ({@code forge.neo.ascent.AscentHorde}). Juegas solo.
+     *
+     * @param setupTurns cuantos turnos tienes antes de que llegue
+     * @param cards      cuantas cartas trae
+     * @param relics     lo que llevas tu en la zona de mando
+     */
+    public static HordeBattle raid(final Horde horde, final int setupTurns, final int cards, final int life,
+                                   final NeoFormat format, final String name, final Random random,
+                                   final List<PaperCard> relics) {
+        return new HordeBattle(horde, Level.NORMAL, setupTurns, cards, life, format, name, random,
+                Collections.<Deck>emptyList(), relics);
+    }
+
+    private HordeBattle(final Horde horde, final Level level, final int setupTurns, final int cards, final int life,
+                        final NeoFormat format, final String name, final Random random, final List<Deck> allies,
+                        final List<PaperCard> relics) {
         if (allies.size() > MAX_ALLIES) {
             throw new IllegalArgumentException("como mucho " + MAX_ALLIES + " aliados: " + allies.size());
         }
-        this.horde = horde;
+        // Las de un tipo de criatura estrenan lista aqui; las demas, la de siempre.
+        this.horde = horde.rolled(random);
         this.level = level;
         this.life = life;
         this.format = format;
         this.name = name;
         this.allies = new ArrayList<>(allies);
-        this.tokens = HordeCards.tokenNames(horde);
-        this.controller = HordeCards.controller(name, level.setupTurns, survivors(), tokens, HordeFace.rulesKey(horde));
-        this.deck = buildDeck(cards(size, survivors()), random);
+        this.relics = new ArrayList<>(relics);
+        this.tokens = HordeCards.tokenNames(this.horde);
+        this.controller = HordeCards.controller(name, setupTurns, survivors(), tokens,
+                HordeFace.rulesKey(this.horde));
+        this.deck = buildDeck(cards, random);
     }
 
     /**
@@ -196,7 +224,7 @@ public final class HordeBattle implements NeoGame.Seating {
     /** La carta de reglas de cada horda y una de las del primer turno: para la maqueta y el comprobador. */
     public static List<PaperCard> rulesCards() {
         final List<PaperCard> out = new ArrayList<>();
-        for (final Horde h : Horde.all()) {
+        for (final Horde h : Horde.everything()) {
             out.add(HordeCards.controller(forge.neo.NeoText.get("horde.name." + h.getId()), Level.NORMAL.setupTurns, 1,
                     HordeCards.tokenNames(h), HordeFace.rulesKey(h)));
         }
@@ -290,6 +318,9 @@ public final class HordeBattle implements NeoGame.Seating {
         // Solo tu: con esta carta el motor te da el primer turno, y luego van
         // tus aliados en el orden en que se sientan.
         p.addExtraCardsInCommandZone(Collections.<IPaperCard>singletonList(HordeCards.firstTurn(HordeFace.firstTurnKey(horde))));
+        if (!relics.isEmpty()) {
+            p.addExtraCardsInCommandZone(new ArrayList<IPaperCard>(relics));
+        }
         return p;
     }
 
@@ -305,7 +336,7 @@ public final class HordeBattle implements NeoGame.Seating {
     /** Un superviviente: tu o un aliado, con las vidas elegidas y, si hay aliados, en tu equipo. */
     private RegisteredPlayer survivor(final Deck d, final int seats) {
         final RegisteredPlayer p = format.register(d, seats);
-        p.setStartingLife(life.points);
+        p.setStartingLife(life);
         if (!allies.isEmpty()) {
             p.setTeamNumber(SURVIVORS_TEAM);
         }
@@ -336,7 +367,7 @@ public final class HordeBattle implements NeoGame.Seating {
      * el primer turno.
      */
     public void dressSurvivor(final RegisteredPlayer p, final boolean first) {
-        p.setStartingLife(life.points);
+        p.setStartingLife(life);
         if (!allies.isEmpty()) {
             p.setTeamNumber(SURVIVORS_TEAM);
         }

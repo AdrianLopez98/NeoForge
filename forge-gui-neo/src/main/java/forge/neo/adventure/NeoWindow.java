@@ -8,6 +8,7 @@ import forge.gui.interfaces.IGuiBase;
 import forge.neo.NeoSettings;
 import forge.neo.card.CardImages;
 import forge.neo.card.CardNode;
+import forge.neo.platform.NeoOs;
 import forge.neo.ui.DeckBuilderScreen;
 import forge.neo.ui.TableScreen;
 import forge.neo.ui.UiScale;
@@ -42,7 +43,7 @@ final class NeoWindow {
     private static IGuiBase adventureGui;
     private static Lwjgl3Window adventureWindow;
 
-    /** Area util de la ventana del Adventure, en pixeles de pantalla. */
+    /** Area util de la ventana del Adventure, en unidades de GLFW (ver WindowUnits). */
     private static volatile int[] adventureClient;
     private static volatile boolean adventureMaximized;
     /** El Adventure estaba en pantalla completa: la nuestra sale igual, y al volver el suyo tambien. */
@@ -93,7 +94,16 @@ final class NeoWindow {
                 if (window != null) {
                     try {
                         final Lwjgl3Graphics g = (Lwjgl3Graphics) Gdx.graphics;
-                        if (full) {
+                        if (full && NeoOs.MAC) {
+                            // Alli no hay sin bordes (WindowPlacement.place): solo
+                            // llega aqui si lo pide SU ajuste, y vuelve en el modo en
+                            // que lo abrio su lanzador. Al perder el foco se minimiza sola.
+                            window.setVisible(true);
+                            if (GLFW.glfwGetWindowAttrib(window.getWindowHandle(),
+                                    GLFW.GLFW_ICONIFIED) == GLFW.GLFW_TRUE) {
+                                window.restoreWindow();
+                            }
+                        } else if (full) {
                             // Sin bordes, nunca exclusiva: ver
                             // WindowPlacement.enterBorderless.
                             window.setVisible(true);
@@ -145,6 +155,9 @@ final class NeoWindow {
             }
             forge.neo.platform.NeoFonts.apply(scene);
             forge.neo.ui.ComboSearch.install(scene);
+            // Ctrl+clic es el clic derecho en un Mac, como en NeoApp: sin esto
+            // aqui jugaria la carta. Fuera de un Mac no hace nada.
+            NeoOs.installMacMouse(scene);
             scene.heightProperty().addListener((o, was, is) -> applyScale());
             // Cuando llegan imagenes de Scryfall, repintar lo que se vea. Lo pone
             // NeoApp en la ventana normal; sin esto aqui las cartas se quedaban
@@ -226,7 +239,7 @@ final class NeoWindow {
             stage.show();
             return;
         }
-        final double s = Screen.getPrimary().getOutputScaleX();
+        final double s = WindowUnits.scale(Screen.getPrimary().getOutputScaleX());
         stage.setMaximized(false);
         stage.setOpacity(0);
         stage.show();
@@ -241,9 +254,9 @@ final class NeoWindow {
         stage.setOpacity(1);
     }
 
-    /** Area util de nuestra ventana, en pixeles de pantalla. */
+    /** Area util de nuestra ventana, en unidades de GLFW (ver WindowUnits). */
     private static int[] stageClient() {
-        final double s = Screen.getPrimary().getOutputScaleX();
+        final double s = WindowUnits.scale(Screen.getPrimary().getOutputScaleX());
         return new int[] {(int) Math.round((stage.getX() + scene.getX()) * s),
                 (int) Math.round((stage.getY() + scene.getY()) * s),
                 (int) Math.round(scene.getWidth() * s), (int) Math.round(scene.getHeight() * s)};

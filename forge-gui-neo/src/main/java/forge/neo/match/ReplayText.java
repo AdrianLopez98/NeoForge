@@ -18,13 +18,27 @@ import forge.neo.NeoText;
 public final class ReplayText {
 
     private static final Pattern SPEED = Pattern.compile("Speed (\\d+)x");
+    /** Mirando a dos IAs (InputPlaybackControl): el mismo boton, dicho de otra manera. */
+    private static final Pattern WATCH_SPEED = Pattern.compile("(1/3|\\d+)x speed");
+    /** El aviso de ese mando, escrito en ingles dentro de Forge. */
+    private static final Pattern WATCH_TURN = Pattern.compile("Turn \\d+ \\(.*\\)");
     private static final Pattern PLAYING = Pattern.compile("Replaying Speed (\\d+)x\\.?");
     private static final Pattern PAUSED = Pattern.compile("Replay paused\\. Speed (\\d+)x\\.?");
 
     private ReplayText() {
     }
 
-    /** Un boton: Pause, Resume, Close o "Speed Nx". */
+    /** Si estos botones son la pausa y la velocidad de mirar a dos IAs. */
+    public static boolean isWatchButtons(final String okLabel) {
+        return "Pause".equals(okLabel) || "Resume".equals(okLabel);
+    }
+
+    /** Si el aviso es el de cada turno de mirar a dos IAs: se cambia por el nuestro. */
+    public static boolean isWatchTurn(final String message) {
+        return message != null && WATCH_TURN.matcher(message.trim()).matches();
+    }
+
+    /** Un boton: Pause, Resume, Close, Step, "Speed Nx" o "Nx speed". */
     public static String label(final String label) {
         if (label == null) {
             return null;
@@ -37,8 +51,13 @@ public final class ReplayText {
                 return NeoText.get("replay.resume");
             case "Close":
                 return NeoText.get("replay.close");
+            case "Step":
+                return NeoText.get("macro.step");
             default:
-                final Matcher m = SPEED.matcher(l);
+                Matcher m = SPEED.matcher(l);
+                if (!m.matches()) {
+                    m = WATCH_SPEED.matcher(l);
+                }
                 return m.matches() ? NeoText.get("replay.speed", m.group(1)) : label;
         }
     }

@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 /**
  * Una horda: de que fichas y de que cartas se hace su biblioteca.
@@ -28,16 +29,28 @@ import java.util.Map;
 public final class Horde {
 
     private static final String DIR = "/forge/neo/horde/";
+    /** Lo que suma cada lista. */
+    private static final int LIST = 100;
 
     /** Las que trae el juego, en el orden en que salen: la de toda la vida, primero. */
     private static final List<String> IDS = Collections.unmodifiableList(Arrays.asList(
             "zombies", "goblins", "minotaurs", "humans", "beasts",
             "dinosaurs", "slivers", "phyrexians", "eldrazi"));
 
+    /** Las hechas por jugadores: su lista, retocada lo justo para nuestras reglas, y su nombre. */
+    private static final List<String> COMMUNITY_IDS = Collections.unmodifiableList(Arrays.asList(
+            "darkelves", "aether", "horses", "frogs", "infectious", "oozes"));
+
     private static List<Horde> all;
+    private static List<Horde> community;
+    private static List<Horde> tribes;
 
     private final String id;
     private String face;
+    /** Quien hizo la lista, o null en las nuestras. */
+    private String author;
+    /** El tipo de criatura en las que se sortean en cada partida; null en las de lista fija. */
+    private String tribe;
     private final Map<String, Integer> tokens = new LinkedHashMap<>();
     private final Map<String, Integer> cards = new LinkedHashMap<>();
 
@@ -57,14 +70,102 @@ public final class Horde {
         return all;
     }
 
-    /** La de ese identificador, o la primera si no existe (un ajuste viejo). */
-    public static Horde byId(final String id) {
-        for (final Horde h : all()) {
+    /** Las hechas por jugadores (against-the-horde.com), con su autor en {@link #getAuthor}. */
+    public static synchronized List<Horde> community() {
+        if (community == null) {
+            final List<Horde> out = new ArrayList<>();
+            for (final String id : COMMUNITY_IDS) {
+                out.add(read(id));
+            }
+            community = Collections.unmodifiableList(out);
+        }
+        return community;
+    }
+
+    /** Las de un tipo de criatura, con la lista nueva en cada partida ({@link #rolled}). */
+    public static synchronized List<Horde> tribes() {
+        if (tribes == null) {
+            tribes = Collections.unmodifiableList(readTribes());
+        }
+        return tribes;
+    }
+
+    /**
+     * Las tres clases seguidas. {@link #all} sigue siendo solo las nueve de
+     * siempre: es lo que cabe en la fila de la pantalla, y de ahi salen la
+     * "horda al azar" de la sala y las medidas de la dificultad.
+     */
+    public static List<Horde> everything() {
+        final List<Horde> out = new ArrayList<>(all());
+        out.addAll(tribes());
+        out.addAll(community());
+        return Collections.unmodifiableList(out);
+    }
+
+    /** La de ese identificador, o null si no existe. */
+    public static Horde find(final String id) {
+        for (final Horde h : everything()) {
             if (h.id.equals(id)) {
                 return h;
             }
         }
-        return all().get(0);
+        return null;
+    }
+
+    /** La de ese identificador, o la primera si no existe (un ajuste viejo). */
+    public static Horde byId(final String id) {
+        final Horde h = find(id);
+        return h == null ? all().get(0) : h;
+    }
+
+    private static List<Horde> readTribes() {
+        final List<Horde> out = new ArrayList<>();
+        final InputStream in = Horde.class.getResourceAsStream(DIR + "tribes.txt");
+        if (in == null) {
+            throw new IllegalStateException("no estan las hordas por criatura");
+        }
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+                final String[] part = line.split("\\|");
+                final Horde h = new Horde(part[0].trim());
+                h.tribe = part[1].trim();
+                h.face = part[2].trim();
+                for (final String token : part[3].split(",")) {
+                    h.count(h.tokens, token.trim());
+                }
+                out.add(h);
+            }
+        } catch (final IOException e) {
+            throw new IllegalStateException("no se han podido leer las hordas por criatura", e);
+        }
+        return out;
+    }
+
+    /** Apunta "55 b_2_2_zombie". */
+    private void count(final Map<String, Integer> where, final String value) {
+        final int space = value.indexOf(' ');
+        where.merge(value.substring(space + 1).trim(), Integer.parseInt(value.substring(0, space)), Integer::sum);
+    }
+
+    /**
+     * La horda que se juega: ella misma, o si es de un tipo de criatura, una
+     * nueva con cartas sorteadas. Recorre el catalogo: en el hilo del motor.
+     */
+    public Horde rolled(final Random random) {
+        if (tribe == null || !cards.isEmpty()) {
+            return this;
+        }
+        final Horde h = new Horde(id);
+        h.face = face;
+        h.tribe = tribe;
+        h.tokens.putAll(tokens);
+        h.cards.putAll(HordeTribe.cards(tribe, LIST - tokenCount(), random));
+        return h;
     }
 
     private static Horde read(final String id) {
@@ -87,10 +188,11 @@ public final class Horde {
                     h.face = value;
                     continue;
                 }
-                final int space = value.indexOf(' ');
-                final int n = Integer.parseInt(value.substring(0, space));
-                final String what = value.substring(space + 1).trim();
-                ("token".equals(key) ? h.tokens : h.cards).merge(what, n, Integer::sum);
+                if ("author".equals(key)) {
+                    h.author = value;
+                    continue;
+                }
+                h.count("token".equals(key) ? h.tokens : h.cards, value);
             }
         } catch (final IOException e) {
             throw new IllegalStateException("no se ha podido leer la horda " + id, e);
@@ -105,6 +207,16 @@ public final class Horde {
     /** El nombre de la carta que la representa. */
     public String getFace() {
         return face;
+    }
+
+    /** Quien hizo la lista, o null si es nuestra. */
+    public String getAuthor() {
+        return author;
+    }
+
+    /** Si su lista se sortea en cada partida. */
+    public boolean isRandom() {
+        return tribe != null;
     }
 
     /** Guion de ficha de Forge -> cuantas. */

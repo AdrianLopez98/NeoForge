@@ -666,7 +666,7 @@ public final class AscentSeed {
     }
 
     /** Lo contrario de {@link #seedText}; {@code null} si no son ocho letras validas. */
-    static Long seedOf(final String text) {
+    public static Long seedOf(final String text) {
         if (text == null || text.length() != 8) {
             return null;
         }
@@ -726,13 +726,13 @@ public final class AscentSeed {
         return out;
     }
 
-    static String currentVersion() {
+    public static String currentVersion() {
         final String v = forge.neo.NeoVersion.neoVersion();
         return v == null || v.isEmpty() ? "?" : v;
     }
 
     /** FNV-1a de 64 bits: igual en cualquier maquina, que es lo unico que importa aqui. */
-    static long fnv64(final String s) {
+    public static long fnv64(final String s) {
         long h = 0xcbf29ce484222325L;
         for (final byte b : s.getBytes(StandardCharsets.UTF_8)) {
             h ^= (b & 0xff);

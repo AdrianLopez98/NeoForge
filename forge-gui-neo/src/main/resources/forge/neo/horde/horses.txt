@@ -1,0 +1,22 @@
+# Hecha por ForsakenM: https://against-the-horde.com/deck/RgRnwIz4fmTw7paF7VvS
+face: Crested Sunmare
+author: ForsakenM
+token: 40 w_2_2_horse_horsemanship
+token: 20 w_5_5_horse
+card: 2 Carnival Hellsteed
+card: 2 Colorstorm Stallion
+card: 3 Crested Sunmare
+card: 3 Lightning Mare
+card: 2 Loch Mare
+card: 2 Motivated Pony
+card: 3 Plague Mare
+card: 3 Shield Mare
+card: 3 Surge Mare
+card: 1 Thurid, Mare of Destiny
+card: 3 Underworld Charger
+card: 3 Vine Mare
+card: 2 Barrensteppe Siege
+card: 2 Campaign of Vengeance
+card: 2 Cathars' Crusade
+card: 2 Levitation
+card: 2 Shared Animosity

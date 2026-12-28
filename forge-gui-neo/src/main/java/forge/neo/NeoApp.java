@@ -64,12 +64,14 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     private final NeoAppTournament tournament = new NeoAppTournament(this);
     final NeoAppNet net = new NeoAppNet(this);
     private final NeoAppTutorial tutorial = new NeoAppTutorial(this);
-    private final NeoAppDraft draft = new NeoAppDraft(this);
+    final NeoAppDraft draft = new NeoAppDraft(this);
     private final NeoAppQuest questApp = new NeoAppQuest(this);
     private final NeoAppAscent ascent = new NeoAppAscent(this);
     private final NeoAppRogue rogue = new NeoAppRogue(this);
     private final NeoAppConquest conquest = new NeoAppConquest(this);
+    private final NeoAppLeague league = new NeoAppLeague(this);
     private final NeoAppHorde horde = new NeoAppHorde(this);
+    final NeoAppSeries series = new NeoAppSeries(this);
 
     /**
      * Si la partida en curso es un nodo de una run de Ascenso.
@@ -152,11 +154,18 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         // El tamano de carta sale del ancho disponible, descontando la
         // columna lateral. Asi nunca se desborda, sea cual sea la pantalla.
         // Y el tope crece con el alto, como el texto: ver UiScale.cardWidth.
-        UiScale.setScreenSize(winW, winH);
-        sideWidth = UiScale.sideWidth(winW);
-        cardWidth = UiScale.cardWidth(winW, winH);
         measuredW = winW;
         measuredH = winH;
+        // -Dneo.screen=5120x1440: con neo.win, el monitor en el que esta esa
+        // ventana (para ver una ventana en un trozo de un monitor muy ancho).
+        final String monitor = System.getProperty("neo.screen");
+        if (monitor != null) {
+            measuredW = Double.parseDouble(monitor.split("x")[0]);
+            measuredH = Double.parseDouble(monitor.split("x")[1]);
+        }
+        UiScale.setScreenSize(measuredW, measuredH);
+        sideWidth = UiScale.sideWidth(measuredW);
+        cardWidth = UiScale.cardWidth(measuredW, measuredH);
 
         // La escala que el usuario dejo guardada manda sobre la automatica.
         // Esto y las animaciones salen de NUESTRO fichero de ajustes, que no
@@ -1388,6 +1397,13 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // -Dneo.rogue.autoStart=true y sin run, empieza una (solo capturas,
             // y siempre con -Dneo.dataDir: empezar una run borra las guardadas).
             rogue.showRogue();
+        } else if (args.contains("--league")) {
+            NeoGame.setDevRig(optionOf(args, "--rig"));
+            // La Liga. Con -Dneo.league=<pantalla>, una de prueba (SIEMPRE con -Dneo.dataDir).
+            league.showMock();
+            if (args.contains("--quit-test")) {
+                quitTestLater();
+            }
         } else if (args.contains("--conquest")) {
             // Planar Conquest, igual que su casilla. Con -Dneo.conquest.autoStart=true
             // empieza una de prueba (solo capturas, SIEMPRE con -Dneo.dataDir).
@@ -1407,6 +1423,8 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // ganchos esperan el MAPA de punta a punta, y showAscent() los
             // salta directo a el (ver su comentario).
             ascent.showAscent();
+        } else if (args.contains("--series")) {
+            series.showMock();
         } else if (args.contains("--sealed")) {
             draft.showSealedSetup();
         } else if (args.contains("--tournament")) {
@@ -1537,8 +1555,13 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // --draft=DOM, de esa expansion; sin codigo, el revoltijo de todo
             // Magic, que es lo que habia y sigue valiendo para las pruebas.
             final String code = optionOf(args, "--draft");
-            draft.startNewDraft(code == null ? null
-                    : forge.model.FModel.getMagicDb().getEditions().get(code));
+            final forge.card.CardEdition of = code == null ? null
+                    : forge.model.FModel.getMagicDb().getEditions().get(code);
+            if (Boolean.getBoolean("neo.draft.commander")) {
+                draft.openDraftScreen(forge.neo.draft.NeoDraft.startCommander(of));
+            } else {
+                draft.startNewDraft(of);
+            }
         } else if (optionOf(args, "--draft-cube") != null) {
             // --draft-cube=Nombre exacto: abre sobres de ESE cubo, sin pasar
             // por el menu ni por la pantalla de eleccion.
@@ -1796,6 +1819,10 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             debug.dragTest();
         }
 
+        if (args.contains("--hand-sweep-test")) {
+            debug.handSweepTest();
+        }
+
         if (args.contains("--touch-hand-test")) {
             debug.touchHandTest();
         }
@@ -1857,6 +1884,14 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             }
         }
 
+        // -Dneo.ok.testAt=N: pulsa el OK de la barra a los N ms (mirando a dos IAs, "Pausa").
+        final long okAt = Long.getLong("neo.ok.testAt", -1L);
+        if (okAt >= 0) {
+            final PauseTransition hit = new PauseTransition(Duration.millis(okAt));
+            hit.setOnFinished(x -> System.out.println("[neo] OK de prueba: "
+                    + (table == null ? "sin mesa" : table.getActionBar().fireOkForTest())));
+            hit.play();
+        }
         // -Dneo.cancel.testAt=N: pulsa el Cancelar de la barra a los N ms (en un
         // mulligan es "Mulligan"); -Dneo.cancel.times=K, K veces, cada 4 s.
         final long cancelAt = Long.getLong("neo.cancel.testAt", -1L);
@@ -4065,6 +4100,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 return free && ui != null && ui.pressMacroPlay();
             case MACRO_NEXT:
                 return free && ui != null && ui.pauseOrStepMacro();
+            case HOLD_PRIORITY:
+                // Ya la ha cogido TableKeys.holdToStop: aqui solo se queda la tecla.
+                return forge.neo.match.HoldPriority.on();
             case SHOW_SHORTCUTS:
                 if (table.getMenuOverlay().isShowing()) {
                     return false;
@@ -4438,7 +4476,8 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             later.setOnFinished(e -> {
                 try {
                     final String[] wh = test.split("x");
-                    remeasure(Double.parseDouble(wh[0]), Double.parseDouble(wh[1]));
+                    remeasure(Double.parseDouble(wh[0]), Double.parseDouble(wh[1]),
+                            System.getProperty("neo.screen") != null);
                 } catch (final RuntimeException ex) {
                     System.err.println("neo.screenTest no valido (ANCHOxALTO): " + test);
                 }
@@ -4456,7 +4495,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             final List<Screen> under = Screen.getScreensForRectangle(cx, cy, 1, 1);
             if (!under.isEmpty()) {
                 final javafx.geometry.Rectangle2D vb = under.get(0).getVisualBounds();
-                remeasure(vb.getWidth(), vb.getHeight());
+                if (partOfWideScreen(scene.getWidth(), scene.getHeight(), vb.getWidth(), vb.getHeight())) {
+                    remeasure(scene.getWidth(), scene.getHeight(), true);
+                } else {
+                    remeasure(vb.getWidth(), vb.getHeight(), isWide(vb.getWidth(), vb.getHeight()));
+                }
                 forge.neo.platform.WindowSpot.remember(under.get(0));
             }
         });
@@ -4464,10 +4507,46 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         stage.xProperty().addListener(moved);
         stage.yProperty().addListener(moved);
         stage.outputScaleXProperty().addListener(moved);
+        // Al cambiarla de tamanyo, solo en un monitor muy ancho: en los demas se
+        // mide el monitor, como siempre, y esto no hace nada.
+        final javafx.beans.value.ChangeListener<Number> resized = (o, was, is) -> {
+            final List<Screen> here = Screen.getScreensForRectangle(stage.getX() + stage.getWidth() / 2,
+                    stage.getY() + stage.getHeight() / 2, 1, 1);
+            if (!here.isEmpty() && isWide(here.get(0).getVisualBounds().getWidth(), here.get(0).getVisualBounds().getHeight())) {
+                settle.playFromStart();
+            }
+        };
+        scene.widthProperty().addListener(resized);
+        scene.heightProperty().addListener(resized);
     }
 
-    /** Vuelve a medir para una pantalla de ese tamanyo (logico), si ha cambiado. */
-    private void remeasure(final double w, final double h) {
+    /**
+     * UNA VENTANA EN UN TROZO DE UN MONITOR MUY ANCHO (28-12-2026, ainiriand,
+     * con un 32:9 y un gestor de ventanas en Mac).
+     *
+     * <p>Las cartas se miden con el monitor, que es lo que ocupa la ventana casi
+     * siempre. En uno de 5120x1440 salian al tope aunque la ventana midiera
+     * 1700, y se comian la mesa. Ahi se mide la ventana, y otra vez cada vez que
+     * cambia. En un monitor normal, o a pantalla completa, todo sigue igual.
+     */
+    public static boolean partOfWideScreen(final double w, final double h, final double screenW, final double screenH) {
+        // No se pregunta isMaximized: en Mac, un gestor de ventanas la cambia de
+        // tamanyo sin que JavaFX se entere. A una maximizada le falta la barra
+        // de titulo y poco mas.
+        return isWide(screenW, screenH) && !(w >= screenW * 0.97 && h >= screenH * 0.9);
+    }
+
+    /** 21:9 y 32:9. Un 16:9 sin su barra de tareas se queda en 1,9. */
+    private static boolean isWide(final double screenW, final double screenH) {
+        return screenW > screenH * 2.2;
+    }
+
+    /**
+     * Vuelve a medir para una pantalla de ese tamanyo (logico), si ha cambiado.
+     *
+     * @param window monitor muy ancho: la mesa en marcha tambien cambia sus cartas
+     */
+    private void remeasure(final double w, final double h, final boolean window) {
         if (Math.abs(w - measuredW) < 1 && Math.abs(h - measuredH) < 1) {
             return;
         }
@@ -4476,6 +4555,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         UiScale.setScreenSize(w, h);
         sideWidth = UiScale.sideWidth(w);
         cardWidth = UiScale.cardWidth(w, h);
+        if (window && table != null && table.getScene() != null) {
+            table.fitCards(cardWidth);
+        }
         System.out.printf(java.util.Locale.ROOT,
                 "[pantalla] otra pantalla: %.0fx%.0f -> carta %.0f, columna %.0f%n", w, h, cardWidth, sideWidth);
         applyScale();
@@ -4552,6 +4634,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             @Override
             public void rogue() {
                 NeoApp.this.rogue.showRogue();
+            }
+
+            @Override
+            public void league() {
+                NeoApp.this.league.showStart();
             }
 
             @Override

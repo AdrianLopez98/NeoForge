@@ -40,6 +40,8 @@ public final class UpdateFlow {
     private static double fraction = -1;
     private static String version;
     private static Runnable listener;
+    /** La fila de Ajustes, que va encima del menu. Ver {@link #listenSettings}. */
+    private static Runnable settingsListener;
     private static AtomicBoolean cancel;
     private static boolean resultRead;
     private static boolean restarting;
@@ -85,6 +87,11 @@ public final class UpdateFlow {
 
     public static void listen(final Runnable r) {
         listener = r;
+    }
+
+    /** Lo mismo para la fila de "Buscar actualizaciones"; con null al cerrar Ajustes (principio 11). */
+    public static void listenSettings(final Runnable r) {
+        settingsListener = r;
     }
 
     /**
@@ -360,7 +367,16 @@ public final class UpdateFlow {
     }
 
     private static void notifyMenu() {
-        final Runnable l = listener;
+        run(listener);
+        run(settingsListener);
+    }
+
+    /** Que el menu vuelva a leer lo que se sabe (se ha buscado a mano desde Ajustes). */
+    static void refreshMenu() {
+        run(listener);
+    }
+
+    private static void run(final Runnable l) {
         if (l != null) {
             try {
                 l.run();

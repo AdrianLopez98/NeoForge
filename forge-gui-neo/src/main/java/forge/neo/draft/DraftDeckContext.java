@@ -135,6 +135,12 @@ public final class DraftDeckContext implements DeckContext {
         return card != null && freeOnly.contains(normalizedName(card.getName()));
     }
 
+    @Override
+    public boolean canPartner(final Deck deck, final PaperCard a, final PaperCard b) {
+        return commanderDraft ? CommanderDraft.canPartner(deck, a, b)
+                : DeckContext.super.canPartner(deck, a, b);
+    }
+
     public boolean isCommanderDraft() {
         return commanderDraft;
     }
@@ -284,7 +290,7 @@ public final class DraftDeckContext implements DeckContext {
     @Override
     public String getLabel() {
         if (commanderDraft) {
-            return forge.neo.NeoText.get("draft.commanderDraft");
+            return forge.neo.NeoText.get(sealed() ? "sealed.commander" : "draft.commanderDraft");
         }
         return (sealed() ? forge.neo.match.NeoFormat.SELLADO
                 : forge.neo.match.NeoFormat.DRAFT).getLabel();
@@ -428,6 +434,9 @@ public final class DraftDeckContext implements DeckContext {
         }
         final Deck deck = humanDeck();
         final String lands = deck == null ? null : landSet(deck);
+        if (deck != null && deck.getTags().contains(CommanderDraft.PARTNERS_TAG)) {
+            return CommanderAutoBuild.build(cards, commanders, lands);
+        }
         final List<PaperCard> drafted = new ArrayList<>(cards);
         try {
             final forge.gamemodes.limited.CommanderDraftDeckBuilder builder;
@@ -457,12 +466,11 @@ public final class DraftDeckContext implements DeckContext {
             if (built == null || !built.has(DeckSection.Commander) || built.get(DeckSection.Commander).isEmpty()) {
                 return null;
             }
-            // El constructor empareja dos comandantes de un color o menos (la
-            // regla de Commander Draft de su editor), pero la legalidad del
-            // mazo (DeckFormat) solo acepta companeros de verdad: con una
-            // pareja asi el mazo no se podria jugar. Se rehace con uno solo.
+            // El constructor empareja dos comandantes de un color o menos si hay
+            // cartas de Commander Masters. Si la pareja no valiera para jugar
+            // (CommanderDraft.canPartner), se rehace con uno solo.
             final List<PaperCard> cmds = built.get(DeckSection.Commander).toFlatList();
-            if (cmds.size() > 1 && !cmds.get(0).getRules().canBePartnerCommanders(cmds.get(1).getRules())) {
+            if (cmds.size() > 1 && !CommanderDraft.canPartner(deck, cmds.get(0), cmds.get(1))) {
                 final List<PaperCard> again = new ArrayList<>(cards);
                 again.remove(cmds.get(0));
                 // Sin companero de verdad: el constructor, si no le das uno,

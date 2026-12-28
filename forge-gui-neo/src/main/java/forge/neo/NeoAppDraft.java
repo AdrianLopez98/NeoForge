@@ -50,8 +50,14 @@ final class NeoAppDraft {
         showEventsOrSetup(forge.neo.draft.DraftRun.Kind.SEALED);
     }
 
+    /** Si no hay nada a lo que volver. La serie de expansiones vive con los sellados. */
+    private static boolean nothingSaved(final forge.neo.draft.DraftRun.Kind kind) {
+        return forge.neo.draft.DraftRun.saved(kind).isEmpty()
+                && (kind != forge.neo.draft.DraftRun.Kind.SEALED || forge.neo.series.SetSeries.all().isEmpty());
+    }
+
     private void showEventsOrSetup(final forge.neo.draft.DraftRun.Kind kind) {
-        if (forge.neo.draft.DraftRun.saved(kind).isEmpty()) {
+        if (nothingSaved(kind)) {
             showSetup(kind);
         } else {
             showEvents(kind);
@@ -71,7 +77,7 @@ final class NeoAppDraft {
      * no, al menu. Volver siempre a la lista dejaria una lista vacia delante.
      */
     private void backFromSetup(final forge.neo.draft.DraftRun.Kind kind) {
-        if (forge.neo.draft.DraftRun.saved(kind).isEmpty()) {
+        if (nothingSaved(kind)) {
             app.showMainMenu();
         } else {
             showEvents(kind);
@@ -90,6 +96,11 @@ final class NeoAppDraft {
                     }
 
                     @Override
+                    public void openSeries(final forge.neo.series.SetSeries s) {
+                        app.series.show(s);
+                    }
+
+                    @Override
                     public void create() {
                         showSetup(kind);
                     }
@@ -105,7 +116,8 @@ final class NeoAppDraft {
     /** De que expansion y cuantos sobres. */
     void showSealedSetup() {
         app.draftScreen = null;
-        app.scene.setRoot(new forge.neo.ui.SealedScreen(new forge.neo.ui.SealedScreen.Actions() {
+        final forge.neo.ui.SealedScreen[] screen = new forge.neo.ui.SealedScreen[1];
+        screen[0] = new forge.neo.ui.SealedScreen(new forge.neo.ui.SealedScreen.Actions() {
             @Override
             public void create(final String name, final forge.card.CardEdition edition,
                                final int boosters) {
@@ -113,7 +125,8 @@ final class NeoAppDraft {
                 // menos de un segundo: no merece hilo aparte ni pantalla de
                 // espera, que serian dos piezas mas que mantener.
                 final forge.deck.DeckGroup group =
-                        forge.neo.draft.NeoSealed.create(name, edition, boosters);
+                        forge.neo.draft.NeoSealed.create(name, forge.neo.draft.PackMix.of(edition, boosters),
+                                screen[0].commander());
                 if (group == null) {
                     app.showMainMenu();
                     return;
@@ -142,7 +155,8 @@ final class NeoAppDraft {
 
             @Override
             public void createMix(final String name, final forge.neo.draft.PackMix mix) {
-                final forge.deck.DeckGroup group = forge.neo.draft.NeoSealed.create(name, mix);
+                final forge.deck.DeckGroup group = forge.neo.draft.NeoSealed.create(name, mix,
+                        screen[0].commander());
                 if (group == null) {
                     app.showMainMenu();
                     return;
@@ -156,7 +170,8 @@ final class NeoAppDraft {
             @Override
             public void createCube(final String name, final forge.gamemodes.limited.CustomLimited cube,
                                    final int boosters) {
-                final forge.deck.DeckGroup group = forge.neo.draft.NeoSealed.createCube(name, cube, boosters);
+                final forge.deck.DeckGroup group = forge.neo.draft.NeoSealed.createCube(name, cube, boosters,
+                        screen[0].commander());
                 if (group == null) {
                     app.showMainMenu();
                     return;
@@ -176,10 +191,16 @@ final class NeoAppDraft {
             }
 
             @Override
+            public void series() {
+                app.series.showSetup();
+            }
+
+            @Override
             public void back() {
                 backFromSetup(forge.neo.draft.DraftRun.Kind.SEALED);
             }
-        }));
+        });
+        app.scene.setRoot(screen[0]);
         app.applyScale();
     }
 
@@ -197,6 +218,11 @@ final class NeoAppDraft {
                 new forge.neo.ui.DraftSetupScreen.Actions() {
                     @Override
                     public void start(final forge.card.CardEdition edition) {
+                        if (screen[0].commander()) {
+                            open(forge.neo.draft.NeoDraft.startCommander(edition),
+                                    forge.neo.draft.DraftSeason.specOf(edition));
+                            return;
+                        }
                         if (screen[0].seasonDrafts() <= 0) {
                             startNewDraft(edition);
                             return;
@@ -205,6 +231,15 @@ final class NeoAppDraft {
                                 ? forge.neo.draft.NeoDraft.start(forge.gamemodes.limited.LimitedPoolType.Full)
                                 : forge.neo.draft.NeoDraft.start(edition),
                                 forge.neo.draft.DraftSeason.specOf(edition), screen[0].seasonDrafts());
+                    }
+
+                    /** Un Commander Draft: el siguiente de la temporada tambien lo es (DraftSeason.commander). */
+                    private void open(final forge.neo.draft.NeoDraft draft, final String spec) {
+                        if (draft != null && screen[0].seasonDrafts() <= 0) {
+                            openDraftScreen(draft);
+                        } else {
+                            startSeason(draft, forge.neo.draft.DraftSeason.commander(spec), screen[0].seasonDrafts());
+                        }
                     }
 
                     @Override
@@ -224,7 +259,17 @@ final class NeoAppDraft {
                     }
 
                     @Override
+                    public void startShared(final forge.neo.draft.NeoDraft draft) {
+                        openDraftScreen(draft);
+                    }
+
+                    @Override
                     public void startMix(final forge.neo.draft.PackMix mix) {
+                        if (screen[0].commander()) {
+                            open(forge.neo.draft.NeoDraft.startCommander(mix),
+                                    forge.neo.draft.DraftSeason.specOf(mix));
+                            return;
+                        }
                         final forge.neo.draft.NeoDraft draft = forge.neo.draft.NeoDraft.start(mix);
                         if (draft == null) {
                             app.showMainMenu();

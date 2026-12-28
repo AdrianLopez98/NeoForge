@@ -923,6 +923,26 @@ public final class AscentSeedDeck {
         return null;
     }
 
+    /**
+     * Ni prohibida en Commander ({@code res/formats/Casual/Commander.txt}) ni
+     * solo impresa en ediciones de broma (tipo {@code FUNNY}: las Un-, las
+     * Celebration Cards...). {@code DeckFormat.Commander} no mira ninguna de
+     * las dos: no tiene filtro de cartas.
+     */
+    public static boolean seriousAndLegal(final PaperCard pc) {
+        final forge.game.GameFormat cmd = FModel.getFormats().get("Commander");
+        if (cmd != null && cmd.getFilterRules() != null && !cmd.getFilterRules().test(pc)) {
+            return false;
+        }
+        for (final PaperCard p : FModel.getMagicDb().getCommonCards().getAllCards(pc.getName())) {
+            final forge.card.CardEdition ed = FModel.getMagicDb().getEditions().get(p.getEdition());
+            if (ed == null || ed.getType() != forge.card.CardEdition.Type.FUNNY) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** El companero que pide una receta, o {@code null} (como {@link #commanderFor}). */
     public static PaperCard partnerFor(final AscentSeed.Recipe r) {
         if (r == null || !r.hasPartner()) {

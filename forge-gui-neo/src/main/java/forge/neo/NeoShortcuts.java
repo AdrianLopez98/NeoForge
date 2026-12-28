@@ -113,7 +113,13 @@ public final class NeoShortcuts {
          * macro" (Forge: Mayus+2), que Forge quito con #13234; el id se
          * conserva para no perder la tecla de quien la cambio.
          */
-        MACRO_NEXT("macroNext");
+        MACRO_NEXT("macroNext"),
+        /**
+         * Mantenida, pararse en la proxima prioridad: solo con "Pasar todo hasta
+         * que mantenga un boton" (Discord, 28-12-2026). No va por el camino de
+         * los demas atajos, que son un golpe: ver {@code TableKeys.holdToStop}.
+         */
+        HOLD_PRIORITY("holdPriority");
 
         private final String id;
 
@@ -199,6 +205,7 @@ public final class NeoShortcuts {
         neo.bind(Action.SHOW_SHORTCUTS, "H");
         neo.bind(Action.MACRO_PLAY, "Shift+P");
         neo.bind(Action.MACRO_NEXT, "Shift+N");
+        neo.bind(Action.HOLD_PRIORITY, "F");
 
         // --- Forge: los de KeyboardShortcuts.java con sus teclas de fabrica
         // (ForgePreferences SHORTCUT_*). Los que no tienen equivalente aqui
@@ -222,6 +229,7 @@ public final class NeoShortcuts {
         forge.bind(Action.SHOW_SHORTCUTS, "H");
         forge.bind(Action.MACRO_PLAY, "Shift+3");
         forge.bind(Action.MACRO_NEXT, "Shift+2");
+        forge.bind(Action.HOLD_PRIORITY, "F");
 
         // --- Arena (PC): Espacio pasa, Enter y Mayus+Enter pasan el turno,
         // Z deshace y Ctrl+Mayus es el control total. Arena tiene ademas
@@ -249,6 +257,7 @@ public final class NeoShortcuts {
         // Arena no tiene macros: sin tecla.
         arena.bind(Action.MACRO_PLAY);
         arena.bind(Action.MACRO_NEXT);
+        arena.bind(Action.HOLD_PRIORITY, "F");
     }
 
     /**

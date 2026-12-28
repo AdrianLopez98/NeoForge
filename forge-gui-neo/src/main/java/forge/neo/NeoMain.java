@@ -103,6 +103,14 @@ public final class NeoMain {
             return;
         }
 
+        // La Aventura en Mac: ventana, carpeta y ajustes de Forge, con el sistema
+        // como parametro. Sin motor ni ventana. Ver AdventureMacCheck.
+        if ("adventuremaccheck".equals(cmd)) {
+            banner("La Aventura en Mac: ventana, carpeta y ajustes de Forge");
+            forge.neo.adventure.AdventureMacCheck.run();
+            return;
+        }
+
         // El reescalado de las cartas: Java puro, sin ventana. Ver ImageScaleCheck.
         if ("imagecheck".equals(cmd)) {
             banner("Cartas nitidas: el reescalado Lanczos");
@@ -495,6 +503,11 @@ public final class NeoMain {
                 banner("Commander Draft: draft, editor y partida");
                 forge.neo.draft.CommanderDraftCheck.run();
                 break;
+            case "cmdsetscheck":
+                // Draft y sellado de Commander con cualquier expansion. Ver CommanderSetDraft.
+                banner("Commander con cualquier expansion: draft, sellado y partidas");
+                forge.neo.draft.CommanderSetsCheck.run();
+                break;
             case "copycheck":
                 // Una copia en la mesa dice que carta hay debajo. Ver CopyOf.
                 banner("Copias: la carta de verdad debajo");
@@ -525,6 +538,18 @@ public final class NeoMain {
                 banner("Rogue Commander: una run de punta a punta");
                 forge.neo.rogue.RogueCheck.run();
                 break;
+            case "leaguecheck":
+                forge.neo.league.LeagueCheck.run();
+                break;
+            case "seriescheck":
+                banner("La serie expansion a expansion: una entera, otra perdiendo y una de cajas");
+                forge.neo.series.SeriesCheck.run();
+                break;
+            case "ascenthordecheck":
+                // El evento de la Horda en Ascenso (AscentHorde).
+                banner("Ascenso: el evento de la Horda");
+                forge.neo.horde.AscentHordeCheck.run();
+                break;
             case "hordecheck":
                 banner("La Horda: sus listas, cada regla y una partida por horda");
                 forge.neo.horde.HordeCheck.run();
@@ -532,6 +557,16 @@ public final class NeoMain {
             case "ascentdraftcheck":
                 banner("Ascenso: el mazo de salida drafteado de sobres");
                 forge.neo.ascent.AscentDraftCheck.run();
+                break;
+            case "draftseedcheck":
+                // El mismo codigo, los mismos sobres: aqui, en otro proceso y
+                // con otro arte. Ver DraftSeed y DraftSeedCheck.
+                banner("Draft: el codigo para compartirlo");
+                forge.neo.draft.DraftSeedCheck.run();
+                break;
+            case "draftseedprint":
+                // El segundo proceso de draftseedcheck: solo las huellas.
+                forge.neo.draft.DraftSeedCheck.print();
                 break;
             case "seedcheck":
                 // La misma semilla, la misma run: en este proceso y en otro.
@@ -594,6 +629,11 @@ public final class NeoMain {
                 // "No saltarse nunca mis fases principales". Ver NeoSettings.STOP_AT_MAIN.
                 banner("Auto-pass: las fases principales");
                 forge.neo.match.MainStopCheck.run();
+                break;
+            case "holdprioritycheck":
+                // "Pasar todo hasta que mantenga un boton". Ver HoldPriority.
+                banner("Prioridad: pasarlo todo hasta mantener un boton");
+                forge.neo.match.HoldPriorityCheck.run();
                 break;
             case "phasestopcheck":
                 // Que te pare en una fase sin parada cuando tienes algo que solo

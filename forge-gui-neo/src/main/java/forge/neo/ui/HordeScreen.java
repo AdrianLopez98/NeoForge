@@ -155,7 +155,7 @@ public class HordeScreen extends StackPane {
             }
         }
 
-        // Las nueve en UNA fila siempre que se pueda: en dos, el mazo y la
+        // Las nueve y «Mas hordas» en UNA fila siempre que se pueda: en dos, el mazo y la
         // dificultad se quedaban por debajo de la ventana (principio 3).
         hordes.setAlignment(Pos.CENTER);
         widthProperty().addListener((o, was, now) -> layHordes(tileWidth, now.doubleValue()));
@@ -208,30 +208,136 @@ public class HordeScreen extends StackPane {
     // ------------------------------------------------------------------
 
     private void layHordes(final double tileWidth, final double room) {
-        final double each = (room - 90) / Horde.all().size() - UiScale.px(6) - 26;
+        final double each = (room - 90) / (Horde.all().size() + 1) - UiScale.px(6) - 26;
         final double width = Math.floor(Math.max(UiScale.px(74), Math.min(tileWidth, each)));
         if (Math.abs(width - hordeWidth) < 2) {
             return;
         }
         hordeWidth = width;
+        fillHordes();
+    }
+
+    /** La fila: las nueve de siempre y la que abre las demas. */
+    private void fillHordes() {
         hordes.getChildren().clear();
-        final List<VBox> tiles = new ArrayList<>();
         for (final Horde h : Horde.all()) {
-            final VBox tile = tile(h, width);
-            tile.pseudoClassStateChanged(SELECTED, h == horde);
-            tile.setOnMouseClicked(e -> {
-                if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
-                    return;
-                }
+            hordes.getChildren().add(pickable(tile(h, hordeWidth), h, () -> { }));
+        }
+        hordes.getChildren().add(moreTile());
+    }
+
+    /** Que al clicarla se elija esa horda. */
+    private VBox pickable(final VBox tile, final Horde h, final Runnable after) {
+        tile.pseudoClassStateChanged(SELECTED, h == horde);
+        tile.setOnMouseClicked(e -> {
+            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
                 horde = h;
                 NeoSettings.set(KEY_HORDE, h.getId());
-                for (final VBox other : tiles) {
-                    other.pseudoClassStateChanged(SELECTED, other == tile);
-                }
-            });
-            tiles.add(tile);
-            hordes.getChildren().add(tile);
+                fillHordes();
+                after.run();
+            }
+        });
+        return tile;
+    }
+
+    /**
+     * La decima casilla. Las otras hordas son veintiseis: en la fila no caben
+     * sin encoger las nueve ni bajar el mazo y la dificultad de la ventana, asi
+     * que van detras de esta. Si la elegida es una de ellas, la ensenya.
+     */
+    private VBox moreTile() {
+        final boolean here = !Horde.all().contains(horde);
+        final VBox tile;
+        if (here) {
+            tile = tile(horde, hordeWidth);
+        } else {
+            final Label plus = new Label("+");
+            plus.getStyleClass().add("horde-more-plus");
+            final StackPane cover = new StackPane(plus);
+            cover.getStyleClass().add("horde-more-cover");
+            // La proporcion de una carta, como las de al lado.
+            cover.setMinSize(hordeWidth, hordeWidth * 7 / 5);
+            cover.setMaxSize(hordeWidth, hordeWidth * 7 / 5);
+            tile = tileOf(cover, NeoText.get("horde.more"), hordeWidth);
         }
+        if (here) {
+            // Una chapa encima de la carta, no otra linea debajo: con ella la
+            // casilla crecia y al elegir una bajaba todo lo de abajo.
+            final Label more = new Label("+");
+            more.getStyleClass().add("horde-more-badge");
+            more.setMouseTransparent(true);
+            final Region cover = (Region) tile.getChildren().remove(0);
+            final StackPane stack = new StackPane(cover, more);
+            StackPane.setAlignment(more, Pos.TOP_RIGHT);
+            tile.getChildren().add(0, stack);
+        }
+        tile.setId("horde-more");
+        tile.pseudoClassStateChanged(SELECTED, here);
+        tile.setOnMouseClicked(e -> {
+            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                showMore();
+            }
+        });
+        return tile;
+    }
+
+    /** Las demas hordas: las de un tipo de criatura, nuevas en cada partida, y las de jugadores. */
+    public void showMore() {
+        // Diez por fila: dos filas de criaturas y una de jugadores, sin bajar.
+        final double width = UiScale.px(80);
+        final FlowPane tribes = new FlowPane(UiScale.px(8), UiScale.px(8));
+        for (final Horde h : Horde.tribes()) {
+            tribes.getChildren().add(pickable(tile(h, width), h, overlay::hide));
+        }
+        final FlowPane community = new FlowPane(UiScale.px(8), UiScale.px(8));
+        for (final Horde h : Horde.community()) {
+            final VBox tile = tile(h, width);
+            tile.getChildren().add(small(NeoText.get("horde.by", h.getAuthor()), width));
+            community.getChildren().add(pickable(tile, h, overlay::hide));
+        }
+        final Label note = new Label(NeoText.get("horde.more.tribes.note"));
+        note.getStyleClass().add("home-summary");
+        note.setWrapText(true);
+        final VBox lists = new VBox(UiScale.px(8), caption("horde.more.tribes"), note, tribes,
+                caption("horde.more.players"), community);
+        lists.setPadding(new Insets(0, 14, 0, 0));
+        final ScrollPane scroll = new ScrollPane(lists);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.getStyleClass().add("dialog-scroll");
+        VBox.setVgrow(scroll, javafx.scene.layout.Priority.ALWAYS);
+        final Label title = new Label(NeoText.get("horde.more"));
+        title.getStyleClass().add("dialog-title");
+        final Button back = new Button(NeoText.get("common.back"));
+        back.setId("horde-more-back");
+        back.getStyleClass().add("btn-secondary");
+        back.setMinWidth(Region.USE_PREF_SIZE);
+        back.setOnAction(e -> overlay.hide());
+        final HBox buttons = new HBox(back);
+        buttons.setAlignment(Pos.CENTER_RIGHT);
+        final VBox box = new VBox(UiScale.px(12), title, scroll, buttons);
+        box.getStyleClass().add("dialog");
+        box.setId("horde-more-dialog");
+        box.setMaxWidth(UiScale.px(1230));
+        box.setPadding(new Insets(UiScale.px(20)));
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(box);
+    }
+
+    private static Label caption(final String key) {
+        final Label label = new Label(NeoText.get(key));
+        label.getStyleClass().add("caption");
+        return label;
+    }
+
+    private static Label small(final String text, final double width) {
+        final Label label = new Label(text);
+        label.getStyleClass().add("deck-tile-sub");
+        label.setWrapText(true);
+        label.setMaxWidth(width);
+        label.setAlignment(Pos.CENTER);
+        label.setTextAlignment(TextAlignment.CENTER);
+        return label;
     }
 
     private static VBox tile(final Horde h, final double width) {
@@ -241,7 +347,13 @@ public class HordeScreen extends StackPane {
         if (face != null) {
             cover.setCard(CardView.getCardForUi(face));
         }
-        final Label name = new Label(name(h));
+        final VBox tile = tileOf(cover, name(h), width);
+        tile.setId("horde-" + h.getId());
+        return tile;
+    }
+
+    private static VBox tileOf(final Region cover, final String text, final double width) {
+        final Label name = new Label(text);
         name.getStyleClass().add("deck-tile-name");
         name.setWrapText(true);
         name.setMaxWidth(width);
@@ -249,7 +361,6 @@ public class HordeScreen extends StackPane {
         name.setTextAlignment(TextAlignment.CENTER);
         final VBox tile = new VBox(8, cover, name);
         tile.getStyleClass().add("deck-tile");
-        tile.setId("horde-" + h.getId());
         tile.setAlignment(Pos.TOP_CENTER);
         tile.setPadding(new Insets(10));
         return tile;
@@ -442,9 +553,7 @@ public class HordeScreen extends StackPane {
     }
 
     private static Region captioned(final String key, final Region what) {
-        final Label label = new Label(NeoText.get(key));
-        label.getStyleClass().add("caption");
-        final VBox box = new VBox(4, label, what);
+        final VBox box = new VBox(4, caption(key), what);
         // Arriba: la fila estira cada caja al alto de la mas alta (la de aliados).
         box.setAlignment(Pos.TOP_CENTER);
         return box;

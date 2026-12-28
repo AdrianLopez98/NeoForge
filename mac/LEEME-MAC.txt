@@ -54,7 +54,7 @@ Imagenes de las cartas descargadas:
   ~/Library/Caches/Forge
 
 Son las mismas carpetas que usa Forge en un Mac: si ya tenias Forge, NeoForge
-vera tus mazos.
+vera tus mazos. El modo Aventura tambien guarda ahi sus partidas.
 
 Las imagenes de las cartas no vienen dentro: se bajan de Scryfall segun juegas.
 Sin internet se juega igual, con las cartas dibujadas sin ilustracion.
@@ -96,6 +96,9 @@ DATA
 
 Decks, saves and settings: ~/Library/Application Support/Forge
 Downloaded card images:    ~/Library/Caches/Forge
+
+These are the folders Forge itself uses on a Mac: if you already had Forge,
+NeoForge sees your decks. Adventure keeps its saves there too.
 
 Card images are not bundled: they are downloaded from Scryfall as you play.
 

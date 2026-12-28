@@ -108,7 +108,22 @@ public class DraftScreen extends BorderPane {
         clock.setVisible(false);
         clock.setManaged(false);
 
-        final HBox header = new HBox(12, titles, gap, clock, quit);
+        // Las notas de este sobre, a peticion (Ron_appa en Discord, 27-12-2026):
+        // primero piensas tu el pick y luego miras. Con el sobre siguiente se
+        // apagan solas. Con el ajuste encendido ya estan siempre: no hay boton.
+        ratings.getStyleClass().add("btn-secondary");
+        ratings.setMinWidth(Region.USE_PREF_SIZE);
+        ratings.setOnAction(e -> {
+            peek = !peek;
+            refreshRanking();
+        });
+
+        final HBox header = new HBox(12, titles, gap, clock, ratings, quit);
+        // El codigo para que otro abra estos mismos sobres (DraftSeed). En red y en la Quest no hay.
+        final Button code = AscentCodeButton.of(draft.code(), "btn-secondary", true);
+        if (code != null) {
+            header.getChildren().add(3, code);
+        }
         header.setAlignment(Pos.CENTER_LEFT);
         header.setPadding(new Insets(20, 26, 12, 30));
         setTop(header);
@@ -189,6 +204,12 @@ public class DraftScreen extends BorderPane {
     }
 
     private final Label pickedLabel = new Label();
+
+    private final Button ratings = new Button();
+    /** Las notas de ESTE sobre, encendidas con el boton. */
+    private boolean peek;
+    /** Que carta es cada nodo del sobre: van por rareza, no en el orden del motor. */
+    private final List<PaperCard> shownCards = new java.util.ArrayList<>();
 
     /** Lo que queda para que el pick lo haga el servidor. Solo en red. */
     private final Label clock = new Label();
@@ -372,17 +393,15 @@ public class DraftScreen extends BorderPane {
             biggestPack = 0;
         }
         biggestPack = Math.max(biggestPack, draft.currentCards().size());
-        final boolean showRanking = NeoSettings.showDraftRanking();
+        peek = Boolean.getBoolean("neo.draft.peek");
+        shownCards.clear();
         int i = 0;
         // Como en Arena: por rareza, y la tierra basica al final (PackOrder).
         for (final PaperCard pc : forge.neo.draft.PackOrder.sort(draft.currentCards())) {
             final CardNode node = new CardNode(packCardWidth);
             final CardView view = CardView.getCardForUi(pc);
             node.setCard(view);
-            // Detras de casilla en Ajustes (NeoSettings.DRAFT_RANKING): a quien
-            // ya sabe draftear el numero le da la respuesta antes de pensarla.
-            // Sin dato de Forge, sin pastilla (DraftRank): un 0 parecia "la peor".
-            node.setDraftRank(showRanking ? forge.neo.draft.DraftRank.of(pc) : null);
+            shownCards.add(pc);
             node.hoverProperty().addListener((o, was, is) -> {
                 if (is) {
                     detail.show(view);
@@ -398,6 +417,7 @@ public class DraftScreen extends BorderPane {
             i++;
         }
 
+        refreshRanking();
         refreshPicked();
     }
 
@@ -600,20 +620,24 @@ public class DraftScreen extends BorderPane {
     }
 
     /**
-     * El ajuste del rating se toca desde Ajustes, con el sobre ya en pantalla:
+     * Las notas del sobre: con el ajuste, siempre; si no, con el boton. A quien
+     * ya sabe draftear el numero le da la respuesta antes de pensarla. Sin dato
+     * de Forge, sin pastilla (DraftRank): un 0 parecia "la peor".
+     *
+     * <p>El ajuste del rating se toca desde Ajustes, con el sobre ya en pantalla:
      * tiene que notarse al momento y no en el pick siguiente (misma regla que
      * el resto de {@code SettingsPanel}, que no lleva boton de "guardar").
      */
     public void refreshRanking() {
-        final boolean showRanking = NeoSettings.showDraftRanking();
-        final List<PaperCard> cards = draft.currentCards();
-        int i = 0;
-        for (final javafx.scene.Node n : pack.getChildren()) {
-            if (i >= cards.size()) {
-                break;
-            }
-            ((CardNode) n).setDraftRank(showRanking ? forge.neo.draft.DraftRank.of(cards.get(i)) : null);
-            i++;
+        final boolean always = NeoSettings.showDraftRanking();
+        boolean any = false;
+        for (int i = 0; i < shownCards.size() && i < pack.getChildren().size(); i++) {
+            final Integer rank = forge.neo.draft.DraftRank.of(shownCards.get(i));
+            any |= rank != null;
+            ((CardNode) pack.getChildren().get(i)).setDraftRank(always || peek ? rank : null);
         }
+        ratings.setText(NeoText.get(peek ? "draft.ratings.hide" : "draft.ratings.show"));
+        ratings.setVisible(any && !always);
+        ratings.setManaged(any && !always);
     }
 }

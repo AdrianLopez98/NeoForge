@@ -73,6 +73,15 @@ public interface DeckContext {
     }
 
     /**
+     * Si esos dos pueden ser comandantes a la vez en este mazo. La regla del motor;
+     * en un Commander Draft tambien valen dos de un solo color
+     * ({@code CommanderDraft.PARTNERS_TAG}).
+     */
+    default boolean canPartner(Deck deck, PaperCard a, PaperCard b) {
+        return a.getRules().canBePartnerCommanders(b.getRules());
+    }
+
+    /**
      * Si las basicas salen gratis, como en cualquier limitado. Falso en un draft
      * sin basicas ({@code NoBasicsDeck}): las que tienes son las que cogiste, y
      * quitarlas del mazo las devuelve al pool como a las demas.

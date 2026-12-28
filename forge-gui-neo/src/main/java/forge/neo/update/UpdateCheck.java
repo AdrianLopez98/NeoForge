@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Properties;
 
+import forge.neo.NeoSettings;
 import forge.neo.NeoText;
 import forge.neo.NeoVersion;
 
@@ -178,6 +179,18 @@ public final class UpdateCheck {
                 NeoUpdate.whenKnown(() -> { });
             }
             check(NeoUpdate.starts() <= 1, "leer lo que se sabe (volver al menu) no vuelve a preguntar");
+            // "Buscar actualizaciones": lo pide el jugador, asi que vale con los avisos apagados.
+            final String on = NeoSettings.get(NeoSettings.UPDATE_CHECK, null);
+            final String no = NeoSettings.get(NeoUpdate.DISMISSED, null);
+            NeoSettings.setBool(NeoSettings.UPDATE_CHECK, false);
+            NeoSettings.set(NeoUpdate.DISMISSED, null);
+            check(NeoUpdate.newer() == null, "con los avisos apagados no se dice nada");
+            check(NeoUpdate.found("1.0.1", null) == null && NeoUpdate.newer() == null, "buscar sin linea no inventa una version");
+            check(NeoUpdate.found("1.0.1", "1.0.1") == null, "buscar estando al dia no ofrece nada");
+            check("99.9.9".equals(NeoUpdate.found("1.0.1", "99.9.9")) && "99.9.9".equals(NeoUpdate.offer()),
+                    "buscar a mano encuentra la nueva, y el menu la ofrece");
+            NeoSettings.set(NeoSettings.UPDATE_CHECK, on);
+            NeoSettings.set(NeoUpdate.DISMISSED, no);
         } finally {
             if (before == null) {
                 System.clearProperty("neo.update.fake");

@@ -46,10 +46,24 @@ import java.util.List;
  * importa de verdad, porque {@code %APPDATA%\Forge} se comparte con el Forge
  * antiguo y le apagaria la musica. Con perfil -el {@code .exe}- el perfil manda
  * sobre {@code APPDATA} y comparte {@code datos\} con NeoForge, lo que no rompe
- * nada: NeoForge vuelve a poner su idioma y su musica en cada arranque.
+ * nada: NeoForge vuelve a poner su idioma y su musica en cada arranque. En Mac
+ * tambien se comparte ({@link forge.neo.data.DataPlaces#adventureShares}), y
+ * como esa carpeta puede ser la de un Forge instalado, al salir se le devuelven
+ * los ajustes que se le tocan ({@link AdventureSettings#restore}).
  * {@code LOCALAPPDATA} no se toca: ahi solo hay caches, y compartir la de
  * imagenes evita volver a bajarlas (y el parpadeo del panel de detalle que
  * causaban las descargas mientras se jugaba).
+ *
+ * <h2>En Mac</h2>
+ *
+ * <p>Estuvo escondida hasta el 28-12-2026: alli libGDX y JavaFX quieren los dos
+ * el hilo principal del sistema, y no habia un Mac donde probarlo. Lo probo
+ * sh4ka (GitHub #23, un MacBook Pro M2 Pro): Forge arranca libGDX con
+ * {@code useGlfwAsync()}, que le deja ese hilo a JavaFX, y los dos conviven. Lo
+ * que cambia en Mac: las medidas de la ventana ({@link WindowUnits}), la carpeta
+ * de datos, la pantalla completa ({@code WindowPlacement.place}), el cierre
+ * ({@code MacQuit}) y un enlace a {@code res} dentro del {@code .app}
+ * ({@code mac/empaquetar.sh}).
  */
 public final class AdventureLauncher {
 
@@ -87,8 +101,10 @@ public final class AdventureLauncher {
             pb.redirectErrorStream(true);
 
             final boolean profile = new File(ForgeConstants.PROFILE_FILE).isFile();
+            final boolean mac = forge.neo.platform.NeoOs.MAC;
+            final boolean shared = forge.neo.data.DataPlaces.adventureShares(profile, mac);
             final File prefsDir;
-            if (profile) {
+            if (shared) {
                 prefsDir = new File(ForgeConstants.USER_PREFS_DIR);
             } else {
                 final File root = new File(ForgeConstants.USER_DIR, "neo" + File.separator + "adventure");
@@ -96,8 +112,17 @@ public final class AdventureLauncher {
                 pb.environment().put("APPDATA", root.getPath());
                 prefsDir = new File(root, "Forge" + File.separator + "preferences");
             }
-            AdventureSettings.prepare(prefsDir, !profile);
-            AdventureSettings.syncFullscreen(prefsDir, stage.isFullScreen());
+            // En Mac esa carpeta es la del Forge que tengas instalado: lo que se
+            // le cambia para jugar se le devuelve al salir. Null = nada que devolver.
+            final java.util.Map<String, String> theirs = mac && !profile
+                    ? AdventureSettings.remember(prefsDir) : null;
+            AdventureSettings.prepare(prefsDir, !shared);
+            // En Mac no hay pantalla completa para el Adventure, sale maximizado
+            // (WindowPlacement.place): con su ajuste puesto, el lanzador de Forge
+            // lo abriria en exclusiva, en otro escritorio.
+            if (!mac) {
+                AdventureSettings.syncFullscreen(prefsDir, stage.isFullScreen());
+            }
 
             final LoadingScreen loading = new LoadingScreen();
             loading.setDescription(NeoText.get("adventure.opening"));
@@ -117,6 +142,9 @@ public final class AdventureLauncher {
                 // la pausa del duelo) hay que releerlo: esta copia en memoria
                 // es de antes de abrir la Aventura y lo escribiria encima.
                 forge.neo.NeoSettings.reload();
+                if (theirs != null) {
+                    AdventureSettings.restore(prefsDir, theirs);
+                }
                 if (scene.getRoot() == loading) {
                     // Se cerro (o fallo) antes de ensenyarse.
                     showMenu.run();
@@ -190,8 +218,8 @@ public final class AdventureLauncher {
         // Donde esta la ventana de NeoForge: el Adventure sale ahi encima, con
         // el mismo tamanyo (ver WindowPlacement).
         final Scene sc = stage.getScene();
-        final double sx = stage.getOutputScaleX();
-        final double sy = stage.getOutputScaleY();
+        final double sx = WindowUnits.scale(stage.getOutputScaleX());
+        final double sy = WindowUnits.scale(stage.getOutputScaleY());
         l.props.add("neo.adventure.bounds=" + Math.round((stage.getX() + sc.getX()) * sx) + ","
                 + Math.round((stage.getY() + sc.getY()) * sy) + ","
                 + Math.round(sc.getWidth() * sx) + "," + Math.round(sc.getHeight() * sy));

@@ -79,7 +79,7 @@ public class BattlefieldPane extends Pane {
         return button;
     }
 
-    private final double baseCardWidth;
+    private double baseCardWidth;
     private double maxCardWidth;
     private final List<Entry> entries = new ArrayList<>();
     private Consumer<CardNode> onHover;
@@ -293,6 +293,13 @@ public class BattlefieldPane extends Pane {
     }
 
     /** Tope de tamano impuesto desde fuera, para igualar entre filas. */
+    /** Solo en un monitor muy ancho ({@code NeoApp.partOfWideScreen}); el reparto lo hace quien la coloca. */
+    void setBaseCardWidth(final double w) {
+        baseCardWidth = w;
+        maxCardWidth = w;
+        requestLayout();
+    }
+
     public void setMaxCardWidth(final double w) {
         this.maxCardWidth = Math.min(baseCardWidth, Math.max(20, w));
     }

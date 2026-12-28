@@ -203,6 +203,7 @@ public class ShortcutsPanel extends VBox {
         {"Y / \u25b3", "pad.does.pass"},
         {"LB / L1", "pad.does.undo"},
         {"RB / R1", "pad.does.log"},
+        {"View / Share", "pad.does.hold"},
         {"RT / R2", "pad.does.fast"},
         {"LT / L2", "pad.does.slow"},
         {"Start / Options", "pad.does.menu"},

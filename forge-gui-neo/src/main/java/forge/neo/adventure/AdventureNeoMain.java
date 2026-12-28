@@ -63,6 +63,9 @@ public final class AdventureNeoMain {
             NeoDuelBridge.log("el Adventure se ha cerrado por un error: " + e);
             e.printStackTrace();
         } finally {
+            // En Mac, cerrar las ventanas con JavaFX aun vivo, o el proceso muere
+            // al salir ("quit unexpectedly"). Ver MacQuit.
+            forge.neo.platform.MacQuit.closeWindowsAndWait();
             Platform.exit();
             System.exit(0);
         }

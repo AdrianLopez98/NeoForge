@@ -177,7 +177,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
          * no se puede saber si "terminar la run" seria verdad. Sin cambiar la
          * regla de mulligan (eso es de ASCENT).
          */
-        ROGUE
+        ROGUE,
+        /**
+         * Un partido de la Liga, el tuyo o el de otros dos que se mira. Un solo
+         * boton, "volver a la liga": repetirlo seria volver a tirar.
+         */
+        LEAGUE
     }
 
     private volatile Ending ending = Ending.NORMAL;
@@ -382,6 +387,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         uiRunLater(() -> table.forgetEngineDialogs());
         watchdogForLeaving();
         respondLater(() -> {
+            // En pausa, el hilo de la partida esta parado en el mando de Forge:
+            // sin soltarlo no llegaria nunca a acabar.
+            final IGameController watcher = getGameController();
+            if (watchPaused && watcher != null) {
+                watcher.selectButtonOk();
+            }
             // Sin esto, concede() levantaria SU dialogo de confirmacion en
             // ingles encima del nuestro, que ya ha preguntado.
             autoConfirm = true;
@@ -4179,7 +4190,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      * idioma.
      */
     private static boolean isRoutinePriorityPrompt(final String prompt) {
-        if (prompt == null || prompt.isBlank()) {
+        if (prompt == null || prompt.isBlank() || ReplayText.isWatchTurn(prompt)) {
             return true;
         }
         return forge.neo.EnginePhrase.startsWith(prompt, "lblPriority", ": ");
@@ -5581,7 +5592,11 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             if (ending == Ending.QUEST && exitAction == Exit.MENU && showGameOverScreen(false)) {
                 return;
             }
-            respondLater(() -> getGameController().nextGameDecision(NextGameDecision.QUIT));
+            // Mirando a dos IAs no hay a quien decirselo: quien lanzo la partida
+            // ya la ve acabada. Preguntarselo a nadie era un fallo en el registro.
+            if (mode != Mode.OBSERVE) {
+                respondLater(() -> getGameController().nextGameDecision(NextGameDecision.QUIT));
+            }
             return;
         }
 
@@ -5745,7 +5760,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         final TableScreen t = table;
         final UiDispatcher ui = uiDispatcher();
         final GameView gv = getGameView();
-        if (mode != Mode.OBSERVE || ending != Ending.NORMAL || t == null || ui == null
+        if (mode != Mode.OBSERVE || ending != Ending.NORMAL && ending != Ending.LEAGUE || t == null || ui == null
                 || gv == null || exitAction != null || Boolean.getBoolean("neo.watch.noEnd")) {
             return;
         }
@@ -5798,7 +5813,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                     return;
                 }
                 showFaded(lookButtons(gv, withDraw(new GameOverScreen(true, winner, gv.getTurn(),
-                        Ending.NORMAL, true, 0, 0, true, onPick), draw)));
+                        ending, true, 0, 0, true, onPick), draw)));
                 // -Dneo.watch.endPick=menu|new: pulsa "Volver al menu" u "Otra
                 // partida" al segundo, para probar los dos caminos sin raton.
                 // =zoom amplia antes una carta (que saca la mesa de la escena
@@ -6000,6 +6015,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
         return false;
     }
+
+    /** Mirando a dos IAs: si esta en pausa. */
+    private volatile boolean watchPaused;
 
     /**
      * Los botones de una repeticion: Pausa / Seguir y Velocidad, tal cual.
@@ -7157,6 +7175,15 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         hostReplies.incrementAndGet();
         if (isReplay()) {
             replayButtons(okLabel, cancelLabel, okEnabled, cancelEnabled);
+            return;
+        }
+        // Mirando a dos IAs, los dos botones son los del mando de Forge: pausa
+        // (y paso a paso) y velocidad. Salian como "OK" y sin hacer nada.
+        if (mode == Mode.OBSERVE && ReplayText.isWatchButtons(okLabel)) {
+            watchPaused = "Resume".equals(okLabel);
+            if (table != null) {
+                replayButtons(okLabel, cancelLabel, okEnabled, cancelEnabled);
+            }
             return;
         }
         // Una pregunta nueva (el pago, sin ir mas lejos): la prevision de la

@@ -67,6 +67,9 @@ public class SealedScreen extends BorderPane {
         /** Seguir con un sellado ya montado. */
         void resume(String name);
 
+        /** Montar una serie expansion a expansion ({@link forge.neo.series.SetSeries}). */
+        void series();
+
         void back();
     }
 
@@ -78,6 +81,18 @@ public class SealedScreen extends BorderPane {
     private List<CardEdition> shown = new ArrayList<>();
     private CardEdition chosen;
     private int boosters = NeoSealed.DEFAULT_BOOSTERS;
+    /**
+     * Un sellado de Commander (Discord, 27-12-2026; ver {@link NeoSealed}): sube
+     * los sobres a los que hacen falta, y al quitarla vuelven los de antes.
+     */
+    private final javafx.scene.control.CheckBox commander =
+            new javafx.scene.control.CheckBox(NeoText.get("sealed.withCommander"));
+    private int boostersBefore = NeoSealed.DEFAULT_BOOSTERS;
+
+    /** Si es de Commander: lo lee quien abre los sobres. */
+    public boolean commander() {
+        return commander.isSelected();
+    }
 
     /**
      * Una expansion, una MEZCLA de varias con sus sobres, o un BLOQUE de Forge
@@ -143,7 +158,7 @@ public class SealedScreen extends BorderPane {
 
         countSection = section(NeoText.get("sealed.step2"), countRow);
         final VBox content = new VBox(12,
-                section(NeoText.get("sealed.step1"), new VBox(8, modeRow(), mixBox, cubeImport, search, scroll, pager)),
+                section(NeoText.get("sealed.step1"), new VBox(8, modeRow(actions), mixBox, cubeImport, search, scroll, pager)),
                 countSection,
                 resumeRow(actions));
         content.setPadding(new Insets(4, 30, 10, 30));
@@ -206,6 +221,9 @@ public class SealedScreen extends BorderPane {
      */
     private void mixTestHook(final Runnable toMix, final Runnable toBlock) {
         final String t = System.getProperty("neo.mixTest");
+        if (Boolean.getBoolean("neo.draft.commander")) {
+            commander.fire();
+        }
         // -Dneo.mixTest=jumpstart:J22 abre Jumpstart con ese producto elegido.
         if (t != null && t.startsWith("jumpstart")) {
             switchMode(Mode.JUMPSTART);
@@ -246,7 +264,7 @@ public class SealedScreen extends BorderPane {
     }
 
     /** Una expansion, mezclar varias, o un bloque. */
-    private Region modeRow() {
+    private Region modeRow(final Actions actions) {
         final HBox row = new HBox(8);
         row.setAlignment(Pos.CENTER_LEFT);
         final Button set = new Button(NeoText.get("draftNew.oneSet"));
@@ -268,6 +286,13 @@ public class SealedScreen extends BorderPane {
         cubeImport.setVisible(false);
         cubeImport.setManaged(false);
         row.getChildren().addAll(modeButtons);
+        // No es otra forma de montar un sellado sino otra pantalla, asi que lleva flecha.
+        final Button series = new Button(NeoText.get("series.new") + "  \u203a");
+        series.getStyleClass().add("segment");
+        series.setId("sealed-series");
+        series.setMinWidth(Region.USE_PREF_SIZE);
+        series.setOnAction(e -> actions.series());
+        row.getChildren().add(series);
         mixBox.setVisible(false);
         mixBox.setManaged(false);
         return row;
@@ -342,6 +367,24 @@ public class SealedScreen extends BorderPane {
 
     private void buildCounts() {
         countRow.setAlignment(Pos.CENTER_LEFT);
+        commander.getStyleClass().add("caption");
+        commander.setId("sealed-commander");
+        commander.setOnAction(e -> {
+            if (commander.isSelected()) {
+                boostersBefore = boosters;
+                boosters = Math.max(boosters, NeoSealed.COMMANDER_BOOSTERS);
+            } else {
+                boosters = boostersBefore;
+            }
+            paintCounts();
+            refreshMix();
+            refreshChosen();
+        });
+        paintCounts();
+    }
+
+    private void paintCounts() {
+        countRow.getChildren().clear();
         for (final int n : new int[] {4, 6, 8, 12}) {
             final Button b = new Button(NeoText.get("sealed.boosters", n));
             b.getStyleClass().add("segment");
@@ -350,6 +393,8 @@ public class SealedScreen extends BorderPane {
             // :picked. Con la pseudoclase equivocada el boton elegido se ve
             // igual que los demas y parece que no hay ninguno puesto.
             b.pseudoClassStateChanged(SELECTED, n == boosters);
+            // Con cuatro, a la mitad de los mazos de 60 les faltan cartas.
+            b.setDisable(commander.isSelected() && n < NeoSealed.DEFAULT_BOOSTERS);
             b.setOnAction(e -> {
                 boosters = n;
                 for (final javafx.scene.Node other : countRow.getChildren()) {
@@ -360,6 +405,7 @@ public class SealedScreen extends BorderPane {
             });
             countRow.getChildren().add(b);
         }
+        countRow.getChildren().add(commander);
     }
 
     private void reload() {
@@ -640,7 +686,9 @@ public class SealedScreen extends BorderPane {
             return;
         }
         if (mode == Mode.MIX) {
-            chosenLabel.setText(PackMixView.chosen(mix, boosters));
+            chosenLabel.setText(commander.isSelected() && mix.total() == boosters
+                    ? NeoText.get("sealed.chosenCommander", mix.label(), boosters)
+                    : PackMixView.chosen(mix, boosters));
             return;
         }
         if (mode == Mode.BLOCK) {
@@ -649,10 +697,14 @@ public class SealedScreen extends BorderPane {
         }
         if (mode == Mode.CUBE) {
             chosenLabel.setText(chosenCube == null ? ""
-                    : NeoText.get("sealed.chosen", chosenCube.getName(), boosters));
+                    : NeoText.get(chosenKey(), chosenCube.getName(), boosters));
             return;
         }
         chosenLabel.setText(chosen == null ? ""
-                : NeoText.get("sealed.chosen", chosen.getName(), boosters));
+                : NeoText.get(chosenKey(), chosen.getName(), boosters));
+    }
+
+    private String chosenKey() {
+        return commander.isSelected() ? "sealed.chosenCommander" : "sealed.chosen";
     }
 }

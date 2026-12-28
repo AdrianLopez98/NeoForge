@@ -115,8 +115,18 @@ public final class FoldedBarCheck {
         step(bar, STACK, "Verrechnen", "R\u00fcckg\u00e4ngig", "Alles verrechnen (12)", null);
         final double german = height(table);
         final boolean germanFits = buttonsFit(bar);
+        // Manteniendo el boton de pararse, esperando y ya parado (28-12-2026).
+        step(bar, QUIET, "OK", "Cancel", null, null);
+        bar.setHolding(true);
+        final double held = height(table);
+        step(bar, STACK, "OK", "Undo", "Resolve all (2)", null);
+        bar.setHolding(true);
+        final double heldStack = height(table);
+        bar.setHolding(false);
         step(bar, TURN, "OK", "End turn", null, null);
         final double after = height(table);
+        check(same(quiet, held, heldStack), String.format(Locale.ROOT,
+                "%s: ni manteniendo el boton de pararse (%.1f, %.1f)", where, held, heldStack));
         check(same(quiet, turn, stack, yes, see, german, after), String.format(Locale.ROOT,
                 "%s: la barra no cambia de alto (esperando %.1f, tu turno %.1f, \"Resolverlo todo\" %.1f, "
                         + "\"Si a todo\" %.1f, con \"Ver la carta\" %.1f, en aleman %.1f, stack vacio %.1f)",

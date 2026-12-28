@@ -54,16 +54,53 @@ final class HordeSim {
     boolean finished;
     /** Como estaba la mesa, si no acabo a tiempo. */
     String stuck;
+    /**
+     * Turnos seguidos de la Horda que han empezado con su biblioteca vacia y con
+     * criaturas: ya no puede traer nada mas. Ver {@link #STALEMATE_TURNS}.
+     */
+    volatile int emptyTurns;
+    /** Los ataques que llevaba al quedarse sin biblioteca, para decir si en las tablas ataca. */
+    private int attacksWhenEmpty;
+    /** Si la partida se ha cortado por tablas (cuenta como acabada, y no la gana nadie). */
+    boolean stalemate;
+    /** Cuando llego el ultimo aviso de fase: distingue una partida larga de un motor parado. */
+    private volatile long lastPhaseAt = System.currentTimeMillis();
+    /** Cuantos avisos de fase van. Solo lo escribe el hilo de la partida. */
+    private volatile int phases;
+
+    /**
+     * Con tantos turnos asi, son tablas y se corta.
+     *
+     * <p>28-12-2026, "horses contra Blame Game: SIN ACABAR en el turno 66". No
+     * era un cuelgue: el mazo juega Ghostly Prison (atacarle cuesta mana, y la
+     * Horda no tiene), votos y fichas que no pueden atacar a su duenyo. Con la
+     * biblioteca vacia, las criaturas que quedan ni atacan ni bloquean, y el
+     * danyo ya no muele nada. El superviviente solo gana si puede matarlas; si
+     * no, los turnos pasan (cada vez mas lentos, con cien permanentes) hasta que
+     * se queda sin mazo y PIERDE con la mesa llena. Visto en una de ocho.
+     */
+    static final int STALEMATE_TURNS = 12;
+    /**
+     * Y con estos, tablas si ademas salta el tope de tiempo con los turnos aun
+     * pasando: un mazo que se dispara (cientos de disparos de contadores, mil
+     * vidas) tarda tanto en cada turno que no llega a los de arriba.
+     */
+    private static final int STALEMATE_AT_LIMIT = 3;
+    /** Lo que se espera entonces a OTRO cambio de fase: si no llega, no es lenta, se ha parado. */
+    long aliveSeconds = 60;
 
     private int survivorTurns;
     /** La biblioteca de la Horda al empezar su turno; 0 fuera de el. */
     private int libraryAtUpkeep;
+    private int lastLibrary;
     /** Si ha salido alguna carta: el tamanyo no vale, que Chaos Warp le devuelve una. */
     private boolean leftLibrary;
     /** Cuantas cartas han salido de su biblioteca en toda la partida. */
     int revealed;
     /** Las que NO eran fichas en su primer turno: una por cada vez que revela. */
     int firstTurnSpells;
+    /** Las que le quedaban al empezarlo: el danyo le quita biblioteca, y un aliado que pega fuerte se la come antes. */
+    int spellsLeft;
     /** Lo mismo, turno a turno de la Horda: con aliados, una por superviviente EN PIE. */
     final List<Integer> spellsByHordeTurn = new java.util.concurrent.CopyOnWriteArrayList<>();
     private boolean anyTurn;
@@ -113,9 +150,14 @@ final class HordeSim {
         }, "Game-horde-sim");
         t.setDaemon(true);
         t.start();
+        long silence = 0;
         try {
             t.join(seconds * 1000L);
-            finished = !t.isAlive() && crash[0] == null;
+            silence = (System.currentTimeMillis() - lastPhaseAt) / 1000;
+            if (t.isAlive() && emptyTurns >= STALEMATE_AT_LIMIT) {
+                stalemate |= movesOn(t);
+            }
+            finished = (!t.isAlive() || stalemate) && crash[0] == null;
             if (t.isAlive()) {
                 game.setGameOver(GameEndReason.Draw);
                 t.join(5000L);
@@ -126,13 +168,24 @@ final class HordeSim {
         if (!finished) {
             stuck = "turno " + turn() + ", " + creatures() + " criaturas suyas, "
                     + survivor.getCardsIn(ZoneType.Battlefield).size() + " permanentes tuyos, pila "
-                    + game.getStack().size() + ", biblioteca " + library() + stackSources();
+                    + game.getStack().size() + ", biblioteca " + library() + ", ultima fase hace "
+                    + silence + " s" + stackSources();
         }
         if (crash[0] != null) {
             broken.add("la partida ha reventado: " + crash[0]);
             crash[0].printStackTrace();
         }
         return this;
+    }
+
+    /** Si la partida cambia de fase despues del tope de tiempo. */
+    private boolean movesOn(final Thread t) throws InterruptedException {
+        final int seen = phases;
+        final long until = System.currentTimeMillis() + aliveSeconds * 1000;
+        while (t.isAlive() && phases == seen && System.currentTimeMillis() < until) {
+            Thread.sleep(100);
+        }
+        return phases != seen;
     }
 
     int turn() {
@@ -147,13 +200,21 @@ final class HordeSim {
         return horde.getCreaturesInPlay().size();
     }
 
+    /** Las tablas, contadas: cuantos turnos lleva asi y si en ellos la Horda ataca. */
+    String stalemateText() {
+        return emptyTurns + " turnos de la Horda sin biblioteca, "
+                + (attacksSeen == attacksWhenEmpty ? "sin poder atacar" : (attacksSeen - attacksWhenEmpty) + " ataques");
+    }
+
     /** Si han ganado los supervivientes: con aliados se gana en equipo, aunque tu hayas caido. */
     boolean survivorWon() {
-        return finished && horde.hasLost();
+        return finished && !stalemate && horde.hasLost();
     }
 
     @Subscribe
     public void onPhase(final GameEventTurnPhase e) {
+        lastPhaseAt = System.currentTimeMillis();
+        phases++;
         // "mine" es de cualquier superviviente: lo que no es turno de la Horda.
         final boolean mine = e.playerTurn() != null && e.playerTurn().getId() != horde.getId();
         if (e.phase() == PhaseType.UPKEEP) {
@@ -178,6 +239,20 @@ final class HordeSim {
                 survivorTurns++;
             } else {
                 hordeTurns++;
+                if (library() == 0 && creatures() > 0) {
+                    if (emptyTurns++ == 0) {
+                        attacksWhenEmpty = attacksSeen;
+                    }
+                } else {
+                    // Sin criaturas y sin haber perdido NO son tablas: ahi la Horda
+                    // tenia que caer, y si no cae tiene que salir en rojo.
+                    emptyTurns = 0;
+                }
+                if (hordeTurns == 1) {
+                    for (final Card c : horde.getCardsIn(ZoneType.Library)) {
+                        spellsLeft += c.getName().startsWith(HordeCards.TOKEN_PREFIX) ? 0 : 1;
+                    }
+                }
                 if (Boolean.getBoolean("neo.horde.trace")) {
                     System.out.println("  [traza] turno " + turn() + " biblioteca " + horde.getCardsIn(ZoneType.Library, 3)
                             + " de " + library() + " mesa " + horde.getCardsIn(ZoneType.Battlefield) + " mano "
@@ -202,8 +277,24 @@ final class HordeSim {
                 }
             }
         }
+        if (Boolean.getBoolean("neo.horde.trace")) {
+            // Quien le vacia la biblioteca fuera de su turno: un aliado que muele.
+            final int now = library();
+            if (mine && lastLibrary - now >= 4) {
+                System.out.println("  [traza] turno " + turn() + ": la biblioteca de la Horda pasa de " + lastLibrary + " a " + now);
+                final List<forge.game.GameLogEntry> log = game.getGameLog().getLogEntries(null);
+                for (int i = Math.min(9, log.size()) - 1; i >= 0; i--) {
+                    System.out.println("    [registro] " + log.get(i));
+                }
+            }
+            lastLibrary = now;
+        }
         if (e.phase() == PhaseType.MAIN1 && atMain != null) {
             atMain.accept(this);
+        }
+        if (e.phase() == PhaseType.MAIN1 && emptyTurns >= STALEMATE_TURNS && !game.isGameOver()) {
+            stalemate = true;
+            game.setGameOver(GameEndReason.Draw);
         }
     }
 

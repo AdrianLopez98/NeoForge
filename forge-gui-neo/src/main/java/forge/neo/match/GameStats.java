@@ -48,6 +48,8 @@ public final class GameStats {
 
     /** Una por partida. Debil: la partida se va cuando se va, y sus cuentas con ella. */
     private static final Map<Game, GameStats> BY_GAME = Collections.synchronizedMap(new WeakHashMap<>());
+    /** Todas las del partido: al mejor de tres, cada partida tiene las suyas. */
+    private static final Map<forge.game.Match, List<GameStats>> BY_MATCH = new WeakHashMap<>();
 
     /**
      * Empieza a contar en esta partida, si no se contaba ya. Se llama desde el
@@ -63,6 +65,7 @@ public final class GameStats {
             }
             final GameStats stats = new GameStats(game);
             BY_GAME.put(game, stats);
+            BY_MATCH.computeIfAbsent(game.getMatch(), m -> new ArrayList<>()).add(stats);
             game.subscribeToEvents(stats);
         }
         // Y cuando y con que cae cada jugador (Discord, 06-12-2026): va colgado
@@ -294,6 +297,46 @@ public final class GameStats {
             out.add(NeoText.get("stats.creaturesDied", who(mostLost.getKey(), me), mostLost.getValue()));
         }
         return out;
+    }
+
+    /** Lo que hizo un jugador en la partida, en numeros. Lo piden las misiones de la Liga. */
+    public record Totals(int damage, int spells, int kills, int lifeGained, int countered) {
+    }
+
+    /**
+     * Lo de ese jugador. {@code kills} son las criaturas de los DEMAS que se
+     * murieron, las matara quien las matara: el motor no dice por culpa de quien.
+     */
+    public synchronized Totals totalsOf(final PlayerView you) {
+        if (you == null) {
+            return null;
+        }
+        final int id = you.getId();
+        int kills = 0;
+        for (final Map.Entry<Integer, Integer> e : creaturesDied.entrySet()) {
+            kills += e.getKey() == id ? 0 : e.getValue();
+        }
+        return new Totals(damageToPlayersBy.getOrDefault(id, 0), spellsCast.getOrDefault(id, 0), kills,
+                lifeGained.getOrDefault(id, 0), countered.getOrDefault(id, 0));
+    }
+
+    /** Lo de ese asiento en TODO el partido, o null si no se contaba. */
+    public static Totals totalsOf(final forge.game.Match match, final PlayerView you) {
+        final List<GameStats> games;
+        synchronized (BY_GAME) {
+            games = match == null || you == null ? null : BY_MATCH.get(match);
+        }
+        if (games == null) {
+            return null;
+        }
+        Totals sum = new Totals(0, 0, 0, 0, 0);
+        for (final GameStats g : games) {
+            // El asiento lleva el mismo numero en todas las partidas del partido.
+            final Totals t = g.totalsOf(you);
+            sum = new Totals(sum.damage + t.damage, sum.spells + t.spells, sum.kills + t.kills,
+                    sum.lifeGained + t.lifeGained, sum.countered + t.countered);
+        }
+        return sum;
     }
 
     private String who(final int id, final Integer me) {

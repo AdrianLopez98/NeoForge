@@ -99,6 +99,11 @@ public interface PackSource {
         return null;
     }
 
+    /** El codigo para repetir estos sobres ({@link DraftSeed}), o null si no lleva. */
+    default String code() {
+        return null;
+    }
+
     // ------------------------------------------------------------------
     // Solo el draft en red contesta a esto
     // ------------------------------------------------------------------

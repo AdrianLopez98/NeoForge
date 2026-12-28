@@ -77,7 +77,8 @@ public final class ModeArt {
         ACHIEVEMENTS(GOLD, new Color[] {W, B}),
         ROGUE(U, new Color[] {U, B, R}),
         HORDE(B, new Color[] {B, G}),
-        CONQUEST(GOLD, new Color[] {W, U, G});
+        CONQUEST(GOLD, new Color[] {W, U, G}),
+        LEAGUE(GOLD, new Color[] {W, U, R});
 
         private final Color ink;
         private final Color[] colors;
@@ -138,6 +139,7 @@ public final class ModeArt {
             case ROGUE -> rogue(t);
             case HORDE -> crowd(t);
             case CONQUEST -> planet(t);
+            case LEAGUE -> podium(t);
             default -> {
             }
         }
@@ -485,6 +487,25 @@ public final class ModeArt {
         poly(t, 0, -0.50, 0.21, -0.42, 0, -0.33);
         fillPath(t, t.outline);
         t.g.restore();
+    }
+
+    /** La Liga: el podio, con la estrella de quien esta arriba. */
+    private static void podium(final Pen t) {
+        poly(t, -0.42, 0.40, -0.42, 0.12, -0.14, 0.12, -0.14, 0.40);
+        shape(t);
+        poly(t, 0.14, 0.40, 0.14, 0.20, 0.42, 0.20, 0.42, 0.40);
+        shape(t);
+        poly(t, -0.14, 0.40, -0.14, -0.06, 0.14, -0.06, 0.14, 0.40);
+        shape(t);
+        final double[] star = new double[20];
+        for (int i = 0; i < 10; i++) {
+            final double a = Math.PI * i / 5 - Math.PI / 2;
+            final double r = i % 2 == 0 ? 0.17 : 0.072;
+            star[2 * i] = r * Math.cos(a);
+            star[2 * i + 1] = -0.28 + r * Math.sin(a);
+        }
+        poly(t, star);
+        fillPath(t, t.outline);
     }
 
     /** Draft: tres cartas en abanico, que es como se pasan los sobres. */

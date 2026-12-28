@@ -1,0 +1,49 @@
+# Hecha por Doug Stewart: https://against-the-horde.com/deck/ddaTGvqs4vRS4zGuhkqV
+# Cambiadas: el Coloso (se baraja en su biblioteca, que es su vida) y dos que impiden
+# atacarla sin pagar, porque aqui solo se le gana atacando.
+face: Skithiryx, the Blight Dragon
+author: Doug Stewart
+token: 57 c_1_1_a_phyrexian_mite_toxic_noblock
+card: 1 Blackcleave Goblin
+card: 1 Ichor Rats
+card: 1 Blightwidow
+card: 1 Cystbearer
+card: 1 Flesh-Eater Imp
+card: 1 Glissa's Retriever
+card: 1 Hand of the Praetors
+card: 1 Ixhel, Scion of Atraxa
+card: 1 Paladin of Predation
+card: 1 Pestilent Syphoner
+card: 1 Phyrexian Crusader
+card: 1 Phyrexian Hydra
+card: 1 Phyrexian Juggernaut
+card: 1 Phyrexian Swarmlord
+card: 1 Phyrexian Vatmother
+card: 1 Putrefax
+card: 1 Reaper of Sheoldred
+card: 1 Rot Wolf
+card: 1 Scourge Servant
+card: 1 Septic Rats
+card: 1 Shriek Raptor
+card: 1 Skithiryx, the Blight Dragon
+card: 1 Spinebiter
+card: 1 Tel-Jilad Fallen
+card: 1 Tine Shrike
+card: 1 Toxic Nim
+card: 1 Tyrranax Atrocity
+card: 1 Tyrranax Rex
+card: 1 Viridian Corrupter
+card: 1 Whispering Specter
+card: 1 Beastmaster Ascension
+card: 1 Collective Blessing
+card: 1 Doubling Season
+card: 1 Plague Stinger
+card: 1 Revenge of Ravens
+card: 1 Necropede
+card: 1 Throne of the God-Pharaoh
+card: 1 True Conviction
+card: 1 Creeping Renaissance
+card: 1 In Garruk's Wake
+card: 1 Kindred Dominance
+card: 1 Triumph of the Hordes
+card: 1 Winds of Abandon

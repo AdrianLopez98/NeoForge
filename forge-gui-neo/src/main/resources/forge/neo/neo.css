@@ -501,6 +501,12 @@
     -fx-border-width: 2;
 }
 
+/* La serie expansion a expansion: lo que toca ahora y como fue cada ronda. */
+.series-now { -fx-background-color: -neo-panel; -fx-background-radius: 6; -fx-border-color: -neo-line; -fx-border-radius: 6; }
+.series-what { -fx-font-size: 1.25em; -fx-text-fill: -neo-text; }
+.series-round-won { -fx-text-fill: -neo-valid; -fx-font-weight: bold; }
+.series-round-lost { -fx-text-fill: -neo-danger; -fx-font-weight: bold; }
+
 .set-code {
     -fx-font-size: 0.78em;
     -fx-font-weight: bold;
@@ -1396,7 +1402,8 @@
     -fx-opacity: 0.62;
 }
 
-.card:outside:hover {
+.card:outside:hover,
+.card:outside:peeking {
     -fx-opacity: 1;
 }
 
@@ -5450,3 +5457,97 @@
 .cq-pointer { -fx-fill: #F4F6FA; -fx-stroke: #10151C; -fx-stroke-width: 2; }
 .cq-wheel-said { -fx-font-size: 1.15em; -fx-text-fill: #C6D0DD; }
 .cq-wheel-said.won { -fx-text-fill: #E3B954; -fx-font-weight: 700; }
+
+/* ---------- «Mas hordas»: la decima casilla, del tamanyo de una carta ---------- */
+
+.horde-more-cover {
+    -fx-background-color: -neo-panel;
+    -fx-background-radius: 8;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 8;
+    -fx-border-width: 2;
+    -fx-border-style: segments(8, 6);
+}
+
+.horde-more-plus {
+    -fx-font-size: 2.8em;
+    -fx-text-fill: -neo-text-dim;
+}
+
+/* La chapa de «hay mas» sobre la elegida: encima de un dibujo, con fondo propio. */
+.horde-more-badge {
+    -fx-background-color: -neo-accent;
+    -fx-background-radius: 999;
+    -fx-text-fill: #0E141B;
+    -fx-font-weight: bold;
+    -fx-font-size: 1.1em;
+    -fx-padding: 0 8 0 8;
+}
+
+/* ---------- La Liga ----------
+   Comparte barras, cabecera y monederos con Planar Conquest (.cq-*). El estado
+   de una fila cambia SOLO colores: nunca el tamanyo. */
+.lg-screen { -fx-background-color: linear-gradient(to bottom, #161C25, #10141A); }
+.lg-pack { -fx-stroke: #B9C6D6; }
+.lg-pack-text { -fx-text-fill: #D5DEE9; }
+.lg-panel {
+    -fx-background-color: rgba(27,33,42,.82); -fx-background-radius: 8;
+    -fx-border-color: -neo-line; -fx-border-radius: 8;
+}
+.lg-heading { -fx-text-fill: #D7B057; -fx-font-weight: 700; -fx-font-size: 1.08em; }
+.lg-text { -fx-text-fill: #C6D0DD; }
+.lg-point { -fx-background-color: #D7B057; -fx-background-radius: 999; }
+.lg-ladder-name { -fx-text-fill: -neo-text; -fx-font-weight: 600; }
+.lg-save { -fx-cursor: hand; }
+.lg-save:hover { -fx-border-color: -neo-text-dim; }
+.lg-save-name { -fx-text-fill: -neo-text; -fx-font-weight: 700; -fx-font-size: 1.15em; }
+
+.lg-tab { -fx-cursor: hand; -fx-opacity: .45; -fx-border-color: transparent; -fx-border-width: 0 0 2 0; }
+.lg-tab:hover { -fx-opacity: .8; }
+.lg-tab:on { -fx-opacity: 1; -fx-border-color: transparent transparent #D7B057 transparent; }
+.lg-head { -fx-text-fill: -neo-text-dim; -fx-font-size: 0.88em; }
+.lg-row { -fx-background-color: rgba(11,14,19,.34); -fx-background-radius: 5; }
+.lg-row.other { -fx-cursor: hand; }
+.lg-row.other:hover { -fx-background-color: rgba(74,155,224,.13); }
+.lg-row.you { -fx-background-color: rgba(74,155,224,.24); }
+.lg-place { -fx-text-fill: -neo-text-dim; -fx-font-weight: 600; }
+.lg-number { -fx-text-fill: #C6D0DD; }
+.lg-points { -fx-text-fill: -neo-text; -fx-font-weight: 700; -fx-font-size: 1.08em; }
+.lg-name { -fx-text-fill: -neo-text; -fx-font-weight: 600; }
+.lg-name.beaten { -fx-text-fill: -neo-text-dim; -fx-font-weight: 400; }
+.lg-up { -fx-background-color: -neo-valid; -fx-background-radius: 2; }
+.lg-play-up { -fx-background-color: -neo-accent; -fx-background-radius: 2; }
+.lg-play-down { -fx-background-color: #D98A4E; -fx-background-radius: 2; }
+.lg-down { -fx-background-color: -neo-danger; -fx-background-radius: 2; }
+.lg-champion { -fx-background-color: #E3B954; -fx-background-radius: 2; }
+.lg-none { -fx-background-color: transparent; }
+.lg-dot { -fx-background-radius: 999; }
+.lg-dot.won { -fx-background-color: -neo-valid; }
+.lg-dot.lost { -fx-background-color: -neo-danger; }
+.lg-dot.drawn { -fx-background-color: -neo-text-dim; }
+
+.lg-big { -fx-background-color: rgba(11,14,19,.45); -fx-background-radius: 8; }
+.lg-link { -fx-cursor: hand; }
+.lg-link:hover .lg-name, .lg-link:hover .lg-side { -fx-text-fill: -neo-accent; }
+.lg-side { -fx-text-fill: -neo-text; -fx-font-weight: 700; -fx-font-size: 1.08em; }
+.lg-score { -fx-font-size: 2em; -fx-font-weight: 700; -fx-text-fill: -neo-text-dim; }
+.lg-score.won { -fx-text-fill: -neo-valid; }
+.lg-score.lost { -fx-text-fill: -neo-danger; }
+.lg-match { -fx-background-color: rgba(11,14,19,.34); -fx-background-radius: 6; }
+.lg-stake { -fx-text-fill: #E3B954; -fx-font-weight: 700; -fx-font-size: 0.86em; }
+.lg-small-score { -fx-text-fill: -neo-text; -fx-font-weight: 700; }
+
+.lg-mission { -fx-background-color: rgba(11,14,19,.38); -fx-background-radius: 6; }
+.lg-prize { -fx-text-fill: #E3B954; -fx-font-weight: 600; -fx-font-size: 0.95em; }
+.lg-bar { -fx-background-color: rgba(120,136,156,.22); -fx-background-radius: 999; }
+.lg-bar-fill { -fx-background-color: -neo-accent; -fx-background-radius: 999; }
+.lg-swap {
+    -fx-background-color: transparent; -fx-text-fill: -neo-text-dim; -fx-cursor: hand; -fx-padding: 0 4 0 4;
+    -fx-font-size: 1.15em;
+}
+.lg-swap:hover { -fx-text-fill: -neo-text; }
+.lg-pack-name { -fx-text-fill: -neo-text; -fx-font-weight: 700; -fx-font-size: 1.25em; }
+.lg-payout { -fx-text-fill: #E3B954; -fx-font-weight: 700; -fx-font-size: 1.15em; }
+.lg-verdict { -fx-text-fill: -neo-text; -fx-font-weight: 700; -fx-font-size: 2em; }
+.lg-verdict.up, .lg-verdict.champion { -fx-text-fill: #E3B954; }
+.lg-verdict.down { -fx-text-fill: #E08A82; }

@@ -585,6 +585,13 @@ public final class SafeActions {
                 System.out.printf("[acciones] prioridad: resaltados=%s autopass=%s%n",
                         highlights, autoPass);
             }
+            // "Pasar todo hasta que mantenga un boton": lo primero, que puede
+            // tener que esperar un momento por si se pulsa. Ver HoldPriority.
+            hold = HoldPriority.Verdict.NONE;
+            hold = holdVerdict(y);
+            if (DEBUG) {
+                System.out.println("[acciones] mantener para parar: " + hold);
+            }
             // Antes del barrido y en este hilo: mayAutoPass solo lee el veredicto.
             // Dos huecos del motor de la misma familia — evalua antes de que
             // exista la eleccion de la que depende —: el mana de color elegido
@@ -650,12 +657,127 @@ public final class SafeActions {
                         || !anyType.isEmpty()
                         || !adventures.isEmpty());
             passAfterCast = justCast(autoPass);
-            try {
-                return super.chooseSpellAbilityToPlay();
-            } catch (final RuntimeException e) {
-                return rescue(this, e, "chooseSpellAbilityToPlay",
-                        super::chooseSpellAbilityToPlay);
+            if (hold == HoldPriority.Verdict.PASS) {
+                // La pausa de Forge al pasar solo ya se ha hecho, escuchando el boton.
+                y.setPref(FPref.YIELD_SKIP_PHASE_DELAY, "true");
+                y.setPref(FPref.YIELD_SKIP_RESOLVE_DELAY, "true");
             }
+            List<SpellAbility> chosen;
+            try {
+                chosen = super.chooseSpellAbilityToPlay();
+            } catch (final RuntimeException e) {
+                chosen = rescue(this, e, "chooseSpellAbilityToPlay",
+                        super::chooseSpellAbilityToPlay);
+            } finally {
+                if (hold == HoldPriority.Verdict.PASS) {
+                    y.setPref(FPref.YIELD_SKIP_PHASE_DELAY, null);
+                    y.setPref(FPref.YIELD_SKIP_RESOLVE_DELAY, null);
+                }
+            }
+            stoppedAndActed = hold == HoldPriority.Verdict.STOP && chosen != null;
+            // Entre prioridad y prioridad, lo de siempre (lo mira InputLockUI).
+            hold = HoldPriority.Verdict.NONE;
+            // Lista vacia: ha deshecho, y la pila puede ser otra.
+            topWhenStopped = stoppedAndActed && chosen.isEmpty() ? ANY_TOP : topOfStack();
+            return chosen;
+        }
+
+        // ---------------------------------------------------------------
+        // Pasar todo hasta que mantengas un boton (HoldPriority)
+        // ---------------------------------------------------------------
+
+        /**
+         * El veredicto de ESTA prioridad, fijo mientras dura:
+         * {@link #mayAutoPass} solo lo lee. No se mira el boton en vivo porque
+         * soltarlo ya parado te quitaria la prioridad por la que lo pulsaste.
+         */
+        private volatile HoldPriority.Verdict hold = HoldPriority.Verdict.NONE;
+
+        /** Estabas parado y has hecho algo en vez de pasar. */
+        private boolean stoppedAndActed;
+        /** Lo alto de la pila entonces (su id, o -1). */
+        private int topWhenStopped;
+        private static final int ANY_TOP = -2;
+
+        private int topOfStack() {
+            try {
+                final forge.game.spellability.SpellAbilityStackInstance top = getGame().getStack().peek();
+                return top == null ? -1 : top.getId();
+            } catch (final RuntimeException e) {
+                return -1;
+            }
+        }
+
+        private HoldPriority.Verdict holdVerdict(final YieldController y) {
+            // Girar una tierra, cancelar un pago o deshacer no es "ya he jugado":
+            // sin esto el mana flotaba un instante y se pasaba con el dentro.
+            final boolean keep = stoppedAndActed
+                    && (topWhenStopped == ANY_TOP || topWhenStopped == topOfStack());
+            stoppedAndActed = false;
+            if (!HoldPriority.active(this)) {
+                return HoldPriority.Verdict.NONE;
+            }
+            final forge.game.phase.PhaseHandler ph = getGame().getPhaseHandler();
+            // La segunda, solo con "no saltarse mis fases principales".
+            final boolean myMain = getGame().getStack().isEmpty() && ph.isPlayerTurn(getPlayer())
+                    && (ph.getPhase() == forge.game.phase.PhaseType.MAIN1
+                            || ph.getPhase() == forge.game.phase.PhaseType.MAIN2
+                                    && forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.STOP_AT_MAIN, false));
+            HoldPriority.Verdict v = HoldPriority.decide(true, HoldPriority.held(),
+                    y.shouldAutoYield(), keep, myMain);
+            if (v == HoldPriority.Verdict.PASS && heldWithin(holdWindow(ph))) {
+                v = HoldPriority.Verdict.STOP;
+            }
+            if (v == HoldPriority.Verdict.STOP && y.isYieldActive()) {
+                // Mantener el boton corta "Fin de turno", como un hechizo del rival.
+                y.clearActiveYieldAndDispatch();
+            }
+            return v;
+        }
+
+        /** Lo que se espera antes de pasar esta prioridad, en milisegundos. */
+        private long holdWindow(final forge.game.phase.PhaseHandler ph) {
+            if (!getGame().getStack().isEmpty()) {
+                return forge.gui.control.FControlGamePlayback.resolveDelay;
+            }
+            final forge.game.combat.Combat combat = ph.inCombat() ? ph.getCombat() : null;
+            if (combat != null && (ph.getPhase() == forge.game.phase.PhaseType.COMBAT_DECLARE_ATTACKERS
+                    || ph.getPhase() == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS)
+                    && (ph.isPlayerTurn(getPlayer()) || combat.getAttackers().stream()
+                            .anyMatch(c -> combat.getDefenderPlayerByAttacker(c) == getPlayer()))) {
+                return HoldPriority.COMBAT_MS;
+            }
+            return super.isUiSetToSkipPhase(ph.getPlayerTurn().getView(), ph.getPhase()) ? 0
+                    : forge.gui.control.FControlGamePlayback.phasesDelay;
+        }
+
+        /** Espera, en el hilo de la partida, y dice si se ha pulsado el boton. */
+        private static boolean heldWithin(final long ms) {
+            final long until = System.nanoTime() + ms * 1_000_000L;
+            while (!HoldPriority.held()) {
+                if (System.nanoTime() >= until) {
+                    return false;
+                }
+                try {
+                    Thread.sleep(15);
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** Parado por el boton, la fase no se salta aunque no tenga parada en el rail. */
+        @Override
+        public boolean isUiSetToSkipPhase(final PlayerView turnPlayer, final forge.game.phase.PhaseType phase) {
+            return hold != HoldPriority.Verdict.STOP && super.isUiSetToSkipPhase(turnPlayer, phase);
+        }
+
+        /** Ni una habilidad de las que se pasan solas. */
+        @Override
+        public boolean shouldAutoYield(final String key) {
+            return hold != HoldPriority.Verdict.STOP && super.shouldAutoYield(key);
         }
 
         /**
@@ -721,6 +843,12 @@ public final class SafeActions {
         @Override
         public boolean mayAutoPass() {
             noteEndTurn();
+            if (hold == HoldPriority.Verdict.STOP) {
+                return getYieldController().shouldAutoYield();
+            }
+            if (hold == HoldPriority.Verdict.PASS && !isMacroActive()) {
+                return true;
+            }
             if (holdsMainPhase()) {
                 return false;
             }

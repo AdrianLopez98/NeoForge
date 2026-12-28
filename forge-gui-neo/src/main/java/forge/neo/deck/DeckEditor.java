@@ -2300,12 +2300,13 @@ public final class DeckEditor {
      * La lista trae una impresion concreta, y se metia tal cual: un showcase
      * que no has abierto, gratis, y encima sin poder cambiarlo por el tuyo.
      * Ahora: si tienes la carta, con un arte tuyo; si no la tienes, con su arte
-     * de siempre, como al anyadirla a mano con "Todas las cartas". Fuera de la
-     * Quest ({@code allowsMissing} false) no cambia nada. Y no se hace al
+     * de siempre, como al anyadirla a mano con "Todas las cartas". Y lo mismo en
+     * todo lo que tenga coleccion (Liga, Planar Conquest, draft): el arte se gana
+     * igual. Con todas las cartas a tu alcance no cambia nada. Y no se hace al
      * guardar: desharia los artes pagados con creditos ({@code NeoQuestArt}).
      */
     private PaperCard ownedArt(final PaperCard card) {
-        if (card == null || !format.allowsMissing()) {
+        if (card == null || !format.allowsMissing() && format.owned(card) == Integer.MAX_VALUE) {
             return card;
         }
         final List<PaperCard> mine = format.printingsOf(card);
@@ -2314,6 +2315,9 @@ public final class DeckEditor {
         }
         if (!mine.isEmpty()) {
             return mine.get(0);
+        }
+        if (!format.allowsMissing()) {
+            return card;
         }
         final PaperCard plain = FModel.getMagicDb().getCommonCards().getCard(card.getName());
         return plain == null ? card : plain;
@@ -2376,11 +2380,24 @@ public final class DeckEditor {
         if (!canAddSecondCommander(card) || (!format.allowsMissing() && ownedCap(card) <= 0)) {
             return false;
         }
-        deck.getMain().remove(card, deck.getMain().count(card));
+        mainToPool(card);
         fromPool(card);
         deck.getOrCreate(DeckSection.Commander).add(card, 1);
         dirty = true;
         return true;
+    }
+
+    /**
+     * Quita del mazo todas las copias de la que pasa a ser comandante. En draft y
+     * sellado las que sobran VUELVEN a tus cartas: alli puedes tener dos, y la
+     * segunda se perdia del todo (el pool es el banquillo, no hay otra lista).
+     */
+    private void mainToPool(final PaperCard card) {
+        final int had = deck.getMain().count(card);
+        if (had > 0) {
+            deck.getMain().remove(card, had);
+            backToPool(card, had);
+        }
     }
 
     /**
@@ -2436,7 +2453,7 @@ public final class DeckEditor {
         if (!format.allowsMissing() && ownedCap(card) <= 0) {
             return false;
         }
-        deck.getMain().remove(card, deck.getMain().count(card));
+        mainToPool(card);
         // Y si era el companero, deja de serlo: la misma carta en el banquillo
         // y en la zona de mando son dos copias, y en singleton el mazo no vale.
         final PaperCard companion = companion();
@@ -2741,7 +2758,7 @@ public final class DeckEditor {
         if (current.size() != 1) {
             return false;
         }
-        return current.get(0).getRules().canBePartnerCommanders(candidate.getRules());
+        return format.canPartner(deck, current.get(0), candidate);
     }
 
     public void removeCommander(final PaperCard card) {

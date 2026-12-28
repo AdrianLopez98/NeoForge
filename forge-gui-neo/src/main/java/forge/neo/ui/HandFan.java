@@ -90,6 +90,34 @@ public class HandFan extends Pane {
      */
     private static final double EDGE_PAD = 6;
 
+    /**
+     * La mano que asoma, como en Arena ({@code NeoSettings.HAND_PEEK}): cuanto
+     * de la carta se ve en reposo. La carta CRECE aunque la franja mida menos:
+     * el resto queda por debajo de la ventana hasta que pasas el raton. Con un
+     * 60 % se ven el nombre y el dibujo entero.
+     */
+    private static final double PEEK_SHOWN = 0.60;
+
+    /** La franja de la mano, asomando, respecto a la de siempre: lo que falta se lo queda la mesa. */
+    public static final double PEEK_BAND = 0.85;
+
+    /** Aire por encima de la carta que asoma. */
+    private static final double PEEK_TOP = 6;
+
+    /** Alto maximo de la carta levantada, de lo que mide la ventana. */
+    private static final double PEEK_MAX_HEIGHT = 0.62;
+
+    /** Sitio que se deja a la izquierda (los botones de la esquina) cuando la mano asoma. */
+    private double peekLeft;
+
+    /** @see #peekLeft */
+    public void setPeekLeft(final double px) {
+        if (peekLeft != px) {
+            peekLeft = px;
+            requestLayout();
+        }
+    }
+
     private double scrollX, scrollMax;
     private final javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle();
     private final javafx.scene.control.Button previous = scrollButton("‹", -1);
@@ -112,7 +140,7 @@ public class HandFan extends Pane {
     }
 
     /** El ancho de carta de la mesa; el de la mano es este por el ajuste (NeoSettings.handScale). */
-    private final double baseWidth;
+    private double baseWidth;
     private double cardWidth;
     private final List<CardNode> cards = new ArrayList<>();
 
@@ -158,6 +186,13 @@ public class HandFan extends Pane {
         appliedWidth = 0;
     }
 
+    /** Solo en un monitor muy ancho ({@code NeoApp.partOfWideScreen}): la ventana mide otra cosa. */
+    void setBaseWidth(final double w) {
+        baseWidth = w;
+        applyHandScale();
+        requestLayout();
+    }
+
     /** El ajuste del tamanyo de la mano ha cambiado: se aplica a las manos de debajo de {@code root}. */
     public static void rescaleAllIn(final javafx.scene.Node root) {
         if (root instanceof HandFan fan) {
@@ -201,10 +236,18 @@ public class HandFan extends Pane {
         if (n == 0) {
             return;
         }
-        final double available = Math.max(MIN_CARD_WIDTH, getWidth() - EDGE_PAD * 2);
+        final boolean peek = forge.neo.NeoSettings.handPeek();
+        final double left = peek ? Math.max(EDGE_PAD, peekLeft) : EDGE_PAD;
+        final double available = Math.max(MIN_CARD_WIDTH, getWidth() - EDGE_PAD - left);
 
         // Height determines card size; an unusually large hand scrolls instead of shrinking.
         double w = Math.min(cardWidth, Math.max(34, (getHeight() - 10) / (CardNode.ASPECT * 1.16)));
+        final double tall = getParent() instanceof javafx.scene.layout.Region table
+                ? table.getHeight() : getHeight() / 0.2;
+        if (peek) {
+            w = Math.max(w, Math.min(tall * PEEK_MAX_HEIGHT,
+                    (getHeight() - PEEK_TOP) / PEEK_SHOWN) / CardNode.ASPECT);
+        }
         w = Math.min(w, available);
         double step = n == 1 ? 0 : Math.max(w * MIN_STEP_RATIO,
                 Math.min(w * 1.04, (available - w) / (n - 1)));
@@ -219,10 +262,12 @@ public class HandFan extends Pane {
         // verdad — CardNode.hoverLiftFor es la MISMA cuenta que usa el propio
         // hover, asi que el margen y el gesto nunca se desincronizan — y se
         // anyade un colchon pequenyo por el redondeo del easing.
-        final double zoom = forge.neo.NeoSettings.hoverZoom();
         final double hoverCardH = w * CardNode.ASPECT;
+        final double zoom = peek ? Math.max(1, Math.min(forge.neo.NeoSettings.hoverZoom(),
+                tall * PEEK_MAX_HEIGHT / hoverCardH)) : forge.neo.NeoSettings.hoverZoom();
         final double growSide = (zoom - 1) * w / 2 + 6;
-        final double marginTop = CardNode.hoverLiftFor(zoom, w) + (zoom - 1) * hoverCardH / 2 + 6;
+        final double marginTop = peek ? Math.max(0, hoverCardH * zoom + PEEK_TOP * 2 - getHeight()) + w * 0.05
+                : CardNode.hoverLiftFor(zoom, w) + (zoom - 1) * hoverCardH / 2 + 6;
         clip.setX(-growSide); clip.setY(-marginTop);
         clip.setWidth(getWidth() + growSide * 2); clip.setHeight(getHeight() + marginTop);
         previous.setVisible(scrollMax > .5); next.setVisible(scrollMax > .5);
@@ -239,13 +284,17 @@ public class HandFan extends Pane {
 
         final double cardH = w * CardNode.ASPECT;
         final double totalWidth = step * (n - 1) + w;
-        final double x0 = EDGE_PAD + Math.max(0, (available - totalWidth) / 2.0);
+        final double x0 = left + Math.max(0, (available - totalWidth) / 2.0);
         final double centre = (n - 1) / 2.0;
         // Con las cartas rectas no hay arco, pero el hueco de abajo se deja
         // igual: si la mano cambiase de altura al tocar el ajuste, se moveria
         // toda la mesa con ella.
-        final double drop = fanned ? ARC_DROP : 0;
-        final double baseY = Math.max(0, getHeight() - cardH * (1 + ARC_DROP) - w * .07 - 4);
+        // Asomando, el arco y el giro a la mitad: la carta es mas grande y
+        // las de los extremos ensenyarian bastante menos que la del centro.
+        final double drop = !fanned ? 0 : peek ? ARC_DROP * 0.35 : ARC_DROP;
+        final double tilt = !fanned ? 0 : peek ? MAX_TILT / 2 : MAX_TILT;
+        final double baseY = peek ? PEEK_TOP
+                : Math.max(0, getHeight() - cardH * (1 + ARC_DROP) - w * .07 - 4);
 
         for (int i = 0; i < n; i++) {
             final CardNode c = cards.get(i);
@@ -259,9 +308,22 @@ public class HandFan extends Pane {
             c.resize(w, cardH);
             c.setLayoutX(x0 + i * step - scrollX);
             c.setLayoutY(baseY + Math.abs(t) * cardH * drop);
-            c.setRotate(c.isTapped() ? 90 : fanned ? t * MAX_TILT : 0);
+            c.setRotate(c.isTapped() ? 90 : t * tilt);
             // Las de la derecha por encima: se lee como un abanico de verdad.
-            c.setViewOrder(-i * 0.001);
+            if (peek) {
+                // De REPOSO: la que tiene el raton encima sigue delante aunque la
+                // mano se reparta, y al bajar vuelve a su sitio de la fila. Solo
+                // asomando: apagado, la mano se queda exactamente como estaba.
+                c.setBaseViewOrder(-i * 0.001);
+                // Levantada, el borde de abajo queda justo encima del de la ventana.
+                c.setRaise(Math.max(1, c.getLayoutY() + cardH * (1 + zoom) / 2 - getHeight() + 4), zoom,
+                        i == 0 ? -w * 0.1 : 0, i == n - 1 ? w * 1.1 : Math.min(w, step),
+                        Math.max(1, c.getLayoutY() + cardH - getHeight()));
+            } else {
+                c.setBaseViewOrder(0);
+                c.setViewOrder(-i * 0.001);
+                c.setRaise(0, 1, 0, 0, 0);
+            }
         }
     }
 }

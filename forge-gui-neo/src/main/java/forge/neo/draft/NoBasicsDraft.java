@@ -35,11 +35,12 @@ final class NoBasicsDraft extends BoosterDraft {
     }
 
     /** Como {@link CommanderCubeDraft#create}: el cubo lo contesta el elegidor de {@code startCube}. */
-    static NoBasicsDraft create() {
+    static NoBasicsDraft create(final forge.gamemodes.limited.CustomLimited cube) {
         final NoBasicsDraft d = new NoBasicsDraft();
         if (!d.generateProduct()) {
             return null;
         }
+        CubeProduct.into(d.product, cube);
         d.initializeBoosters();
         return d;
     }

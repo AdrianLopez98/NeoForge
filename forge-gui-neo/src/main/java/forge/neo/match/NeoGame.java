@@ -84,6 +84,10 @@ public final class NeoGame {
          * modos no la miran.
          */
         public forge.game.GameView lastGame;
+        /** Lo que has hecho en la mesa en todo el partido, o null. Lo piden las misiones de la Liga. */
+        public GameStats.Totals totals;
+        /** Cuantas partidas ha ganado cada uno, por su nombre. */
+        public final java.util.Map<String, Integer> gamesWon = new java.util.HashMap<>();
 
         Result(final boolean completed, final int turns, final int decisions, final String winner,
                final NeoMatchUI.Exit exit, final int yourLife) {
@@ -491,6 +495,9 @@ public final class NeoGame {
         }
 
         match.setOnMatchOver(over::countDown);
+        if (mode == NeoMatchUI.Mode.OBSERVE) {
+            closeWatched(match, over);
+        }
 
         // El blindaje de la IA va SIEMPRE, no solo cuando hay algo mas que
         // hacer al empezar. Aqui el match se construye a mano (no sale de
@@ -631,6 +638,7 @@ public final class NeoGame {
             // Sin partido que leer, sin ganador: cuenta como no terminado.
         }
         final forge.game.GameView lastGame = gui.getGameView();
+        final GameStats.Totals totals = GameStats.totalsOf(match.getMatch(), me);
         gui.shutdown();
         // Se acabo el mazo en juego: si se dejara puesto, el siguiente puzzle o
         // el siguiente duelo de la aventura heredarian su funda.
@@ -640,6 +648,12 @@ public final class NeoGame {
         out.youConceded = conceded;
         out.youWon = youWon;
         out.lastGame = lastGame;
+        out.totals = totals;
+        if (match.getMatch() != null) {
+            for (final RegisteredPlayer p : players) {
+                out.gamesWon.merge(p.getPlayer().getName(), match.getMatch().getGamesWonBy(p.getPlayer()), Integer::sum);
+            }
+        }
         return out;
     }
 
@@ -944,6 +958,26 @@ public final class NeoGame {
 
     public static void setDevFilterLand(final boolean on) {
         devFilterLand = on;
+    }
+
+    /**
+     * Mirando a la IA en Constructed, Forge no cierra el match al acabar ("Leave
+     * match-end overview open for spectator", HostedMatch): su aviso de fin no
+     * llega nunca y la mesa se quedaba parada, sin cuadro del final ni vuelta.
+     * Se cierra aqui, como hace el solo en los demas formatos. Con un respiro:
+     * al motor aun le queda cerrar la grabacion y recorrer sus mandos.
+     */
+    private static void closeWatched(final HostedMatch match, final CountDownLatch over) {
+        match.setEndGameHook(() -> {
+            final forge.game.Match m = match.getMatch();
+            if (m == null || !m.isMatchOver() || m.getRules().getGameType() != GameType.Constructed) {
+                return;
+            }
+            forge.gui.FThreads.delayInEDT(500, () -> {
+                match.endCurrentGame();
+                over.countDown();
+            });
+        });
     }
 
     /**

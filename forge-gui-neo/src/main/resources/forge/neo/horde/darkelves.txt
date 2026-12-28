@@ -1,0 +1,26 @@
+# Hecha por ForsakenM: https://against-the-horde.com/deck/jF9QctKqK7R44gnwH8yC
+face: Harald, King of Skemfar
+author: ForsakenM
+token: 60 g_1_1_elf_warrior
+card: 1 Abomination of Llanowar
+card: 1 Ayara, First of Locthwain
+card: 2 Elderfang Disciple
+card: 2 Elvish Doomsayer
+card: 2 Elvish Dreadlord
+card: 2 Exquisite Huntmaster
+card: 2 Eyeblight Cullers
+card: 1 Harald, King of Skemfar
+card: 2 Koma's Faithful
+card: 1 Minthara, Merciless Soul
+card: 3 Nadier's Nightblade
+card: 1 Nadier, Agent of the Duskenel
+card: 2 Poison-Tip Archer
+card: 1 Rhys the Exiled
+card: 2 Ruthless Winnower
+card: 3 Thornbow Archer
+card: 2 Twinblade Assassins
+card: 1 Viconia, Drow Apostate
+card: 2 Elderfang Venom
+card: 3 Pride of the Perfect
+card: 2 Prowess of the Fair
+card: 2 Eyeblight Massacre

@@ -1518,6 +1518,124 @@ final class NeoAppDebug {
     }
 
     /**
+     * Barre la mano con un raton de mentira, por el mismo camino que el de
+     * verdad ({@code Scene.processMouseEvent}, sin mover el puntero), y mira que
+     * haya siempre UNA carta levantada, que sea la que se ve bajo el raton, que
+     * con el raton quieto no parpadee y que al subir a la barra del jugador la
+     * carta se aparte. Con {@code -Dneo.handPeek=true} es la mano que asoma.
+     */
+    void handSweepTest() {
+        final PauseTransition wait = new PauseTransition(
+                Duration.seconds(Integer.getInteger("neo.dragTest.delay", 2)));
+        wait.setOnFinished(e -> {
+            final List<CardNode> hand = new ArrayList<>(app.table.handNodes());
+            if (hand.size() < 2) {
+                System.out.println("[hand-sweep] no hay mano con la que probar");
+                Platform.exit();
+                return;
+            }
+            final int[] entradas = {0};
+            for (final CardNode n : hand) {
+                n.liftedProperty().addListener((o, was, is) -> {
+                    if (is) {
+                        entradas[0]++;
+                    }
+                });
+            }
+            final javafx.scene.Parent fan = hand.get(0).getParent();
+            final javafx.geometry.Bounds b = fan.localToScene(fan.getLayoutBounds());
+            // -Dneo.sweep.y=0.97: a que altura de la franja (el borde de abajo es
+            // donde una carta que sube se quita de debajo del raton).
+            final double y = b.getMinY() + b.getHeight()
+                    * Double.parseDouble(System.getProperty("neo.sweep.y", "0.5"));
+            final List<Runnable> steps = new ArrayList<>();
+            final int[] bad = {0};
+            // El raton DE VERDAD, si pasa por la ventana durante la prueba,
+            // levanta la suya: se cuenta aparte para no tomarlo por un fallo.
+            app.scene.addEventFilter(javafx.scene.input.MouseEvent.ANY, ev -> {
+                if (sweepAt != null && (Math.abs(ev.getSceneX() - sweepAt.getX()) > 1.5
+                        || Math.abs(ev.getSceneY() - sweepAt.getY()) > 1.5)) {
+                    System.out.println("[hand-sweep] raton ajeno: " + ev.getEventType() + " en "
+                            + Math.round(ev.getSceneX()) + "," + Math.round(ev.getSceneY())
+                            + " (la prueba esta en " + Math.round(sweepAt.getX()) + ","
+                            + Math.round(sweepAt.getY()) + ")");
+                }
+            });
+            for (int dir = 0; dir < 2; dir++) {
+                for (int k = 0; k < hand.size(); k++) {
+                    final int i = dir == 0 ? k : hand.size() - 1 - k;
+                    // El trozo que NO tapa la siguiente.
+                    final double left = hand.get(i).getLayoutX();
+                    final double right = i + 1 < hand.size() ? Math.min(hand.get(i + 1).getLayoutX(),
+                            left + hand.get(i).getWidth()) : left + hand.get(i).getWidth();
+                    final double x = b.getMinX() + (left + right) / 2;
+                    steps.add(() -> mouseMoved(x, y));
+                    steps.add(() -> mouseMoved(x + 1, y));
+                    steps.add(() -> {
+                        final StringBuilder up = new StringBuilder();
+                        for (final CardNode n : hand) {
+                            if (n.isLifted()) {
+                                up.append(nameOf(n.getCard())).append(' ');
+                            }
+                        }
+                        final boolean ok = up.toString().trim().equals(nameOf(hand.get(i).getCard()));
+                        if (!ok) {
+                            bad[0]++;
+                            System.out.println("[hand-sweep] MAL en " + nameOf(hand.get(i).getCard())
+                                    + ": levantadas = " + up);
+                        }
+                    });
+                }
+            }
+            final CardNode mid = hand.get(hand.size() / 2);
+            final double mx = b.getMinX() + mid.getLayoutX() + 20;
+            steps.add(() -> {
+                System.out.println("[hand-sweep] barrido: " + hand.size() + " cartas ida y vuelta, "
+                        + entradas[0] + " levantadas, " + bad[0] + " mal");
+                mouseMoved(mx, y);
+            });
+            for (int k = 0; k < 8; k++) {
+                final double dx = k % 2;
+                steps.add(() -> mouseMoved(mx + dx, y));
+            }
+            steps.add(() -> {
+                System.out.println("[hand-sweep] raton casi quieto: " + entradas[0] + " levantadas en total");
+                mouseMoved(mx, b.getMinY() - 30);
+            });
+            steps.add(() -> mouseMoved(mx + 1, b.getMinY() - 30));
+            steps.add(() -> {
+                javafx.scene.Node under = null;
+                for (final javafx.scene.Node n : List.of(app.table.getSelfBar(), mid)) {
+                    if (n.isHover()) {
+                        under = n;
+                    }
+                }
+                System.out.println("[hand-sweep] en la barra: bajo el raton "
+                        + (under == null ? "nada" : under.getClass().getSimpleName())
+                        + ", levantada " + mid.isLifted());
+                Platform.exit();
+            });
+            // 180 ms por paso: mas que lo que dura el gesto (140).
+            final javafx.animation.Timeline tl = new javafx.animation.Timeline();
+            for (int s = 0; s < steps.size(); s++) {
+                final Runnable r = steps.get(s);
+                tl.getKeyFrames().add(new javafx.animation.KeyFrame(Duration.millis(180 * (s + 1)), ev -> r.run()));
+            }
+            tl.play();
+        });
+        wait.play();
+    }
+
+    /** Donde tiene el raton la prueba del barrido. */
+    private javafx.geometry.Point2D sweepAt;
+
+    private void mouseMoved(final double x, final double y) {
+        sweepAt = new javafx.geometry.Point2D(x, y);
+        sceneMouse(app.scene, javafx.scene.input.MouseEvent.MOUSE_MOVED,
+                new javafx.geometry.Point2D(x, y), x, y, false);
+    }
+
+    /**
      * La mano tactil ({@code NeoSettings.touchHand}), con toques de mentira.
      *
      * <p>Como {@link #dragTest()}, pero con los eventos marcados como

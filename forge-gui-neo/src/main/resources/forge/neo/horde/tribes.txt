@@ -1,0 +1,26 @@
+# Las hordas al azar por criatura: la lista se hace nueva en cada partida
+# (HordeTribe), con cartas de ese tipo. Aqui va lo que no es al azar:
+#   id | tipo de criatura | carta de portada | cuantas fichas y cuales
+# El resto hasta 100 son cartas. Cuantas mas fichas, mas caen en cada turno, asi
+# que las grandes (dragones, angeles) llevan pocas. Los numeros salen de MEDIR
+# con la IA (hordecheck -Dneo.horde.measure), no de ojo.
+elves | Elf | Elvish Archdruid | 15 g_1_1_elf_warrior, 25 bg_2_2_elf, 15 gw_2_2_elf_knight_vigilance
+vampires | Vampire | Captivating Vampire | 20 b_1_1_vampire, 35 b_2_2_vampire_flying
+merfolk | Merfolk | Master of the Pearl Trident | 60 u_1_1_merfolk
+spirits | Spirit | Supreme Phantom | 30 w_1_1_spirit_flying, 20 c_1_1_spirit
+skeletons | Skeleton | Death Baron | 10 b_1_1_skeleton, 30 b_2_1_skeleton, 10 b_4_1_skeleton_menace
+dragons | Dragon | Utvara Hellkite | 10 r_4_4_dragon_flying
+elementals | Elemental | Omnath, Locus of Rage | 30 r_1_1_elemental, 15 g_2_2_elemental, 5 g_4_4_elemental
+insects | Insect | Grist, the Hunger Tide | 15 g_1_1_insect, 20 b_1_1_insect_flying, 20 g_3_3_insect
+rats | Rat | Marrow-Gnawer | 25 b_1_1_rat, 30 b_1_1_rat_deathtouch
+wolves | Wolf | Voja, Jaws of the Conclave | 35 g_2_2_wolf, 15 r_3_2_wolf
+cats | Cat | Regal Caracal | 35 w_2_2_cat, 15 w_2_2_cat_flying
+knights | Knight | Knight Exemplar | 45 w_2_2_knight, 10 w_2_2_knight_vigilance
+angels | Angel | Baneslayer Angel | 10 w_4_4_angel_flying
+demons | Demon | Rakdos, Lord of Riots | 10 b_3_3_demon, 5 b_5_5_demon_flying
+pirates | Pirate | Admiral Beckett Brass | 35 b_2_2_pirate_menace, 15 r_1_1_pirate_menace_haste
+faeries | Faerie | Oona, Queen of the Fae | 50 u_1_1_faerie_flying
+spiders | Spider | Ishkanah, Grafwidow | 50 g_1_2_spider_reach
+snakes | Snake | Kaseto, Orochi Archmage | 15 g_1_1_snake, 40 g_1_1_snake_deathtouch
+birds | Bird | Derevi, Empyrial Tactician | 45 w_1_1_bird_flying, 5 u_2_2_bird_flying
+soldiers | Soldier | Captain of the Watch | 25 w_1_1_soldier, 25 w_2_2_soldier

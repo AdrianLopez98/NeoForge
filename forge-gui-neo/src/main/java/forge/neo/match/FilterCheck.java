@@ -139,6 +139,28 @@ public final class FilterCheck {
         private String spellName;
     }
 
+    /** El motor avisa en su propio hilo, y mientras no se le conteste no sigue. */
+    public static final class Listener {
+        private final NeoMatchUI ui;
+        private final AtomicBoolean done;
+        private final Probe out;
+
+        private Listener(final NeoMatchUI ui, final AtomicBoolean done, final Probe out) {
+            this.ui = ui;
+            this.done = done;
+            this.out = out;
+        }
+
+        @com.google.common.eventbus.Subscribe
+        public void onPhase(final forge.game.event.GameEventTurnPhase e) {
+            final Player me = human(ui);
+            if (!done.get() && e.phase() == forge.game.phase.PhaseType.MAIN1 && me != null
+                    && ui.getGameView().getGame().getPhaseHandler().isPlayerTurn(me)) {
+                inspect(ui, done, out);
+            }
+        }
+    }
+
     private static Probe probe(final String title, final String battlefield, final String spell,
                                final String spellName, final boolean withFix) {
         final Probe out = new Probe();
@@ -149,15 +171,20 @@ public final class FilterCheck {
 
         NeoMatchUI.setBlindSourceFallback(withFix);
 
+        // Se pregunta desde el hilo de la partida, al entrar en tu primera principal.
+        // Hasta el 27-12-2026 lo hacia este sondeo desde fuera, con la partida
+        // corriendo: en un ordenador cargado llegaba con las tierras a medias.
+        final boolean[] listening = new boolean[1];
         final Thread poller = new Thread(() -> {
             while (alive.get()) {
                 try {
-                    if (!done.get()) {
-                        inspect(gui[0], done, out);
+                    if (!listening[0] && human(gui[0]) != null) {
+                        gui[0].getGameView().getGame().subscribeToEvents(new Listener(gui[0], done, out));
+                        listening[0] = true;
                     }
                     watchForCast(gui[0], out);
 
-                    Thread.sleep(120L);
+                    Thread.sleep(listening[0] ? 120L : 5L);
                 } catch (final InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;

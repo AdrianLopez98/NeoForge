@@ -38,6 +38,19 @@ public final class LimitedAutoBuild {
      * carta quedaba a la vez en el mazo y en el pool, y el pool crecia solo.
      */
     public static CardPool build(final List<PaperCard> pool, final String landSetCode) {
+        final CardPool all = tryBuild(pool, landSetCode);
+        if (all != null || pool == null) {
+            return all;
+        }
+        // El montador de Forge revienta si el mazo que elige no tiene color: no
+        // sabe que tierras ponerle ("Add Lands to empty deck list!"). Pasa con
+        // pozos llenos de artefactos, como los de Antiquities. Solo con las de color.
+        final List<PaperCard> coloured = new ArrayList<>(pool);
+        coloured.removeIf(c -> c.getRules().getColor().isColorless());
+        return coloured.size() == pool.size() ? null : tryBuild(coloured, landSetCode);
+    }
+
+    private static CardPool tryBuild(final List<PaperCard> pool, final String landSetCode) {
         if (pool == null || pool.isEmpty()) {
             return null;
         }

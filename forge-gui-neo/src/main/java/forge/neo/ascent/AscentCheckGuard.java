@@ -46,13 +46,13 @@ import java.util.Set;
  * la sonda nueva que se olvide del {@code discard()} quedaria tapada para
  * siempre, que es como se llego a 106.
  */
-final class AscentCheckGuard {
+public final class AscentCheckGuard {
 
     private final Map<String, String> run;
     private final String feats;
     private final Set<String> decks;
 
-    AscentCheckGuard() {
+    public AscentCheckGuard() {
         this.run = AscentRun.snapshot();
         this.feats = AscentUnlocks.rawFeatsForTest();
         this.decks = AscentDecks.names();
@@ -64,7 +64,7 @@ final class AscentCheckGuard {
      * @return los mazos de runs de prueba que se habian quedado en la carpeta
      *         (ya borrados). Vacio si cada sonda solto lo suyo
      */
-    List<String> restore() {
+    public List<String> restore() {
         AscentRun.restore(run);
         AscentUnlocks.setRawFeatsForTest(feats);
         final AscentRun current = AscentRun.current();

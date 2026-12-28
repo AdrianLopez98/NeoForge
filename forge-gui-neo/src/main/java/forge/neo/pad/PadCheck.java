@@ -42,6 +42,11 @@ public final class PadCheck {
         public void action(final PadAction action) {
             said.add(action.id());
         }
+
+        @Override
+        public void hold(final boolean down) {
+            said.add(down ? "hold" : "free");
+        }
     }
 
     private static final double DT = 0.008;
@@ -111,6 +116,27 @@ public final class PadCheck {
             check(said(log).equals("[" + a.id() + "]"), a + " salta una vez aunque se mantenga");
         }
 
+        // El de pararse cuenta mientras dura, tambien con otro boton por medio
+        // ("pasa y manten"), y no se puede quedar puesto.
+        s.set(PadPointer.HOLD, true);
+        step(p, s, 80);
+        check(said(log).equals("[hold]"), "mantener View/Share avisa una vez");
+        s.set(PadState.NORTH, true);
+        step(p, s, 3);
+        s.set(PadState.NORTH, false);
+        step(p, s, 3);
+        check(said(log).equals("[pass]"), "y pasar con el mantenido no lo suelta");
+        s.clear();
+        step(p, s, 2);
+        check(said(log).equals("[free]"), "al soltarlo se suelta");
+        s.set(PadPointer.HOLD, true);
+        step(p, s, 2);
+        said(log);
+        p.reset();
+        check(said(log).equals("[free]"), "al perder la ventana tambien");
+        s.clear();
+        step(p, s, 1);
+
         // Perder la ventana con el boton apretado.
         s.set(PadState.SOUTH, true);
         step(p, s, 2);
@@ -125,7 +151,7 @@ public final class PadCheck {
         step(p, s, 1);
         check(said(log).equals("[down]"), "y el siguiente si");
 
-        int seen = PadState.SOUTH;
+        int seen = PadState.SOUTH | PadPointer.HOLD;
         boolean clash = false;
         for (final PadAction a : PadAction.values()) {
             clash |= (seen & a.button()) != 0;

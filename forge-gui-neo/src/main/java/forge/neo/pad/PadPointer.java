@@ -23,7 +23,14 @@ public final class PadPointer {
         void scroll(int notches);
 
         void action(PadAction action);
+
+        /** {@link #HOLD} apretado o soltado. No es una accion: cuenta mientras dura. */
+        default void hold(final boolean down) {
+        }
     }
+
+    /** Pararse en la proxima prioridad ({@code forge.neo.match.HoldPriority}). */
+    public static final int HOLD = PadState.SELECT;
 
     /** Por debajo de esto la palanca esta quieta: todas bailan un poco. */
     static final double DEAD = 0.18;
@@ -41,6 +48,7 @@ public final class PadPointer {
     private int before;
     private boolean armed;
     private boolean pressed;
+    private boolean holding;
     private double wheel;
 
     public PadPointer(final Output out) {
@@ -57,6 +65,10 @@ public final class PadPointer {
         if (pressed) {
             pressed = false;
             out.press(false);
+        }
+        if (holding) {
+            holding = false;
+            out.hold(false);
         }
         armed = false;
         wheel = 0;
@@ -117,6 +129,10 @@ public final class PadPointer {
         final int down = s.buttons & ~before;
         final int up = before & ~s.buttons;
         before = s.buttons;
+        if (holding != s.has(HOLD)) {
+            holding = !holding;
+            out.hold(holding);
+        }
         // Antes el movimiento que el clic: se pulsa donde se ve el puntero.
         if ((down & PadState.SOUTH) != 0) {
             pressed = true;

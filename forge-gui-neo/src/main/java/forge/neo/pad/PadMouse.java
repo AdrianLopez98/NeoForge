@@ -323,6 +323,11 @@ public final class PadMouse {
         }
 
         @Override
+        public void hold(final boolean down) {
+            Platform.runLater(() -> forge.neo.match.HoldPriority.hold(down && focused() != null));
+        }
+
+        @Override
         public void action(final PadAction action) {
             Platform.runLater(() -> {
                 if (focused() == null) {

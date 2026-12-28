@@ -152,7 +152,7 @@ public final class NetHorde {
         }
         try {
             final String id = p[0].trim();
-            if (!RANDOM.equals(id) && Horde.byId(id) == null) {
+            if (!RANDOM.equals(id) && Horde.find(id) == null) {
                 return null;
             }
             return new NetHorde(id, HordeBattle.Level.valueOf(p[1].trim()), HordeBattle.Size.valueOf(p[2].trim()),

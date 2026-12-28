@@ -15,6 +15,7 @@ import forge.neo.ascent.AscentRelic;
 import forge.neo.card.RelicEmblem;
 import forge.neo.fx.Letters;
 import forge.neo.fx.MapNodes;
+import forge.neo.fx.LeagueEmblems;
 import forge.neo.fx.Relief;
 import forge.neo.fx.SpriteBaker;
 import forge.neo.horde.HordeFace;
@@ -273,6 +274,12 @@ public final class FxCheck {
             nodes.put(k.name(), () -> MapNodes.of(k.name()).bake(64, 0));
         }
         different("iconos del mapa", nodes);
+        final Map<String, Supplier<Relief.Baked>> league = new TreeMap<>();
+        for (int i = 0; i < LeagueEmblems.COUNT; i++) {
+            final int d = i;
+            league.put("liga " + d, () -> LeagueEmblems.of(d).bake(64, 0));
+        }
+        different("emblemas de la Liga", league);
         final List<String> out = new ArrayList<>();
         for (final Map.Entry<String, Relief> e : RelicEmblem.drawings().entrySet()) {
             final double far = e.getValue().reach();
@@ -284,6 +291,12 @@ public final class FxCheck {
             final double far = MapNodes.of(k.name()).reach();
             if (far > 54) {
                 out.add(String.format(Locale.ROOT, "mapa %s (%.0f)", k, far));
+            }
+        }
+        for (int i = 0; i < LeagueEmblems.COUNT; i++) {
+            final double far = LeagueEmblems.of(i).reach();
+            if (far > 54) {
+                out.add(String.format(Locale.ROOT, "liga %d (%.0f)", i, far));
             }
         }
         check(out.isEmpty(), "ningun emblema se sale de su caja" + first(out));

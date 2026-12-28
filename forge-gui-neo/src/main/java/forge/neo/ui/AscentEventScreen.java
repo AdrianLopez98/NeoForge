@@ -49,6 +49,10 @@ public class AscentEventScreen extends StackPane {
     public interface Actions {
         /** Terminado: al mapa. */
         void done();
+
+        /** Aceptada la partida contra la Horda: jugarla. Vuelve aqui por {@link #showSettled}. */
+        default void fightHorde() {
+        }
     }
 
     private final AscentRun run;
@@ -194,9 +198,17 @@ public class AscentEventScreen extends StackPane {
                     }
                 }, "common.back", true);
                 return;
+            case FIGHT_HORDE:
+                actions.fightHorde();
+                return;
             default:
                 showResult(outcome, null);
         }
+    }
+
+    /** Lo que ha pasado en una partida que ha empezado este evento. */
+    public void showSettled(final AscentEvent.Outcome outcome) {
+        showResult(outcome, null);
     }
 
     /** Lo que ha pasado, y la salida. */

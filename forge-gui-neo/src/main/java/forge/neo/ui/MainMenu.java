@@ -61,6 +61,9 @@ public class MainMenu extends BorderPane {
         }
 
         /** Planar Conquest. */
+        default void league() {
+        }
+
         default void conquest() {
         }
 
@@ -195,6 +198,12 @@ public class MainMenu extends BorderPane {
                 NeoText.get("menu.quest.desc"),
                 questNote(), true, actions::quest));
 
+        // LA LIGA (1.0.85, propuesta de justincasen1 en Discord), al lado de la Quest
+        // porque es de la misma familia —coleccion y sobres—, y lo que cambia lo cuenta
+        // su primera pantalla: rivales fijos, ascensos y descensos.
+        tile("league", modeCard(ModeArt.Mode.LEAGUE, NeoText.get("menu.league"),
+                NeoText.get("menu.league.desc"), NeoText.get("menu.league.note"), true, actions::league));
+
         // El torneo (la auditoría del motor, apartado C6): es una pregunta distinta de las
         // demas — "quiero un cuadro de eliminacion directa con MI mazo,
         // contra rivales que el motor se inventa" — y no una opcion de otra
@@ -218,20 +227,15 @@ public class MainMenu extends BorderPane {
         // una pregunta distinta de todas ("quiero recorrer un mundo"), con los
         // combates y el editor de mazos nuestros. En espanyol el modo de siempre
         // pasa a llamarse "Quest", como en ingles, para no confundirlos.
-        //
-        // NO en Mac: el Adventure (libGDX) y JavaFX quieren los dos el hilo
-        // principal, y eso en macOS no se ha probado. Mejor sin casilla que con
-        // una que no abre.
-        if (!forge.neo.platform.NeoOs.MAC) {
-            tile("adventure", modeCard(ModeArt.Mode.ADVENTURE, NeoText.get("menu.adventure"),
-                    NeoText.get("menu.adventure.desc"),
-                    NeoText.get(forge.neo.adventure.AdventureLauncher.isRunning()
-                            ? "menu.adventure.open" : "menu.adventure.note"),
-                    true, actions::adventure));
-            // Solo pruebas: -Dneo.adventure.autoLaunch=true la abre sola, una vez.
-            if (forge.neo.adventure.AdventureLauncher.takeAutoLaunch()) {
-                javafx.application.Platform.runLater(actions::adventure);
-            }
+        // Tambien en Mac desde el 28-12-2026: ver AdventureLauncher.
+        tile("adventure", modeCard(ModeArt.Mode.ADVENTURE, NeoText.get("menu.adventure"),
+                NeoText.get("menu.adventure.desc"),
+                NeoText.get(forge.neo.adventure.AdventureLauncher.isRunning()
+                        ? "menu.adventure.open" : "menu.adventure.note"),
+                true, actions::adventure));
+        // Solo pruebas: -Dneo.adventure.autoLaunch=true la abre sola, una vez.
+        if (forge.neo.adventure.AdventureLauncher.takeAutoLaunch()) {
+            javafx.application.Platform.runLater(actions::adventure);
         }
 
         // ROGUE COMMANDER (el modo de Forge, #12841), detras de la Aventura: es
@@ -969,7 +973,7 @@ public class MainMenu extends BorderPane {
         return b;
     }
 
-    private static void openItch() {
+    static void openItch() {
         try {
             forge.gui.GuiBase.getInterface().browseToUrl(forge.neo.update.NeoUpdate.PAGE_URL);
         } catch (final Exception ex) {
@@ -996,7 +1000,7 @@ public class MainMenu extends BorderPane {
 
         box.getChildren().clear();
         box.getStyleClass().remove("update-done");
-        if (showSelfUpdate(box, itch, dot, offer)) {
+        if (showSelfUpdate(box, () -> showUpdate(box, itch, dot), true)) {
             box.setVisible(true);
             box.setManaged(true);
             return;
@@ -1035,10 +1039,11 @@ public class MainMenu extends BorderPane {
     /**
      * El aviso mientras "Actualizar ahora" esta en marcha, listo, fallado o
      * recien hecho ({@link forge.neo.update.UpdateFlow}). Devuelve si lo ha
-     * pintado; si no, va el aviso de siempre.
+     * pintado; si no, va el aviso de siempre. Lo usa tambien la fila de Ajustes.
+     *
+     * @param canRestart falso con una partida en marcha: reiniciar la perderia
      */
-    private static boolean showSelfUpdate(final HBox box, final Button itch,
-                                          final javafx.scene.shape.Circle dot, final String offer) {
+    static boolean showSelfUpdate(final javafx.scene.layout.Pane box, final Runnable refresh, final boolean canRestart) {
         final forge.neo.update.UpdateFlow.State st = forge.neo.update.UpdateFlow.state();
         if (st == forge.neo.update.UpdateFlow.State.IDLE) {
             return false;
@@ -1064,7 +1069,7 @@ public class MainMenu extends BorderPane {
                 box.getChildren().addAll(bar, cancel);
             }
             case READY -> {
-                if (forge.neo.update.UpdateFlow.isRestarting()) {
+                if (!canRestart || forge.neo.update.UpdateFlow.isRestarting()) {
                     break;
                 }
                 final Button restart = new Button(NeoText.get("update.restart"));
@@ -1101,7 +1106,7 @@ public class MainMenu extends BorderPane {
                 ok.setMinWidth(Region.USE_PREF_SIZE);
                 ok.setOnAction(e -> {
                     forge.neo.update.UpdateFlow.reset();
-                    showUpdate(box, itch, dot);
+                    refresh.run();
                 });
                 box.getChildren().add(ok);
             }

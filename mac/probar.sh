@@ -7,6 +7,7 @@
 #      las reglas de construccion se aplican. Sin ventana. Si falla, rojo.
 #   2. la pantalla de inicio, capturada: que JavaFX abre ventana en un Mac.
 #   3. una partida de verdad contra la IA, capturada a mitad.
+#   4. la Aventura, abierta desde el menu, con un duelo que se juega solo.
 #
 # Las capturas y los registros quedan en $OUT para mirarlos.
 set -uo pipefail
@@ -87,6 +88,54 @@ con_limite 900 "$BIN" ui --live --auto --snapshot="$OUT/partida.png" --wait=90 >
 tail -15 "$OUT/partida.log"
 if [ ! -s "$OUT/partida.png" ]; then
     echo "::warning::no ha salido la captura de la partida"
+fi
+
+echo "== 4. La Aventura, abierta desde el menu (como la abre el jugador)"
+# Primero, sin ventanas: las reglas de la Aventura en Mac.
+con_limite 120 "$BIN" adventuremaccheck > "$OUT/adventuremaccheck.log" 2>&1
+tail -4 "$OUT/adventuremaccheck.log"
+if ! grep -q '^OK - ' "$OUT/adventuremaccheck.log"; then
+    echo "::error::adventuremaccheck no ha pasado con el paquete de Mac"
+    fallos=$((fallos + 1))
+fi
+# El mismo paso que linux/probar.sh (sh4ka, GitHub #23): NeoForge se relanza a si
+# mismo con "adventure". JAVA_TOOL_OPTIONS llega al padre y al hijo: autoLaunch la
+# abre sola desde el menu, selftest monta un duelo, auto lo juega y al volver al
+# mapa el hijo escribe "VUELTA AL ADVENTURE". El juego no se cierra solo: se
+# vigila el registro y se cierra al volver o si el hijo revienta. Tope, 8 minutos.
+DATOS="$HOME/Library/Application Support/Forge"
+rm -f "$DATOS/neo/adventure.log"
+env JAVA_TOOL_OPTIONS="-Dneo.adventure.autoLaunch=true -Dneo.adventure.selftest=duel -Dneo.adventure.auto=true" \
+    "$BIN" ui > "$OUT/aventura.log" 2>&1 &
+aventura=$!
+for _ in $(seq 1 96); do
+    sleep 5
+    kill -0 "$aventura" 2>/dev/null || break
+    if grep -qs -e "VUELTA AL ADVENTURE" -e "Could not find or load main class" -e "se ha cerrado por un error" \
+            "$OUT/aventura.log" "$DATOS/neo/adventure.log"; then
+        sleep 5
+        break
+    fi
+done
+kill "$aventura" 2>/dev/null
+pkill -f "$APP/" 2>/dev/null || true
+# Uno que se haya quedado con el hilo principal atascado no atiende al kill
+# normal, y el wait esperaria hasta el tope del trabajo entero (y sin .dmg).
+sleep 10
+pkill -9 -f "$APP/" 2>/dev/null || true
+wait "$aventura" 2>/dev/null
+cp "$DATOS/neo/adventure.log" "$OUT/" 2>/dev/null || true
+tail -15 "$OUT/adventure.log" 2>/dev/null || tail -15 "$OUT/aventura.log"
+# Rojo, solo lo que es del paquete: que no encuentre su clase o sus mapas. Lo
+# demas depende de la maquina: las Intel de GitHub son virtuales y sin OpenGL, y
+# libGDX no puede abrir ventana ("NSGL: Failed to find a suitable pixel format").
+if grep -qs -e "Could not find or load main class" -e '"plane" is null' "$OUT/adventure.log" "$OUT/aventura.log"; then
+    echo "::error::la Aventura no arranca desde el paquete de Mac (ver adventure.log)"
+    fallos=$((fallos + 1))
+elif grep -qs -e "GLFW_FORMAT_UNAVAILABLE" -e "suitable pixel format" "$OUT/adventure.log" "$OUT/aventura.log"; then
+    echo "::warning::esta maquina no tiene OpenGL: la Aventura arranca pero no puede abrir su ventana (ver adventure.log)"
+elif ! grep -qs "VUELTA AL ADVENTURE" "$OUT/adventure.log"; then
+    echo "::warning::la Aventura no ha llegado a terminar el duelo de prueba (ver adventure.log)"
 fi
 
 # El registro propio del juego, por si hay que mirar mas.

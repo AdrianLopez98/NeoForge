@@ -144,6 +144,82 @@ public class SettingsPanel extends VBox {
      */
     private final boolean inMatch;
 
+    /**
+     * "Buscar actualizaciones" (Ana, 28-12-2026): pregunta a itch.io cuando lo
+     * pide el jugador, y si hay una version nueva ofrece lo mismo que el menu.
+     */
+    private Region updateSearch() {
+        final Button search = new Button(NeoText.get("settings.update.search"));
+        search.setId("settings-update-search");
+        search.getStyleClass().add("segment");
+        search.setMinWidth(Region.USE_PREF_SIZE);
+        // Debajo del boton y partiendose: un fallo es una frase larga y tres botones.
+        final javafx.scene.layout.FlowPane out = new javafx.scene.layout.FlowPane(10, 6);
+        out.setId("settings-update-result");
+        out.setAlignment(Pos.CENTER_LEFT);
+        out.setPrefWrapLength(UiScale.px(560));
+        out.setMaxWidth(UiScale.px(560));
+        final String[] newer = {null};
+        final String[] note = {""};
+        final Runnable[] show = new Runnable[1];
+        show[0] = () -> {
+            out.getChildren().clear();
+            out.setVisible(true);
+            out.setManaged(true);
+            if (MainMenu.showSelfUpdate(out, show[0], !inMatch)) {
+                search.setDisable(true);
+                return;
+            }
+            search.setDisable(false);
+            if (newer[0] == null && note[0].isEmpty()) {
+                // Sin haber buscado no ocupa: la fila mide lo que las demas.
+                out.setVisible(false);
+                out.setManaged(false);
+                return;
+            }
+            final Label text = new Label(newer[0] == null ? note[0] : NeoText.get("update.available", newer[0]));
+            text.getStyleClass().add(newer[0] == null ? "home-subtitle" : "update-banner-text");
+            text.setWrapText(true);
+            text.setMaxWidth(UiScale.px(360));
+            out.getChildren().add(text);
+            if (newer[0] == null) {
+                return;
+            }
+            if (forge.neo.update.UpdateFlow.available()) {
+                final Button install = new Button(NeoText.get("update.install"));
+                install.getStyleClass().add("update-install");
+                install.setMinWidth(Region.USE_PREF_SIZE);
+                install.setOnAction(e -> forge.neo.update.UpdateFlow.start(newer[0]));
+                out.getChildren().add(install);
+            }
+            final Button open = new Button(NeoText.get("update.open"));
+            open.getStyleClass().add("update-open");
+            open.setMinWidth(Region.USE_PREF_SIZE);
+            open.setOnAction(e -> MainMenu.openItch());
+            out.getChildren().add(open);
+        };
+        search.setOnAction(e -> {
+            newer[0] = null;
+            note[0] = NeoText.get("settings.update.searching");
+            show[0].run();
+            search.setDisable(true);
+            forge.neo.update.NeoUpdate.checkNow((known, found) -> {
+                newer[0] = found;
+                note[0] = !known ? NeoText.get("settings.update.unknown")
+                        : NeoText.get("settings.update.upToDate", forge.neo.NeoVersion.neoVersion());
+                show[0].run();
+            });
+        });
+        show[0].run();
+        // Mientras Ajustes este puesto, y ni un momento mas (principio 11).
+        out.sceneProperty().addListener((o, was, is) ->
+                forge.neo.update.UpdateFlow.listenSettings(is == null ? null : show[0]));
+        final VBox line = new VBox(6, search, out);
+        line.setAlignment(Pos.CENTER_LEFT);
+        final String mine = forge.neo.NeoVersion.neoVersion();
+        return row("Neo Forge" + (mine == null ? "" : " " + mine), line);
+    }
+
     public SettingsPanel(final Host host, final Runnable onClose) {
         this.inMatch = host.isInMatch();
         LayoutAudit.installIfAsked(this, "ajustes");
@@ -259,6 +335,28 @@ public class SettingsPanel extends VBox {
                         HandFan.rescaleAllIn(getScene().getRoot());
                     }
                 }));
+
+        // --- la mano asomando por abajo, como en Arena (GitHub #9, 28-12-2026) ---
+        // Apagado de fabrica (Ana: hay mucha gente hecha a la mano de siempre).
+        // Encendida, la mesa gana algo de alto. Ver HandFan.
+        getChildren().add(toggleRow(NeoText.get("settings.handPeek"),
+                NeoSettings.handPeek(),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.HAND_PEEK, on);
+                    NeoSettings.save();
+                    if (getScene() != null && getScene().getRoot() != null) {
+                        // Repintar tambien: asomando va la carta entera aunque
+                        // la mano este en «solo el arte».
+                        TableScreen.reorderHandsIn(getScene().getRoot());
+                        HandFan.rescaleAllIn(getScene().getRoot());
+                    }
+                }));
+        final Label peekNote = new Label(NeoText.get("settings.handPeek.note"));
+        peekNote.getStyleClass().add("settings-note");
+        peekNote.setWrapText(true);
+        peekNote.setMaxWidth(UiScale.px(560));
+        peekNote.setMinHeight(Region.USE_PREF_SIZE);
+        getChildren().add(peekNote);
 
         // --- el coste en grande en la mano (GitHub #3, 28-11-2026) ---
         getChildren().add(toggleRow(NeoText.get("settings.handCost"),
@@ -402,11 +500,21 @@ public class SettingsPanel extends VBox {
         // --- las cartas de la mesa y de la mano con solo el arte ---
         //
         // GitHub #9, 06-12-2026 (como en Arena); la mano, el 17-12-2026, en el
-        // MISMO ajuste (Ana). Apagado de fabrica. La mano se repinta ya; la
-        // mesa, en el siguiente refresco. Ver forge.neo.card.CardNode.ART_ONLY.
-        getChildren().add(toggleRow(NeoText.get("settings.tableArtOnly"),
-                NeoSettings.getBool(forge.neo.card.CardNode.ART_ONLY, false), on -> {
-                    NeoSettings.setBool(forge.neo.card.CardNode.ART_ONLY, on);
+        // MISMO ajuste (Ana). Apagado de fabrica. Desde el 28-12-2026 se elige
+        // tambien solo la mesa, con la mano entera (GitHub #9); quien ya lo
+        // tenia puesto sigue en «mesa y mano». La mano se repinta ya; la mesa,
+        // en el siguiente refresco. Ver forge.neo.card.CardNode.ART_ONLY.
+        final String[] artOnlyLabels = {NeoText.get("settings.tableArtOnly.off"),
+                NeoText.get("settings.tableArtOnly.table"), NeoText.get("settings.tableArtOnly.both")};
+        getChildren().add(choiceRow(NeoText.get("settings.tableArtOnly"), artOnlyLabels,
+                artOnlyLabels[!NeoSettings.getBool(forge.neo.card.CardNode.ART_ONLY, false) ? 0
+                        : forge.neo.card.CardNode.artOnlyInHand() ? 2 : 1], v -> {
+                    NeoSettings.setBool(forge.neo.card.CardNode.ART_ONLY, !artOnlyLabels[0].equals(v));
+                    // Apagado no toca lo de la mano: al volver a encenderlo desde
+                    // aqui se elige otra vez.
+                    if (!artOnlyLabels[0].equals(v)) {
+                        NeoSettings.setBool(forge.neo.card.CardNode.ART_ONLY_HAND, artOnlyLabels[2].equals(v));
+                    }
                     NeoSettings.save();
                     if (getScene() != null && getScene().getRoot() != null) {
                         TableScreen.reorderHandsIn(getScene().getRoot());
@@ -879,6 +987,23 @@ public class SettingsPanel extends VBox {
         stopMain.setVisible(autoPassNow);
         stopMain.setManaged(autoPassNow);
 
+        // --- pasarlo todo y pararse solo al mantener un boton (Discord, 28-12-2026) ---
+        final Region holdRow = toggleRow(NeoText.get("settings.holdPriority"),
+                forge.neo.match.HoldPriority.on(), on -> {
+                    NeoSettings.setBool(NeoSettings.HOLD_PRIORITY, on);
+                    NeoSettings.save();
+                });
+        final String holdKey = forge.neo.NeoShortcuts.describe(forge.neo.NeoShortcuts.Action.HOLD_PRIORITY);
+        final Label holdNote = new Label(NeoText.get("settings.holdPriority.note",
+                holdKey.isEmpty() ? NeoText.get("shortcuts.none") : holdKey));
+        holdNote.getStyleClass().add("settings-note");
+        holdNote.setWrapText(true);
+        holdNote.setMaxWidth(UiScale.px(560));
+        holdNote.setMinHeight(Region.USE_PREF_SIZE);
+        final javafx.scene.layout.VBox hold = new javafx.scene.layout.VBox(holdRow, holdNote);
+        hold.setVisible(autoPassNow);
+        hold.setManaged(autoPassNow);
+
         // --- pasar la prioridad sola ---
         //
         // Pedido en r/forgeMTG: "let me do it myself". Encendido es lo de
@@ -897,11 +1022,14 @@ public class SettingsPanel extends VBox {
                     smartLevelRow.setManaged(on && smartState[0]);
                     afterCast.setVisible(on);
                     afterCast.setManaged(on);
+                    hold.setVisible(on);
+                    hold.setManaged(on);
                 }));
         getChildren().add(stopMain);
         getChildren().add(smartRow);
         getChildren().add(smartLevelRow);
         getChildren().add(afterCast);
+        getChildren().add(hold);
 
         // --- cuanto se recuerda lo marcado en el stack ---
         // "Pasar esta habilidad" y "siempre si / no" se olvidaban al acabar la
@@ -1366,6 +1494,14 @@ public class SettingsPanel extends VBox {
                     NeoSettings.setBool(NeoSettings.HOVER_DETAIL, on);
                     NeoSettings.save();
                 }));
+        // Y dentro de el, el dibujo y el texto en grande en vez de la carta
+        // entera (GitHub #9, 28-12-2026). Apagado de fabrica.
+        getChildren().add(toggleRow(NeoText.get("settings.hoverDetailText"),
+                NeoSettings.hoverDetailText(),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.HOVER_DETAIL_TEXT, on);
+                    NeoSettings.save();
+                }));
 
         // --- y en el constructor de mazos (itch.io, 23-10-2026), encendido de fabrica ---
         getChildren().add(toggleRow(NeoText.get("settings.builderHoverCard"),
@@ -1681,16 +1817,14 @@ public class SettingsPanel extends VBox {
 
         // --- la Aventura (el Adventure de Forge) ---
         //
-        // Solo lo que es NUESTRO de ese modo. En Mac no hay Aventura.
-        if (!forge.neo.platform.NeoOs.MAC) {
-            getChildren().add(section(NeoText.get("settings.adventure")));
-            getChildren().add(toggleRow(NeoText.get("settings.adventureStarter"),
-                    NeoSettings.adventureStarter(),
-                    on -> {
-                        NeoSettings.setBool(NeoSettings.ADVENTURE_STARTER, on);
-                        NeoSettings.save();
-                    }));
-        }
+        // Solo lo que es NUESTRO de ese modo.
+        getChildren().add(section(NeoText.get("settings.adventure")));
+        getChildren().add(toggleRow(NeoText.get("settings.adventureStarter"),
+                NeoSettings.adventureStarter(),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.ADVENTURE_STARTER, on);
+                    NeoSettings.save();
+                }));
 
         // --- partida en red: el tiempo de AFK ---
         //
@@ -1867,6 +2001,7 @@ public class SettingsPanel extends VBox {
                         NeoSettings.save();
                     }));
         }
+        getChildren().add(updateSearch());
 
         tab(Tab.SOUND);
 

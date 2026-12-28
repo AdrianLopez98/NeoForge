@@ -35,6 +35,9 @@ public class LimitedEventsScreen extends BorderPane {
         /** Entrar en ese evento. */
         void open(DraftRun run);
 
+        /** Entrar en una serie expansion a expansion (solo con los sellados). */
+        void openSeries(forge.neo.series.SetSeries series);
+
         /** Montar uno nuevo. */
         void create();
 
@@ -101,7 +104,15 @@ public class LimitedEventsScreen extends BorderPane {
         // En curso arriba y el mas nuevo primero; los terminados, juntos en un
         // grupo plegable al final (DraftRun.sorted; Discord, 20-11-2026).
         final List<DraftRun> runs = DraftRun.sorted(kind);
+        final List<forge.neo.series.SetSeries> series = kind == DraftRun.Kind.SEALED
+                ? forge.neo.series.SetSeries.all() : List.of();
+        for (final forge.neo.series.SetSeries s : series) {
+            list.getChildren().add(row(s));
+        }
         if (runs.isEmpty()) {
+            if (!series.isEmpty()) {
+                return;
+            }
             final Label empty = new Label(NeoText.get("events.empty"));
             empty.getStyleClass().add("home-subtitle");
             list.getChildren().add(empty);
@@ -155,6 +166,32 @@ public class LimitedEventsScreen extends BorderPane {
             return NeoText.get("events.sealed.numbered", run.defaultNumber());
         }
         return shown;
+    }
+
+    /** Una serie: por que expansion va y como. Se borra desde dentro. */
+    private Region row(final forge.neo.series.SetSeries s) {
+        final Label name = new Label(s.label());
+        name.getStyleClass().add("quest-deck-name");
+        final Label detail = new Label((s.step() == forge.neo.series.SetSeries.Step.OVER ? ""
+                : NeoText.get("series.round", s.round() + 1, s.total(),
+                        s.edition() == null ? "" : s.edition().getName()) + "  \u00b7  ")
+                + NeoText.get("series.record", s.wins(), s.losses()));
+        detail.getStyleClass().add("home-subtitle");
+        final VBox text = new VBox(2, name, detail);
+        text.setAlignment(Pos.CENTER_LEFT);
+        text.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        final Button open = new Button(NeoText.get("events.open"));
+        open.getStyleClass().add("btn-primary");
+        open.setMinWidth(Region.USE_PREF_SIZE);
+        open.setOnAction(e -> actions.openSeries(s));
+        final HBox row = new HBox(14, text, open);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("quest-save-row");
+        row.setMaxWidth(UiScale.px(720));
+        row.setCursor(javafx.scene.Cursor.HAND);
+        row.setOnMouseClicked(e -> actions.openSeries(s));
+        return row;
     }
 
     /** Un evento guardado: nombre, mazo y como va la tanda. */
