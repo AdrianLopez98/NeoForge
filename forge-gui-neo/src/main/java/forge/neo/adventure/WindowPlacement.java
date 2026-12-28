@@ -26,17 +26,21 @@ final class WindowPlacement {
     private WindowPlacement() {
     }
 
-    /** Los argumentos width=/height= que entiende el lanzador del Adventure. */
+    /**
+     * Los argumentos width=/height= que entiende el lanzador del Adventure; en
+     * Mac, tambien landscape (ver WindowFit.withLandscape).
+     */
     static String[] launcherArgs(final String[] args) {
+        final boolean mac = forge.neo.platform.NeoOs.MAC;
         final int[] b = bounds();
         if (b == null) {
-            return args;
+            return WindowFit.withLandscape(args, mac);
         }
         final String[] out = new String[args.length + 2];
         System.arraycopy(args, 0, out, 0, args.length);
         out[args.length] = "width=" + b[2];
         out[args.length + 1] = "height=" + b[3];
-        return out;
+        return WindowFit.withLandscape(out, mac);
     }
 
     /** Se ejecuta en el primer fotograma del bucle de libGDX. */
@@ -132,6 +136,8 @@ final class WindowPlacement {
         } catch (final Throwable e) {
             NeoDuelBridge.log("no se pudo ensenyar la ventana: " + e);
         }
+        // En Mac, que siga a su ventana: ver WindowFollow.
+        WindowFollow.arm();
         System.out.println(READY);
     }
 

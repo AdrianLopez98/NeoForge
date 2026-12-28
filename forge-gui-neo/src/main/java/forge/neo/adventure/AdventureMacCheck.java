@@ -18,7 +18,9 @@ import forge.neo.data.DataPlaces;
  * medidas de la ventana ({@link WindowUnits}), en que carpeta guarda el
  * Adventure ({@link DataPlaces#adventureShares}) y que los ajustes de Forge que
  * se le cambian mientras juega vuelven a como estaban
- * ({@link AdventureSettings#restore}). Sin motor y sin ventanas.
+ * ({@link AdventureSettings#restore}). Y, despues, que la ventana se sigue al
+ * redimensionarla y nace apaisada ({@link WindowFit}). Sin motor y sin
+ * ventanas.
  */
 public final class AdventureMacCheck {
 
@@ -38,6 +40,7 @@ public final class AdventureMacCheck {
         } catch (final IOException e) {
             check(false, "los ajustes de Forge: " + e);
         }
+        follow();
         System.out.println();
         if (failed > 0) {
             System.out.println("FALLO - " + failed + " de " + (passed + failed) + " comprobaciones");
@@ -93,6 +96,59 @@ public final class AdventureMacCheck {
             Files.deleteIfExists(file.toPath());
             Files.deleteIfExists(dir.toPath());
         }
+    }
+
+    /**
+     * La ventana, despues de abrirse (28-12-2026): tras redimensionarla o
+     * pasarla a otro monitor, los dialogos de una cueva dejaban de verse y de
+     * poder pulsarse, porque Forge calcula sus medidas una vez, al arrancar; y
+     * una ventana nacida mas alta que ancha abria la Aventura en modo vertical
+     * de movil. Ver {@link WindowFit} y {@link WindowFollow}.
+     */
+    private static void follow() {
+        System.out.println("  La Aventura sigue a su ventana (WindowFit)");
+        check(WindowFit.armsHere() == forge.neo.platform.NeoOs.MAC,
+                "solo se arma en Mac (este sistema: " + System.getProperty("os.name") + ")");
+        final String[] base = {"width=1280", "height=1317"};
+        check(WindowFit.withLandscape(base, false) == base, "fuera de Mac, los argumentos tal cual");
+        final String[] mac = WindowFit.withLandscape(base, true);
+        check(mac.length == 3 && "landscape".equals(mac[2]), "en Mac, con landscape");
+        check(WindowFit.withLandscape(mac, true).length == 3, "landscape una sola vez");
+
+        final WindowFit.Settle s = new WindowFit.Settle();
+        s.baseline(1280, 800, 2560, 1600);
+        check(!s.sample(1280, 800, 2560, 1600, 0) && !s.sample(1280, 800, 2560, 1600, 1000),
+                "como al arrancar: no se reajusta");
+        check(!s.sample(1000, 800, 2000, 1600, 1000), "redimensionando: espera");
+        check(!s.sample(1000, 800, 2000, 1600, 1300), "300 ms quieta: todavia no");
+        check(s.sample(1000, 800, 2000, 1600, 1600), "600 ms quieta: reajusta");
+        check(!s.sample(1000, 800, 2000, 1600, 2500), "y solo una vez");
+        check(!s.sample(1000, 800, 1000, 800, 3000) && s.sample(1000, 800, 1000, 800, 3600),
+                "otra pantalla (Retina -> 1x), mismo tamanyo en puntos: reajusta");
+        check(!s.sample(0, 0, 0, 0, 5000) && !s.sample(0, 0, 0, 0, 9000), "minimizada (0x0): nada");
+        boolean jitter = false;
+        for (int i = 0; i < 20; i++) {
+            jitter |= s.sample(900 + i, 700, 900 + i, 700, 10_000 + i * 250L);
+        }
+        check(!jitter, "arrastrando sin parar: nunca a medias");
+        check(s.sample(919, 700, 919, 700, 15_250), "al soltarla tras arrastrar: reajusta");
+
+        final WindowFit.Settle b = new WindowFit.Settle();
+        b.baseline(1280, 800, 2560, 1600);
+        check(!b.sample(1000, 800, 2000, 1600, 0) && b.sample(1000, 800, 2000, 1600, 500),
+                "justo 500 ms quieta: reajusta");
+
+        final WindowFit.Settle r = new WindowFit.Settle();
+        r.baseline(1280, 800, 2560, 1600);
+        check(!r.sample(1000, 800, 2000, 1600, 0) && !r.sample(1000, 800, 2000, 1600, 300)
+                && !r.sample(1280, 800, 2560, 1600, 300) && !r.sample(1280, 800, 2560, 1600, 1300),
+                "vuelve al tamanyo que ya tenia: nada");
+
+        final WindowFit.Settle n = new WindowFit.Settle();
+        check(!n.sample(1280, 800, 2560, 1600, 0) && n.sample(1280, 800, 2560, 1600, 500)
+                && !n.sample(1280, 800, 2560, 1600, 1000),
+                "sin baseline: reajusta una vez (WindowFollow tiene que llamarlo)");
+        check(!n.sample(1280, 800, 0, 0, 2000) && !n.sample(1280, 800, 0, 0, 3000), "sin pixeles (0x0): nada");
     }
 
     private static void check(final boolean ok, final String what) {
