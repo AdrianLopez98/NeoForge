@@ -56,6 +56,8 @@ final class WindowPlacement {
     }
 
     private static void place() {
+        // Corre en el hilo de libGDX, primer fotograma: GdxWait lo necesita.
+        GdxWait.rememberGdxThread();
         // Antes de que nadie pida un diseno: el libro de misiones (Q) cerraba
         // el Adventure en espanyol. Ver UiFileClash.
         UiFileClash.apply();

@@ -6,7 +6,6 @@ import forge.neo.platform.FxUiDispatcher;
 import forge.neo.platform.NeoGuiBase;
 
 import java.security.CodeSource;
-import java.util.concurrent.CountDownLatch;
 
 /**
  * La plataforma del motor MIENTRAS esta abierta una pantalla de NeoForge dentro
@@ -79,19 +78,8 @@ final class RoutingGuiBase extends NeoGuiBase {
         if (Thread.currentThread() == gdxThread) {
             r.run();
         } else if (wait) {
-            final CountDownLatch done = new CountDownLatch(1);
-            Gdx.app.postRunnable(() -> {
-                try {
-                    r.run();
-                } finally {
-                    done.countDown();
-                }
-            });
-            try {
-                done.await();
-            } catch (final InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            // Sin tope, como antes; en Mac desde JavaFX ya no se cuelga (ver GdxWait).
+            GdxWait.run(r, 0, "encargo del Adventure");
         } else {
             Gdx.app.postRunnable(r);
         }
