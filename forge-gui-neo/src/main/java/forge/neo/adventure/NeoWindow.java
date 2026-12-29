@@ -199,9 +199,29 @@ final class NeoWindow {
             // La X cierra el Adventure entero, igual que la X de su propia ventana
             // (Forge.exit). La partida del Adventure se guarda sola antes de cada
             // duelo; lo que se pierde es el duelo o el mazo a medio editar.
+            // Cmd+Q durante el duelo tambien llega aqui (JavaFX lo convierte en
+            // una peticion de cierre de cada ventana).
+            //
+            // Mac, 29-12-2026: primero se vuelve a dibujar (RenderGuard.resumeNow),
+            // y en la misma tarea, para que Forge ya este en su sitio cuando entra
+            // Forge.exit. Forge.exit no sale en el acto: pone su ClosingScreen y el
+            // proceso acaba cuando termina su animacion (medio segundo), que solo
+            // avanza dentro de Forge.render. Con el dibujo en pausa no terminaba
+            // nunca y el Adventure seguia abierto hasta volver al mapa. Dibujar en
+            // la ventana oculta durante esa despedida es lo que Forge hizo
+            // siempre; el riesgo que cubre la pausa es ensenyarla o
+            // redimensionarla al volver (el cierre en glClear), y eso aqui no
+            // pasa: el proceso se acaba. En Windows y Linux resumeNow no hace nada.
+            // -Dneo.adventure.closeResume=false lo apaga (solo pruebas: la
+            // autoprueba closeduel tiene que fallar sin el).
             stage.setOnCloseRequest(ev -> {
                 ev.consume();
-                Gdx.app.postRunnable(() -> forge.Forge.exit(true));
+                Gdx.app.postRunnable(() -> {
+                    if (!"false".equals(System.getProperty("neo.adventure.closeResume"))) {
+                        RenderGuard.resumeNow();
+                    }
+                    forge.Forge.exit(true);
+                });
             });
         }
         scene.setRoot(root);
@@ -303,6 +323,11 @@ final class NeoWindow {
 
     static Scene scene() {
         return scene;
+    }
+
+    /** Solo pruebas (autoprueba closeduel): nuestra ventana, o null si aun no se abrio. */
+    static Stage stage() {
+        return stage;
     }
 
     /** Ancho de carta de la mesa, con la misma cuenta que NeoApp. */

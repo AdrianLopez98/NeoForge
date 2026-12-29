@@ -161,6 +161,38 @@ final class RenderGuard {
         t.start();
     }
 
+    /**
+     * Desde cualquier hilo: vuelve a dibujar YA, sin esperar a que la ventana
+     * se asiente. Sin instalar o sin pausa, nada. Un vigilante de
+     * {@link #resumeWhenSettled} que estuviera mirando se retira.
+     *
+     * <p>Para cerrar el Adventure desde nuestra mesa o el editor (29-12-2026):
+     * {@code Forge.exit} no sale en el acto, pone su {@code ClosingScreen} y el
+     * proceso acaba cuando termina su animacion, que solo avanza dentro de
+     * {@code Forge.render}. Con la pausa puesta no avanzaba nunca, y el Adventure
+     * seguia abierto hasta volver al mapa. Ver {@link NeoWindow#show}.
+     *
+     * <p>Forge vuelve a su sitio antes de cualquier fotograma que dibuje: en el
+     * hilo de libGDX, aqui mismo; desde otro hilo, con una tarea, y si antes
+     * llega un fotograma, el envoltorio lo devuelve al empezarlo, como siempre.
+     * No cuenta en {@link #resumes} (que es "primer fotograma tras la pausa,
+     * pasado por el envoltorio"), salvo en ese ultimo caso, que lo cuenta el
+     * envoltorio.
+     */
+    static void resumeNow() {
+        if (guard == null || !paused) {
+            return;
+        }
+        GENERATION.incrementAndGet();
+        paused = false;
+        if (Thread.currentThread() == gdxThread) {
+            swap(false);
+        } else {
+            Gdx.app.postRunnable(() -> swap(false));
+        }
+        Gdx.graphics.requestRendering();
+    }
+
     private static void watch(final int gen, final Settle settle) {
         final AtomicBoolean pending = new AtomicBoolean();
         while (GENERATION.get() == gen && paused) {

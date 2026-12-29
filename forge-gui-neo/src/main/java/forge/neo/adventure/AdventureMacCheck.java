@@ -22,8 +22,9 @@ import forge.neo.data.DataPlaces;
  * que la ventana se sigue al redimensionarla y nace apaisada
  * ({@link WindowFit}). Y la quinta, del cierre nativo en {@code glClear} al
  * volver de un duelo (28-12-2026): cuando se da por asentada la ventana del
- * Adventure para volver a dibujar ({@link RenderGuard}). Sin motor y sin
- * ventanas.
+ * Adventure para volver a dibujar ({@link RenderGuard}), y que sin instalarlo
+ * (Windows y Linux) pausar y reanudar en el acto al cerrar desde la mesa
+ * (29-12-2026) no hacen nada. Sin motor y sin ventanas.
  */
 public final class AdventureMacCheck {
 
@@ -185,6 +186,20 @@ public final class AdventureMacCheck {
         check(!RenderGuard.install(false) && !RenderGuard.installed(), "fuera del Mac no se instala");
         RenderGuard.pause();
         check(!RenderGuard.isPaused(), "sin instalar, pausar no hace nada");
+        check(resumeNowIsQuiet(), "sin instalar, reanudar ya (cerrar desde la mesa) no hace nada");
+    }
+
+    /**
+     * 29-12-2026: la X de nuestra mesa lo llama en todos los sistemas; fuera del
+     * Mac no hay pausa y no puede tocar libGDX (aqui ni siquiera existe).
+     */
+    private static boolean resumeNowIsQuiet() {
+        try {
+            RenderGuard.resumeNow();
+            return !RenderGuard.isPaused() && RenderGuard.resumes == 0;
+        } catch (final RuntimeException e) {
+            return false;
+        }
     }
 
     private static void check(final boolean ok, final String what) {

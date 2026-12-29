@@ -64,6 +64,7 @@ final class SelfTest {
                     : "paddialog".equals(mode) ? SelfTest::padDialog
                     : "padpointer".equals(mode) ? () -> new PadPointerTest().step()
                     : "resize".equals(mode) ? SelfTest::resize
+                    : "closeduel".equals(mode) ? SelfTest::closeDuel
                     : "duels".equals(mode) ? () -> duels(1) : SelfTest::duel);
         }, "neo-adventure-selftest");
         t.setDaemon(true);
@@ -444,6 +445,103 @@ final class SelfTest {
 
     private static void duel() {
         duel(null);
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=closeduel} (solo Mac): cerrar la Aventura
+     * desde nuestra mesa, en mitad de un duelo. Sale del 29-12-2026: con la X de
+     * la mesa (o Cmd+Q) la Aventura no se cerraba hasta volver al mapa, porque
+     * {@code Forge.exit} espera a la animacion de su {@code ClosingScreen}, que
+     * solo avanza dibujando, y durante el duelo el dibujo esta en pausa
+     * ({@link RenderGuard}). Ver {@link RenderGuard#resumeNow}.
+     *
+     * <p>Empieza un duelo como {@code duel} pero SIN jugar solo (quita
+     * {@code neo.adventure.auto}): espera al jugador y no acaba por su cuenta.
+     * Con la mesa a la vista y el dibujo en pausa, pide el cierre de nuestra
+     * ventana como lo pide macOS con la X o Cmd+Q (un
+     * {@code WINDOW_CLOSE_REQUEST} en el hilo de JavaFX).
+     *
+     * <p>Antes, en el hilo de libGDX, {@code Forge.clearTransitionScreen(true)}:
+     * simula el arreglo que prepara el mantenedor para el otro fallo (la
+     * pantalla de transicion "VS" de Forge sigue puesta durante nuestro duelo y
+     * {@code Forge.exitAnimation} se vuelve sin hacer nada). Cuando ese arreglo
+     * este dentro, esta linea sobra y no hace nada.
+     *
+     * <p><b>Se pasa si el proceso se acaba</b>: con el cierre bien, despues de
+     * "cierre pedido desde la mesa" no se apunta nada mas, sale el
+     * "ventanas cerradas antes de salir" de {@code MacQuit} y el proceso termina.
+     * Lo mira quien la lanza (que acabo y que no hay ningun [MAL]). Si a los 15 s
+     * sigue vivo: "[MAL] la Aventura sigue abierta". Con el arreglo apagado
+     * ({@code -Dneo.adventure.closeResume=false}) eso es lo que tiene que salir.
+     */
+    private static void closeDuel() {
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba closeduel: solo en Mac; FIN");
+            return;
+        }
+        System.clearProperty("neo.adventure.auto");
+        duel(() -> NeoDuelBridge.log("autoprueba closeduel: [MAL] el duelo ha terminado sin pedir el cierre"));
+        final Thread t = new Thread(SelfTest::closeFromTable, "neo-adventure-selftest-closeduel");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Fuera de los hilos de libGDX y JavaFX: la parte de closeduel que espera. */
+    private static void closeFromTable() {
+        try {
+            if (!waitForFx(() -> {
+                final javafx.stage.Stage s = NeoWindow.stage();
+                return s != null && s.isShowing() && NeoWindow.scene() != null
+                        && NeoWindow.scene().getRoot() instanceof forge.neo.ui.TableScreen;
+            }, 120000) || !RenderGuard.isPaused()) {
+                NeoDuelBridge.log("autoprueba closeduel: [MAL] la mesa no sale con el dibujo en pausa (pausa "
+                        + RenderGuard.isPaused() + ", RenderGuard " + (RenderGuard.installed() ? "puesto" : "SIN INSTALAR")
+                        + ")");
+                NeoDuelBridge.log("autoprueba closeduel: FIN");
+                return;
+            }
+            // Que el motor llegue a esperar al jugador (la mano inicial).
+            Thread.sleep(3000);
+            onGdx(() -> forge.Forge.clearTransitionScreen(true));
+            javafx.application.Platform.runLater(() -> {
+                final javafx.stage.Stage s = NeoWindow.stage();
+                s.fireEvent(new javafx.stage.WindowEvent(s, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST));
+            });
+            NeoDuelBridge.log("autoprueba closeduel: cierre pedido desde la mesa");
+            Thread.sleep(15000);
+            NeoDuelBridge.log("autoprueba closeduel: [MAL] la Aventura sigue abierta 15 s despues de pedir el cierre");
+        } catch (final Throwable e) {
+            NeoDuelBridge.log("autoprueba closeduel: [MAL] la prueba se ha parado: " + e);
+            e.printStackTrace();
+        }
+        NeoDuelBridge.log("autoprueba closeduel: FIN");
+    }
+
+    /** Hasta {@code ms}: mira {@code cond} en el hilo de JavaFX cada 250 ms. */
+    private static boolean waitForFx(final java.util.function.BooleanSupplier cond, final long ms)
+            throws InterruptedException {
+        final long end = System.currentTimeMillis() + ms;
+        while (true) {
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            final boolean[] ok = new boolean[1];
+            javafx.application.Platform.runLater(() -> {
+                try {
+                    ok[0] = cond.getAsBoolean();
+                } catch (final RuntimeException e) {
+                    ok[0] = false;
+                } finally {
+                    done.countDown();
+                }
+            });
+            final long left = Math.max(1, end - System.currentTimeMillis());
+            if (done.await(left, java.util.concurrent.TimeUnit.MILLISECONDS) && ok[0]) {
+                return true;
+            }
+            if (System.currentTimeMillis() >= end) {
+                return false;
+            }
+            Thread.sleep(250);
+        }
     }
 
     /**
