@@ -63,7 +63,8 @@ final class SelfTest {
                     : "anteduel".equals(mode) ? SelfTest::anteDuel
                     : "paddialog".equals(mode) ? SelfTest::padDialog
                     : "padpointer".equals(mode) ? () -> new PadPointerTest().step()
-                    : "duels".equals(mode) ? () -> duels(1) : SelfTest::duel);
+                    : "duels".equals(mode) ? () -> duels(1)
+                    : "cmdq".equals(mode) ? SelfTest::cmdq : SelfTest::duel);
         }, "neo-adventure-selftest");
         t.setDaemon(true);
         t.start();
@@ -417,6 +418,64 @@ final class SelfTest {
 
     private static void duel() {
         duel(null);
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=cmdq}, solo en Mac: el Cmd+Q del mapa
+     * ({@link MacQuitMenu}, 29-12-2026). Crea un mundo, entra en el mapa (sin
+     * ninguna ventana de JavaFX a la vista) y hace lo que hace el "Salir" del
+     * menu: el {@code handleQuitAction} de Glass, en el hilo de JavaFX. Bien es
+     * que el proceso se cierre solo ("ventanas cerradas antes de salir"); si a
+     * los 15 s sigue vivo, {@code [MAL]}. Control negativo: lo mismo con
+     * {@code -Dneo.adventure.cmdq=false} (el arreglo sin armar) tiene que dar
+     * {@code [MAL]}, que es lo que pasaba antes.
+     */
+    private static void cmdq() {
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba cmdq: solo en Mac; FIN");
+            return;
+        }
+        final Thread t = new Thread(() -> {
+            try {
+                // Que el Adventure haya terminado de arrancar (con un perfil nuevo tarda).
+                for (int i = 0; i < 120 && (forge.Forge.getCurrentScene() == null || !forge.Forge.safeToClose); i++) {
+                    Thread.sleep(1000);
+                }
+                Gdx.app.postRunnable(() -> {
+                    forge.adventure.world.WorldSave.generateNewWorld("Prueba Cmd+Q", true, 0, 0,
+                            forge.card.ColorSet.fromNames("R".toCharArray()),
+                            forge.adventure.util.Config.instance().getConfigData().difficulties[1],
+                            forge.adventure.util.AdventureModes.Standard, 0, null, 1234);
+                    forge.Forge.switchScene(forge.adventure.scene.GameScene.instance());
+                    NeoDuelBridge.log("autoprueba cmdq: en el mapa");
+                });
+                Thread.sleep(5000);
+                javafx.application.Platform.runLater(() -> {
+                    int showing = 0;
+                    for (final javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+                        showing += w.isShowing() ? 1 : 0;
+                    }
+                    NeoDuelBridge.log("autoprueba cmdq: ventanas de JavaFX a la vista: " + showing
+                            + "; escena " + (forge.Forge.getCurrentScene() == null ? "null"
+                            : forge.Forge.getCurrentScene().getClass().getSimpleName()));
+                    if (MacQuitMenu.pressQuitForTest()) {
+                        NeoDuelBridge.log("autoprueba cmdq: Cmd+Q pedido en el mapa");
+                    } else {
+                        NeoDuelBridge.log("autoprueba cmdq: [MAL] no se ha podido pedir el Salir");
+                    }
+                });
+                Thread.sleep(15000);
+                NeoDuelBridge.log("autoprueba cmdq: [MAL] la Aventura sigue abierta 15 s despues de Cmd+Q");
+                NeoDuelBridge.log("autoprueba cmdq: FIN");
+            } catch (final InterruptedException e) {
+                // el proceso se esta cerrando
+            } catch (final Throwable e) {
+                NeoDuelBridge.log("autoprueba cmdq: [MAL] " + e);
+                NeoDuelBridge.log("autoprueba cmdq: FIN");
+            }
+        }, "neo-adventure-selftest-cmdq");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**

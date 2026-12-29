@@ -14,11 +14,12 @@ import forge.neo.data.DataPlaces;
  * un Mac. Las reglas reciben el sistema como parametro, asi que da lo mismo en
  * que maquina se corra; {@code mac/probar.sh} lo pasa ademas en los de GitHub.
  *
- * <p>Tres cosas, todas del estreno en Mac (sh4ka, GitHub #23, 28-12-2026): las
+ * <p>Cuatro cosas. Tres del estreno en Mac (sh4ka, GitHub #23, 28-12-2026): las
  * medidas de la ventana ({@link WindowUnits}), en que carpeta guarda el
  * Adventure ({@link DataPlaces#adventureShares}) y que los ajustes de Forge que
  * se le cambian mientras juega vuelven a como estaban
- * ({@link AdventureSettings#restore}). Sin motor y sin ventanas.
+ * ({@link AdventureSettings#restore}). Y la del 29-12-2026: que hace el Cmd+Q
+ * ({@link MacQuitMenu}), sin pulsarlo. Sin motor y sin ventanas.
  */
 public final class AdventureMacCheck {
 
@@ -33,6 +34,7 @@ public final class AdventureMacCheck {
         failed = 0;
         window();
         folder();
+        quit();
         try {
             preferences();
         } catch (final IOException e) {
@@ -63,6 +65,24 @@ public final class AdventureMacCheck {
         check(DataPlaces.adventure(root, false, false).equals(own), "sin perfil en Windows y Linux: una propia");
         check(DataPlaces.adventure(root, false, true).equals(shared), "en Mac: la de Forge, que alli no mira APPDATA");
         check(DataPlaces.adventure(root, true, true).equals(shared), "en Mac con perfil: tambien");
+    }
+
+    /** El Cmd+Q: en el mapa cierra como el boton rojo; con nuestra ventana, se lo deja a JavaFX. */
+    private static void quit() {
+        System.out.println("  Cmd+Q en la Aventura");
+        check(!MacQuitMenu.wanted(false, null), "en Windows y Linux no se arma");
+        check(MacQuitMenu.wanted(true, null), "en Mac, si");
+        check(!MacQuitMenu.wanted(true, "false"), "en Mac con " + MacQuitMenu.PROPERTY + "=false, no (el control negativo)");
+        check(MacQuitMenu.closesForge(false), "en el mapa (ninguna ventana de JavaFX a la vista): cierra como el boton rojo");
+        check(!MacQuitMenu.closesForge(true), "con un duelo o el editor delante: solo lo de JavaFX, para no salir dos veces");
+        String missing;
+        try {
+            missing = MacQuitMenu.missingForTest();
+        } catch (final Throwable e) {
+            missing = e.toString();
+        }
+        check(missing == null, "el envoltorio pasa a JavaFX todos los avisos de Glass"
+                + (missing == null ? "" : ": le falta " + missing));
     }
 
     /** Un Mac con Forge instalado comparte forge.preferences: al salir, como estaba. */

@@ -45,6 +45,8 @@ public final class AdventureNeoMain {
         Platform.startup(() -> NeoDuelBridge.log("JavaFX listo"));
         forge.neo.platform.PrismGuard.install(NeoDuelBridge::log);
         Platform.setImplicitExit(false);
+        // En Mac, el Cmd+Q del mapa (29-12-2026). Ver MacQuitMenu.
+        MacQuitMenu.arm();
         NeoDuelBridge.log("puente " + (NeoDuelBridge.enabled() ? "ENCENDIDO" : "apagado")
                 + ", arrancando el Adventure de Forge");
         SelfTest.arm();
