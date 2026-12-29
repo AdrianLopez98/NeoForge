@@ -65,6 +65,7 @@ final class SelfTest {
                     : "padpointer".equals(mode) ? () -> new PadPointerTest().step()
                     : "resize".equals(mode) ? SelfTest::resize
                     : "closeduel".equals(mode) ? SelfTest::closeDuel
+                    : "cmdq".equals(mode) ? SelfTest::cmdq
                     : "duels".equals(mode) ? () -> duels(1) : SelfTest::duel);
         }, "neo-adventure-selftest");
         t.setDaemon(true);
@@ -569,6 +570,162 @@ final class SelfTest {
             }
             Thread.sleep(250);
         }
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=cmdq}, solo en Mac: el Cmd+Q del mapa
+     * ({@link MacQuitMenu}, 29-12-2026). Crea un mundo, espera a que el mapa este
+     * de verdad (ver {@link #mapReady()}; 120 s de tope) y 3 s mas (sin
+     * ninguna ventana de JavaFX a la vista) y pulsa el "Salir" DE VERDAD del menu
+     * de JavaFX: busca el menu de la aplicacion de Glass y llama al
+     * {@code action()} de su "Salir", en el hilo de JavaFX, como hace macOS al
+     * pulsar Cmd+Q. Si no hay menu, {@code [MAL]} (Cmd+Q no haria nada; es lo
+     * que pasaba con un mapa recien abierto). Bien es que el proceso se cierre
+     * solo ("ventanas cerradas antes de salir"); si a los 15 s sigue vivo,
+     * {@code [MAL]}. Control negativo: con {@code -Dneo.adventure.cmdq=false} no
+     * se arma nada (ni menu ni envoltorio) y tiene que dar {@code [MAL]}.
+     */
+    private static void cmdq() {
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba cmdq: solo en Mac; FIN");
+            return;
+        }
+        final Thread t = new Thread(() -> {
+            try {
+                // Que el Adventure haya terminado de arrancar (con un perfil nuevo tarda).
+                for (int i = 0; i < 120 && (forge.Forge.getCurrentScene() == null || !forge.Forge.safeToClose); i++) {
+                    Thread.sleep(1000);
+                }
+                if (forge.Forge.getCurrentScene() == null || !forge.Forge.safeToClose) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] el Adventure no ha terminado de arrancar en 120 s");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                // En el Mac de verdad (29-12-2026) generar el mundo tardo mas de los 5 s
+                // fijos que se esperaban: el "Salir" se pulso con Forge aun en StartScene y
+                // el "en el mapa" salio despues. Ahora se espera a que el runnable acabe y
+                // a que el mapa este de verdad (ver mapReady), con 120 s de tope.
+                final long deadline = System.currentTimeMillis() + 120_000L;
+                final java.util.concurrent.CompletableFuture<Boolean> switched =
+                        new java.util.concurrent.CompletableFuture<>();
+                Gdx.app.postRunnable(() -> {
+                    try {
+                        forge.adventure.world.WorldSave.generateNewWorld("Prueba Cmd+Q", true, 0, 0,
+                                forge.card.ColorSet.fromNames("R".toCharArray()),
+                                forge.adventure.util.Config.instance().getConfigData().difficulties[1],
+                                forge.adventure.util.AdventureModes.Standard, 0, null, 1234);
+                        switched.complete(forge.Forge.switchScene(forge.adventure.scene.GameScene.instance()));
+                    } catch (final Throwable e) {
+                        switched.completeExceptionally(e);
+                    }
+                });
+                if (!switched.get(120, java.util.concurrent.TimeUnit.SECONDS)) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] Forge no ha querido cambiar al mapa");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                String ready = askGdx(SelfTest::mapReady);
+                while (ready != null && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(1000);
+                    ready = askGdx(SelfTest::mapReady);
+                }
+                if (ready != null) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] el mapa no esta listo en 120 s (" + ready + ")");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                NeoDuelBridge.log("autoprueba cmdq: en el mapa");
+                // Un rato en el mapa, como un jugador, antes de pulsar.
+                Thread.sleep(3000);
+                ready = askGdx(SelfTest::mapReady);
+                final String scene = askGdx(SelfTest::sceneName);
+                NeoDuelBridge.log("autoprueba cmdq: escena antes de pulsar: " + scene);
+                if (ready != null) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] se ha salido del mapa antes de pulsar (" + ready + ")");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                final java.util.concurrent.CompletableFuture<Boolean> pressed =
+                        new java.util.concurrent.CompletableFuture<>();
+                javafx.application.Platform.runLater(() -> {
+                    try {
+                        int showing = 0;
+                        for (final javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+                            showing += w.isShowing() ? 1 : 0;
+                        }
+                        NeoDuelBridge.log("autoprueba cmdq: ventanas de JavaFX a la vista: " + showing
+                                + "; escena " + sceneName());
+                        final String title = MacQuitMenu.quitItemTitleForTest();
+                        if (title == null) {
+                            NeoDuelBridge.log("autoprueba cmdq: [MAL] no hay menu de JavaFX (Cmd+Q no haria nada)");
+                            NeoDuelBridge.log("autoprueba cmdq: FIN");
+                            pressed.complete(false);
+                            return;
+                        }
+                        NeoDuelBridge.log("autoprueba cmdq: pulsando '" + title + "' del menu de JavaFX");
+                        final String at = sceneName();
+                        MacQuitMenu.pressQuitForTest();
+                        NeoDuelBridge.log("autoprueba cmdq: Cmd+Q pulsado en " + at);
+                        pressed.complete(true);
+                    } catch (final Throwable e) {
+                        pressed.completeExceptionally(e);
+                    }
+                });
+                if (!pressed.get(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                    return;
+                }
+                Thread.sleep(15000);
+                NeoDuelBridge.log("autoprueba cmdq: [MAL] la Aventura sigue abierta 15 s despues de Cmd+Q");
+                NeoDuelBridge.log("autoprueba cmdq: FIN");
+            } catch (final InterruptedException e) {
+                // el proceso se esta cerrando
+            } catch (final Throwable e) {
+                NeoDuelBridge.log("autoprueba cmdq: [MAL] " + e);
+                NeoDuelBridge.log("autoprueba cmdq: FIN");
+            }
+        }, "neo-adventure-selftest-cmdq");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * Para la autoprueba cmdq, en el hilo de libGDX: {@code null} si el mapa del
+     * mundo esta de verdad a la vista (escena GameScene, sin pantalla de
+     * transicion, con el jugador puesto en el WorldStage y Forge dispuesto a
+     * cerrarse); si no, lo que falta, para el log.
+     */
+    private static String mapReady() {
+        if (!(forge.Forge.getCurrentScene() instanceof forge.adventure.scene.GameScene)) {
+            return "escena " + sceneName();
+        }
+        if (forge.Forge.getTransitionScreen() != null) {
+            return "pantalla de transicion";
+        }
+        if (forge.adventure.stage.WorldStage.getInstance().getPlayerSprite() == null) {
+            return "sin jugador en el mapa";
+        }
+        if (!forge.Forge.safeToClose) {
+            return "Forge no esta listo para cerrar";
+        }
+        return null;
+    }
+
+    private static String sceneName() {
+        final forge.adventure.scene.Scene now = forge.Forge.getCurrentScene();
+        return now == null ? "null" : now.getClass().getSimpleName();
+    }
+
+    /** Ejecuta {@code what} en el hilo de libGDX y espera su respuesta (15 s de tope). */
+    private static String askGdx(final java.util.function.Supplier<String> what) throws Exception {
+        final java.util.concurrent.CompletableFuture<String> out = new java.util.concurrent.CompletableFuture<>();
+        Gdx.app.postRunnable(() -> {
+            try {
+                out.complete(what.get());
+            } catch (final Throwable e) {
+                out.completeExceptionally(e);
+            }
+        });
+        return out.get(15, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     /**
