@@ -14,17 +14,16 @@ import forge.neo.data.DataPlaces;
  * un Mac. Las reglas reciben el sistema como parametro, asi que da lo mismo en
  * que maquina se corra; {@code mac/probar.sh} lo pasa ademas en los de GitHub.
  *
- * <p>Tres cosas, todas del estreno en Mac (sh4ka, GitHub #23, 28-12-2026): las
+ * <p>Cinco cosas. Tres del estreno en Mac (sh4ka, GitHub #23, 28-12-2026): las
  * medidas de la ventana ({@link WindowUnits}), en que carpeta guarda el
  * Adventure ({@link DataPlaces#adventureShares}) y que los ajustes de Forge que
  * se le cambian mientras juega vuelven a como estaban
- * ({@link AdventureSettings#restore}). Y, despues, que la ventana se sigue al
- * redimensionarla y nace apaisada ({@link WindowFit}). Sin motor y sin
+ * ({@link AdventureSettings#restore}). La cuarta, de la cueva del mismo dia:
+ * que la ventana se sigue al redimensionarla y nace apaisada
+ * ({@link WindowFit}). Y la quinta, del cierre nativo en {@code glClear} al
+ * volver de un duelo (28-12-2026): cuando se da por asentada la ventana del
+ * Adventure para volver a dibujar ({@link RenderGuard}). Sin motor y sin
  * ventanas.
- *
- * <p>Y una cuarta, del cierre nativo en {@code glClear} al volver de un duelo
- * (28-12-2026): cuando se da por asentada la ventana del Adventure para volver
- * a dibujar ({@link RenderGuard}).
  */
 public final class AdventureMacCheck {
 

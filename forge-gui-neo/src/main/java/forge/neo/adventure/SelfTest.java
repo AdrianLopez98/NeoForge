@@ -632,10 +632,12 @@ final class SelfTest {
      * cada tamanyo cambia la ventana, espera a que {@link WindowFollow} se
      * reajuste y mira: donde se pintan el HUD y el mapa, que el dialogo cabe en
      * la ventana y que lo que hay bajo el centro de la primera opcion es esa
-     * opcion. Al final, un clic de verdad por el InputProcessor de libGDX tiene
-     * que pasar al dialogo siguiente. La pantalla o el gestor de ventanas pueden
-     * recortar el tamanyo pedido: se comprueba con el de verdad y se apuntan los
-     * dos.
+     * opcion (el centro donde lo pone la ventana, ver {@link #windowCenter}).
+     * Al final, un clic de verdad por el InputProcessor de libGDX en ese mismo
+     * punto tiene que pasar al dialogo siguiente. La pantalla o el gestor de
+     * ventanas pueden recortar el tamanyo pedido: se comprueba con el de verdad
+     * y se apuntan los dos; si la ventana se queda como estaba, ese tamanyo se
+     * salta ("[--]").
      *
      * <p><b>Cuidado:</b> crea y autoguarda una partida, y pisaria la del
      * jugador. Solo con un {@code -Duser.home} de usar y tirar o en CI
@@ -690,10 +692,13 @@ final class SelfTest {
             Thread.sleep(3000);
             onGdx(() -> forge.adventure.scene.NewGameScene.instance().start());
             NeoDuelBridge.log("autoprueba resize: partida nueva, esperando al primer dialogo");
-            // Las opciones salen cuando el texto termina de escribirse.
+            // Las opciones salen cuando el texto termina de escribirse. Antes,
+            // Forge genera el mundo dentro de su TransitionScreen, en el propio
+            // Forge.render: el hilo de libGDX no atiende hasta que acaba, y en
+            // las maquinas de GitHub eso va lento (ver waitFor).
             if (!waitFor(() -> forge.adventure.stage.MapStage.instance != null
                     && forge.adventure.stage.MapStage.instance.isDialogOnlyInput()
-                    && firstOption(forge.adventure.stage.MapStage.instance.getDialog()) != null, 60000)) {
+                    && firstOption(forge.adventure.stage.MapStage.instance.getDialog()) != null, 120000)) {
                 see(false, "no sale el dialogo de la entrada con sus opciones");
                 return;
             }
@@ -705,7 +710,9 @@ final class SelfTest {
 
         private void resizeTo(final int w, final int h) throws InterruptedException {
             final int before = WindowFollow.fits;
+            final String[] old = new String[1];
             onGdx(() -> {
+                old[0] = Gdx.graphics.getWidth() + "x" + Gdx.graphics.getHeight();
                 final com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics g =
                         (com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics) Gdx.graphics;
                 // En Mac la Aventura abre maximizada: sin restaurar, no cambia.
@@ -720,21 +727,28 @@ final class SelfTest {
             final boolean still = fitted && waitFor(ResizeTest::followed, 5000);
             final String[] real = new String[1];
             final List<String> problems = new ArrayList<>();
+            // Lo que se ve, tambien sin reajustar: "no se reajusta" solo, sin
+            // decir si el dialogo se ve o se pulsa, no ayuda a saber que paso.
             onGdx(() -> {
                 real[0] = Gdx.graphics.getWidth() + "x" + Gdx.graphics.getHeight();
-                if (still) {
-                    problems.addAll(problems());
-                }
+                problems.addAll(problems());
             });
+            // La pantalla o el gestor de ventanas la han dejado como estaba: no
+            // hay nada que reajustar, ni bien ni mal.
+            if (real[0].equals(old[0])) {
+                NeoDuelBridge.log("autoprueba resize: [--] " + w + "x" + h + ": la ventana se queda en "
+                        + real[0] + ", se salta");
+                return;
+            }
             final String name = w + "x" + h + " (ventana " + real[0] + ")";
             if (!still) {
                 see(false, name + ": no se reajusta");
-            } else if (problems.isEmpty()) {
+            }
+            for (final String p : problems) {
+                see(false, name + ": " + p);
+            }
+            if (still && problems.isEmpty()) {
                 see(true, name);
-            } else {
-                for (final String p : problems) {
-                    see(false, name + ": " + p);
-                }
             }
         }
 
@@ -781,7 +795,7 @@ final class SelfTest {
                 out.add("el dialogo no tiene opciones a la vista");
                 return out;
             }
-            final com.badlogic.gdx.math.Vector2 c = screenCenter(o);
+            final com.badlogic.gdx.math.Vector2 c = windowCenter(hud, o);
             final com.badlogic.gdx.math.Vector2 s = hud.screenToStageCoordinates(new com.badlogic.gdx.math.Vector2(c));
             final com.badlogic.gdx.scenes.scene2d.Actor hit = hud.hit(s.x, s.y, true);
             if (hit == null || !hit.isDescendantOf(o)) {
@@ -802,7 +816,7 @@ final class SelfTest {
                 if (o == null || ip == null) {
                     return;
                 }
-                final com.badlogic.gdx.math.Vector2 c = screenCenter(o);
+                final com.badlogic.gdx.math.Vector2 c = windowCenter(forge.adventure.stage.GameHUD.instance, o);
                 final int x = Math.round(c.x);
                 final int y = Math.round(c.y);
                 what[0] = "'" + o.getText() + "' (" + x + "," + y + ")";
@@ -810,14 +824,16 @@ final class SelfTest {
                 ip.touchUp(x, y, 0, com.badlogic.gdx.Input.Buttons.LEFT);
             });
             if (what[0] == null) {
-                see(false, "el clic de verdad: no hay opcion ni quien reciba los clics");
+                see(false, "el clic de verdad: el dialogo de la entrada de la cueva de Forge no tiene opcion"
+                        + " o no hay quien reciba los clics");
                 return;
             }
             Thread.sleep(2000);
             final String[] after = new String[1];
             onGdx(() -> after[0] = text(forge.adventure.stage.MapStage.instance.getDialog()));
             see(!java.util.Objects.equals(before[0], after[0]), "el clic de verdad en " + what[0]
-                    + " pasa al dialogo siguiente: '" + shorten(before[0]) + "' -> '" + shorten(after[0]) + "'");
+                    + " pasa del dialogo de la entrada de la cueva de Forge al siguiente: '"
+                    + shorten(before[0]) + "' -> '" + shorten(after[0]) + "'");
         }
 
         private static String text(final com.badlogic.gdx.scenes.scene2d.ui.Dialog d) {
@@ -835,6 +851,17 @@ final class SelfTest {
      * mucho). Lo que lance alli, se lanza aqui.
      */
     private static void onGdx(final Runnable r) throws InterruptedException {
+        if (!onGdx(r, 10000)) {
+            throw new IllegalStateException("el hilo de libGDX no responde en 10 s");
+        }
+    }
+
+    /**
+     * Como {@link #onGdx(Runnable)}, pero esperando {@code ms} y diciendo si
+     * acabo: false si el hilo de libGDX sigue ocupado (r se correra igual
+     * cuando quede libre). Lo que lance {@code r}, se lanza aqui.
+     */
+    private static boolean onGdx(final Runnable r, final long ms) throws InterruptedException {
         final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         final Throwable[] error = new Throwable[1];
         Gdx.app.postRunnable(() -> {
@@ -846,22 +873,31 @@ final class SelfTest {
                 done.countDown();
             }
         });
-        if (!done.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
-            throw new IllegalStateException("el hilo de libGDX no responde en 10 s");
+        if (!done.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            return false;
         }
         if (error[0] != null) {
             throw new IllegalStateException(error[0]);
         }
+        return true;
     }
 
-    /** Hasta {@code ms}: mira {@code cond} en el hilo de libGDX cada 250 ms. */
+    /**
+     * Hasta {@code ms}: mira {@code cond} en el hilo de libGDX cada 250 ms.
+     *
+     * <p>Un hilo de libGDX ocupado es "aun no", no un fallo (29-12-2026,
+     * revision): {@code NewGameScene.start} genera el mundo dentro del
+     * {@code Forge.render} y lo tiene parado mas de los 10 s de
+     * {@link #onGdx(Runnable)}, y la prueba se paraba con un "[MAL] la prueba
+     * se ha parado" que no era de la ventana. Se espera lo que quede del plazo.
+     */
     private static boolean waitFor(final java.util.function.BooleanSupplier cond, final long ms)
             throws InterruptedException {
         final long end = System.currentTimeMillis() + ms;
-        final boolean[] ok = new boolean[1];
         while (true) {
-            onGdx(() -> ok[0] = cond.getAsBoolean());
-            if (ok[0]) {
+            final boolean[] ok = new boolean[1];
+            final long left = Math.max(1, end - System.currentTimeMillis());
+            if (onGdx(() -> ok[0] = cond.getAsBoolean(), left) && ok[0]) {
                 return true;
             }
             if (System.currentTimeMillis() >= end) {
@@ -902,9 +938,34 @@ final class SelfTest {
         return null;
     }
 
-    /** El centro de un actor en coordenadas de pantalla (las de los clics). */
-    private static com.badlogic.gdx.math.Vector2 screenCenter(final com.badlogic.gdx.scenes.scene2d.Actor a) {
-        return a.localToScreenCoordinates(new com.badlogic.gdx.math.Vector2(a.getWidth() / 2, a.getHeight() / 2));
+    /**
+     * Donde tiene que verse en la ventana el centro de un actor del HUD, en
+     * coordenadas de pantalla (las de los clics: en puntos, y la y hacia
+     * abajo). Sale de la VENTANA, no del viewport del HUD.
+     *
+     * <p>Por que (29-12-2026, revision: con el vigia apagado el clic pasaba
+     * igual): antes salia de {@code localToScreenCoordinates}, que usa ese
+     * mismo viewport, y {@code hud.hit} y el clic de verdad vuelven a pasar
+     * por el. Ida y vuelta por el mismo viewport siempre cuadran, aunque se
+     * pinte en 2560x1317 sobre una ventana de 1280x1317.
+     *
+     * <p>El viewport de {@code GameHUD} es un
+     * {@code ScalingViewport(Scaling.stretch, Scene.getUIWidth(), Scene.getUIHeight())}:
+     * estirado, su mundo (el lienzo de Forge) llena la ventana entera, sin
+     * bandas. Asi que un punto (sx, sy) del lienzo se ve en sx / ancho del
+     * lienzo del ancho de la ventana, y lo mismo en alto, con la y dada la
+     * vuelta. {@code Gdx.graphics.getWidth()} va en puntos, como los clics
+     * (Forge no cambia el HdpiMode, Logical) y como el tamanyo al que
+     * reajusta {@link WindowFollow}.
+     */
+    private static com.badlogic.gdx.math.Vector2 windowCenter(final com.badlogic.gdx.scenes.scene2d.Stage hud,
+            final com.badlogic.gdx.scenes.scene2d.Actor a) {
+        final com.badlogic.gdx.math.Vector2 s =
+                a.localToStageCoordinates(new com.badlogic.gdx.math.Vector2(a.getWidth() / 2, a.getHeight() / 2));
+        final com.badlogic.gdx.utils.viewport.Viewport v = hud.getViewport();
+        final float w = Gdx.graphics.getWidth();
+        final float h = Gdx.graphics.getHeight();
+        return new com.badlogic.gdx.math.Vector2(s.x / v.getWorldWidth() * w, h - s.y / v.getWorldHeight() * h);
     }
 
     private static void duel(final Runnable after) {
