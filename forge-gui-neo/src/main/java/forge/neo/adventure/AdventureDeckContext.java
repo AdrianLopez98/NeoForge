@@ -1,6 +1,5 @@
 package forge.neo.adventure;
 
-import com.badlogic.gdx.Gdx;
 import forge.adventure.player.AdventurePlayer;
 import forge.deck.CardPool;
 import forge.deck.Deck;
@@ -19,8 +18,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -471,34 +468,28 @@ final class AdventureDeckContext implements DeckContext {
         countOwned();
     }
 
-    /** Lo que toca al jugador del Adventure, en su hilo (como el guardado). */
+    /**
+     * Lo que toca al jugador del Adventure, en su hilo (como el guardado). La
+     * espera la hace GdxWait: con un latch, en Mac tardaba 10 s por carta.
+     */
     private static void onGdx(final Runnable task) {
-        final CountDownLatch done = new CountDownLatch(1);
-        Gdx.app.postRunnable(() -> {
+        GdxWait.run(() -> {
             try {
                 task.run();
             } catch (final Throwable e) {
                 NeoDuelBridge.log("autovender ha fallado: " + e);
                 e.printStackTrace();
-            } finally {
-                done.countDown();
             }
-        });
-        try {
-            done.await(10, TimeUnit.SECONDS);
-        } catch (final InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        }, 10_000, "autovender");
     }
 
     Deck currentDeck() {
         return player.getSelectedDeck();
     }
 
-    /** Escribe {@code edited} dentro del mazo elegido, en el hilo de libGDX. */
+    /** Escribe {@code edited} dentro del mazo elegido, en el hilo de libGDX (ver GdxWait). */
     private void writeBack(final Deck edited) {
-        final CountDownLatch done = new CountDownLatch(1);
-        Gdx.app.postRunnable(() -> {
+        GdxWait.run(() -> {
             try {
                 final Deck target = player.getSelectedDeck();
                 for (final DeckSection section : DeckSection.values()) {
@@ -522,15 +513,8 @@ final class AdventureDeckContext implements DeckContext {
             } catch (final Throwable e) {
                 NeoDuelBridge.log("no se pudo guardar el mazo: " + e);
                 e.printStackTrace();
-            } finally {
-                done.countDown();
             }
-        });
-        try {
-            done.await(10, TimeUnit.SECONDS);
-        } catch (final InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        }, 10_000, "guardar el mazo");
     }
 
     /**

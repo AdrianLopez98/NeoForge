@@ -52,6 +52,10 @@ public class MainMenu extends BorderPane {
          * combates y el editor de mazos de NeoForge. Se abre en su propio
          * proceso; ver {@code forge.neo.adventure.AdventureLauncher}.
          */
+        /** El creador de cartas del jugador. */
+        default void customCards() {
+        }
+
         /** La Horda: tu mazo contra una biblioteca que se juega sola. */
         default void horde() {
         }
@@ -304,6 +308,11 @@ public class MainMenu extends BorderPane {
                 NeoText.get("menu.library.note",
                         forge.model.FModel.getMagicDb().getCommonCards().getUniqueCards().size()),
                 true, actions::library));
+
+        // El creador de cartas (Discord, 28-12-2026), al lado de la enciclopedia: es
+        // de cartas, no de jugar. Quien no lo quiera, la esconde (MenuLayout).
+        tile("customCards", modeCard(ModeArt.Mode.CUSTOM_CARDS, NeoText.get("menu.custom"),
+                NeoText.get("menu.custom.desc"), NeoText.get("menu.custom.note"), true, actions::customCards));
 
         // Personalizar no es un modo de juego, pero va aqui y no escondido en
         // Ajustes: lo que se toca ahi se VE, y lo que se ve se busca en la

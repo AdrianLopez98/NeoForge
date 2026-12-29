@@ -38,8 +38,8 @@ final class NeoAppSeries {
         app.scene.setRoot(new SeriesSetupScreen(new SeriesSetupScreen.Actions() {
             @Override
             public void start(final CardEdition first, final int rounds, final int packs, final SetSeries.Rival rival,
-                              final boolean bestOfThree) {
-                final SetSeries s = SetSeries.create(first, rounds, packs, rival, bestOfThree);
+                              final boolean bestOfThree, final boolean commander) {
+                final SetSeries s = SetSeries.create(first, rounds, packs, rival, bestOfThree, commander);
                 if (s != null) {
                     show(s);
                 }
@@ -54,8 +54,8 @@ final class NeoAppSeries {
     }
 
     /**
-     * Solo capturas: {@code --series} con {@code -Dneo.series=setup|open|new|play|rival|prize|auto}
-     * (y {@code -Dneo.dataDir}: crea una serie de verdad).
+     * Solo capturas: {@code --series} con {@code -Dneo.series=setup|open|new|leader|play|rival|prize|auto}
+     * (y {@code -Dneo.dataDir}: crea una serie de verdad); con {@code -Dneo.series.commander=true}, en Commander.
      */
     void showMock() {
         final String what = System.getProperty("neo.series", "setup");
@@ -64,9 +64,12 @@ final class NeoAppSeries {
             return;
         }
         final SetSeries s = SetSeries.create(forge.model.FModel.getMagicDb().getEditions().get("ISD"), 10, 12,
-                SetSeries.Rival.NORMAL, true);
+                SetSeries.Rival.NORMAL, true, Boolean.getBoolean("neo.series.commander"));
         for (int r = 0; r < 4; r++) {
             s.open();
+            while (s.step() == SetSeries.Step.LEADER) {
+                s.takeLeader(null);
+            }
             s.record(r % 2 == 0);
             if (s.step() == SetSeries.Step.PRIZE) {
                 s.takePrize(s.prizes().get(r));
@@ -81,6 +84,14 @@ final class NeoAppSeries {
         if ("new".equals(what)) {
             show(s).showNew(NeoText.get("series.got", got.size(), s.edition().getName()), got);
             return;
+        }
+        if ("leader".equals(what)) {
+            show(s);
+            Platform.runLater(() -> ((javafx.scene.control.Button) app.scene.lookup("#series-go")).fire());
+            return;
+        }
+        while (s.step() == SetSeries.Step.LEADER) {
+            s.takeLeader(null);
         }
         s.autoBuild();
         if ("play".equals(what)) {
@@ -113,6 +124,25 @@ final class NeoAppSeries {
                 // Fuera del hilo de la interfaz: son hasta 90 sobres y el mazo del rival.
                 screen[0].setDisable(true);
                 work(s::open, cards -> show(s).showNew(NeoText.get("series.got", cards.size(), s.edition().getName()), cards));
+            }
+
+            @Override
+            public void leader() {
+                final List<PaperCard> all = s.leaders();
+                app.scene.setRoot(new SeriesPickScreen(NeoText.get("series.leader.title"),
+                        NeoText.get(s.leadersLeft() > 1 ? "series.leader.noteTwo" : "series.leader.note"), all,
+                        NeoText.get("series.leader.take"), NeoText.get("series.leader.random"), card -> {
+                            final PaperCard got = s.takeLeader(card);
+                            if (s.leadersLeft() > 0 && card != null) {
+                                leader();
+                                return;
+                            }
+                            final SeriesScreen screen = show(s);
+                            if (card == null && got != null) {
+                                screen.showNew(NeoText.get("series.leader.got"), List.of(got));
+                            }
+                        }, () -> show(s)));
+                app.applyScale();
             }
 
             @Override
@@ -209,7 +239,7 @@ final class NeoAppSeries {
             try {
                 final NeoGame.Result r = NeoGame.play(mine, 1, mode, 3600, false, binder,
                         AiProfiles.orDefault(NeoSettings.get(NeoSettings.AI_PROFILE, null)), autoMana,
-                        NeoFormat.SELLADO, rivals, s.games());
+                        NeoFormat.SELLADO, rivals, s.games(), s.seating());
                 played = true;
                 won = r.matchWinner != null && r.matchWinner.equals(forge.player.GamePlayerUtil.getGuiPlayer().getName());
             } catch (final Exception e) {

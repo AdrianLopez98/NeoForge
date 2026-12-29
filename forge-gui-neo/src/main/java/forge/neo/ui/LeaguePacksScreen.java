@@ -1,12 +1,18 @@
 package forge.neo.ui;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import forge.card.CardEdition;
+import forge.item.BoosterPack;
+import forge.item.PaperCard;
 import forge.neo.NeoText;
 import forge.neo.league.League;
+import forge.neo.quest.NeoQuestShop;
+import forge.neo.quest.PackContents;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
@@ -99,27 +105,47 @@ public class LeaguePacksScreen extends LeaguePage {
         grid.getChildren().clear();
         for (int i = pager.from(); i < Math.min(shown.size(), pager.to()); i++) {
             final CardEdition e = shown.get(i);
-            final Label code = new Label(e.getCode() + "  ·  " + SeriesSetupScreen.year(e));
-            code.getStyleClass().add("set-code");
-            final Label name = new Label(e.getName());
-            name.getStyleClass().add("duel-name");
-            name.setWrapText(true);
-            name.setMaxWidth(UiScale.px(180));
-            name.setMinHeight(Region.USE_PREF_SIZE);
-            final VBox box = new VBox(2, code, name);
-            box.getStyleClass().add("set-tile");
-            box.setPadding(new Insets(8, 10, 8, 10));
-            box.setPrefWidth(UiScale.px(200));
-            box.pseudoClassStateChanged(PICKED, e == picked);
-            box.setOnMouseClicked(ev -> {
-                if (ev.getButton() == MouseButton.PRIMARY) {
-                    picked = e;
-                    paint();
-                    paintSide();
-                }
-            });
-            grid.getChildren().add(box);
+            grid.getChildren().add(tile(e, e == picked, () -> {
+                picked = e;
+                paint();
+                paintSide();
+            }));
         }
+    }
+
+    /** Una expansion para elegir. Tambien en {@link LeagueSetDialog}. */
+    static Region tile(final CardEdition e, final boolean picked, final Runnable onPick) {
+        final Label code = new Label(e.getCode() + "  ·  " + SeriesSetupScreen.year(e));
+        code.getStyleClass().add("set-code");
+        final Label name = new Label(e.getName());
+        name.getStyleClass().add("duel-name");
+        name.setWrapText(true);
+        name.setMaxWidth(UiScale.px(180));
+        name.setMinHeight(Region.USE_PREF_SIZE);
+        final VBox box = new VBox(2, code, name);
+        box.getStyleClass().add("set-tile");
+        box.setPadding(new Insets(8, 10, 8, 10));
+        box.setPrefWidth(UiScale.px(200));
+        box.pseudoClassStateChanged(PICKED, picked);
+        box.setOnMouseClicked(ev -> {
+            if (ev.getButton() == MouseButton.PRIMARY) {
+                onPick.run();
+            }
+        });
+        return box;
+    }
+
+    /** Lo que puede salir en un sobre de la elegida, como en la Quest (Discord, 29-12-2026). */
+    public void peek() {
+        final Map<String, Integer> owned = new HashMap<>();
+        for (final Map.Entry<PaperCard, Integer> c : league.cards()) {
+            owned.merge(c.getKey().getName(), c.getValue(), Integer::sum);
+        }
+        final BoosterPack sample = NeoQuestShop.boosterOf(picked);
+        dialogs().setOnBackgroundClick(dialogs()::hide);
+        dialogs().show(new PackPreview(picked.getName(), PackContents.of(picked), owned,
+                sample == null ? 0 : sample.getTotalCards(), getWidth(), getHeight(), null,
+                dialogs()::hide));
     }
 
     private void paintSide() {
@@ -129,7 +155,7 @@ public class LeaguePacksScreen extends LeaguePage {
         final Button one = wide(NeoText.get("league.open.one"), "btn-primary", () -> actions.open(picked, 1));
         one.setId("league-open");
         one.setDisable(have < 1);
-        side.getChildren().setAll(name, left, one);
+        side.getChildren().setAll(name, left, wide(NeoText.get("league.packs.peek"), "btn-secondary", this::peek), one);
         final int several = Math.min(AT_ONCE, have);
         if (several > 1) {
             side.getChildren().add(wide(NeoText.get("league.open.many", several), "btn-secondary",

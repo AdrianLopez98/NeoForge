@@ -8,9 +8,11 @@ import forge.card.CardEdition;
 import forge.neo.NeoText;
 import forge.model.CardBlock;
 import forge.neo.draft.CubeOptions;
+import forge.neo.draft.DailyDraft;
 import forge.neo.draft.DraftSeed;
 import forge.neo.draft.NeoSealed;
 import forge.neo.draft.PackMix;
+import forge.neo.draft.PickNote;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -81,6 +83,10 @@ public class DraftSetupScreen extends BorderPane {
         default void startShared(final forge.neo.draft.NeoDraft draft) {
         }
 
+        /** Seguir con el draft del dia que ya has drafteado, para jugarlo o compartirlo. */
+        default void openDaily(final String eventName) {
+        }
+
         void back();
 
         /**
@@ -96,9 +102,10 @@ public class DraftSetupScreen extends BorderPane {
      * Las preguntas que caben aqui: una expansion, una MEZCLA de varias (con
      * sus sobres), un BLOQUE de Forge (que rellena la mezcla), todo Magic, o
      * un cubo. Mezcla y bloque: pedido en itch.io el 29-09-2026. Y el codigo
-     * de un draft que te han pasado ({@link DraftSeed}; Discord, 27-12-2026).
+     * de un draft que te han pasado ({@link DraftSeed}; Discord, 27-12-2026). Y el
+     * draft del dia ({@link DailyDraft}; Ana, 28-12-2026).
      */
-    private enum Mode { SET, MIX, BLOCK, ALL, CUBE, CODE }
+    private enum Mode { SET, MIX, BLOCK, ALL, CUBE, CODE, DAILY }
 
     /** Sobres por jugador en un draft. */
     private static final int DRAFT_PACKS = 3;
@@ -139,6 +146,25 @@ public class DraftSetupScreen extends BorderPane {
     private final VBox codeSummary = new VBox(6);
     private DraftSeed.Parsed parsed;
     private VBox codeSection;
+    /** El draft del dia, y de que dia es lo que se ve: a medianoche UTC cambia. */
+    private final VBox dailyBox = new VBox(10);
+    private Region dailySection;
+    private java.time.LocalDate dailyShown;
+    private Label dailyLeft;
+    private final Button dailyAgain = new Button(NeoText.get("draft.daily.again"));
+    private final javafx.animation.Timeline clock = new javafx.animation.Timeline(
+            new javafx.animation.KeyFrame(javafx.util.Duration.seconds(15), e -> tick()));
+
+    {
+        clock.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        sceneProperty().addListener((o, was, now) -> {
+            if (now == null) {
+                clock.stop();
+            } else {
+                clock.play();
+            }
+        });
+    }
     private Region setSection;
     private Region season;
     private Region neighborsRow;
@@ -283,7 +309,12 @@ public class DraftSetupScreen extends BorderPane {
         VBox.setVgrow(first, Priority.NEVER);
         setSection = section(NeoText.get("draftNew.step2"), setBox);
         codeSection = codeSection();
-        final VBox content = new VBox(12, first, setSection, codeSection);
+        dailyBox.setAlignment(Pos.CENTER);
+        VBox.setVgrow(dailyBox, Priority.ALWAYS);
+        dailySection = dailyBox;
+        dailySection.setVisible(false);
+        dailySection.setManaged(false);
+        final VBox content = new VBox(12, first, setSection, codeSection, dailySection);
         content.setPadding(new Insets(4, 30, 10, 30));
         setCenter(content);
 
@@ -306,6 +337,14 @@ public class DraftSetupScreen extends BorderPane {
                     break;
                 case CODE:
                     startCode(actions);
+                    break;
+                case DAILY:
+                    final DailyDraft.Status st = DailyDraft.status(dailyShown);
+                    if (st.event != null) {
+                        actions.openDaily(st.event);
+                    } else {
+                        startDaily(actions);
+                    }
                     break;
                 case MIX:
                 case BLOCK:
@@ -350,7 +389,12 @@ public class DraftSetupScreen extends BorderPane {
 
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        final HBox footer = new HBox(12, left, gap, back, go);
+        dailyAgain.getStyleClass().add("btn-secondary");
+        dailyAgain.setMinWidth(Region.USE_PREF_SIZE);
+        dailyAgain.setOnAction(e -> startDaily(actions));
+        dailyAgain.setVisible(false);
+        dailyAgain.setManaged(false);
+        final HBox footer = new HBox(12, left, gap, dailyAgain, back, go);
         footer.setAlignment(Pos.CENTER_LEFT);
         footer.setPadding(new Insets(12, 30, 22, 30));
         setBottom(footer);
@@ -375,6 +419,10 @@ public class DraftSetupScreen extends BorderPane {
             cubeNoBasics.setSelected(Boolean.getBoolean("neo.draft.cubeNoBasics"));
             // =cube: "Un cubo", con la barra de CubeCobra.
             switchMode(Mode.CUBE, modeButtons, modeButtons[4]);
+            return;
+        }
+        if ("daily".equals(t)) {
+            showDaily();
             return;
         }
         if ("code".equals(t)) {
@@ -423,7 +471,10 @@ public class DraftSetupScreen extends BorderPane {
         final Button cube = new Button(NeoText.get("draftNew.cube"));
         final Button code = new Button(NeoText.get("ascent.seed.code"));
         code.setId("draft-from-code");
-        final Button[] all3 = {set, mixB, blockB, all, cube, code};
+        // La ultima: las pruebas buscan las demas por su posicion.
+        final Button daily = new Button(NeoText.get("draft.daily"));
+        daily.setId("draft-daily");
+        final Button[] all3 = {set, mixB, blockB, all, cube, code, daily};
         modeButtons = all3;
         for (final Button b : all3) {
             b.getStyleClass().add("segment");
@@ -440,9 +491,15 @@ public class DraftSetupScreen extends BorderPane {
             switchMode(Mode.CODE, all3, code);
             codeField.requestFocus();
         });
+        daily.setOnAction(e -> showDaily());
 
         row.getChildren().addAll(all3);
         return row;
+    }
+
+    /** Va al draft del dia; tambien desde la lista de drafts guardados. */
+    public void showDaily() {
+        switchMode(Mode.DAILY, modeButtons, modeButtons[6]);
     }
 
     private void switchMode(final Mode picked, final Button[] all3, final Button selected) {
@@ -464,13 +521,19 @@ public class DraftSetupScreen extends BorderPane {
         cubeImport.setManaged(mode == Mode.CUBE);
         cubeBox.setVisible(mode == Mode.CUBE);
         cubeBox.setManaged(mode == Mode.CUBE);
-        final boolean shared = mode == Mode.CODE;
+        final boolean isDaily = mode == Mode.DAILY;
+        // El codigo y el del dia lo dicen todo: no hay nada mas que elegir.
+        final boolean shared = mode == Mode.CODE || isDaily;
         commander.setVisible(!shared && mode != Mode.CUBE);
         commander.setManaged(!shared && mode != Mode.CUBE);
         setSection.setVisible(!shared);
         setSection.setManaged(!shared);
-        codeSection.setVisible(shared);
-        codeSection.setManaged(shared);
+        codeSection.setVisible(mode == Mode.CODE);
+        codeSection.setManaged(mode == Mode.CODE);
+        dailySection.setVisible(isDaily);
+        dailySection.setManaged(isDaily);
+        dailyAgain.setVisible(false);
+        dailyAgain.setManaged(false);
         // Un codigo es UN draft: la temporada abre los suyos.
         season.setVisible(!shared);
         season.setManaged(!shared);
@@ -479,8 +542,98 @@ public class DraftSetupScreen extends BorderPane {
         go.setText(NeoText.get(shared ? "draft.seed.play" : "draftNew.start"));
         refreshMix();
         refreshChosen();
-        if (shared) {
+        if (mode == Mode.CODE) {
             refreshCode();
+        } else if (isDaily) {
+            refreshDaily();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    //  El draft del dia
+    // ------------------------------------------------------------------
+
+    private void refreshDaily() {
+        dailyShown = DailyDraft.today();
+        final CardEdition edition = DailyDraft.edition(dailyShown);
+        final DailyDraft.Status st = DailyDraft.status(dailyShown);
+        dailyBox.getChildren().clear();
+
+        final Label set = new Label(edition == null ? NeoText.get("draft.daily.none") : edition.getName());
+        set.getStyleClass().add("home-title");
+        set.setWrapText(true);
+        dailyLeft = new Label(DailyDraft.countdown());
+        dailyLeft.getStyleClass().add("caption");
+        final Label day = new Label(PickNote.after(DailyDraft.dateText(dailyShown), PickNote.of(edition)));
+        day.getStyleClass().add("home-subtitle");
+        final Label why = new Label(NeoText.get("draft.daily.desc"));
+        why.getStyleClass().add("home-subtitle");
+        why.setWrapText(true);
+        why.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        why.setMaxWidth(UiScale.px(760));
+        why.setMinHeight(Region.USE_PREF_SIZE);
+        final Label caption = new Label(NeoText.get("draft.daily.caption"));
+        caption.getStyleClass().add("caption");
+        final VBox head = new VBox(2, caption, set, day);
+        head.setAlignment(Pos.CENTER);
+        // Unas cartas de la expansion, para saber a que se va sin conocerla.
+        final HBox cards = new HBox(UiScale.px(12));
+        cards.setAlignment(Pos.CENTER);
+        cards.setPadding(new Insets(UiScale.px(10), 0, UiScale.px(10), 0));
+        for (final forge.item.PaperCard c : DailyDraft.showcase(edition, 5)) {
+            final forge.neo.card.CardNode node = new forge.neo.card.CardNode(UiScale.px(190));
+            node.setCard(forge.game.card.CardView.getCardForUi(c));
+            node.setRotationEnabled(false);
+            cards.getChildren().add(node);
+        }
+        dailyBox.getChildren().addAll(head, cards, why, dailyLeft);
+
+        if (st.drafted) {
+            final Label done = new Label(st.result != null ? NeoText.get("draft.daily.result", st.result)
+                    : NeoText.get("draft.daily.done"));
+            done.getStyleClass().add("quest-ok");
+            done.setWrapText(true);
+            dailyBox.getChildren().add(done);
+        }
+        final String streak = DailyDraft.streakText(dailyShown);
+        if (!streak.isEmpty()) {
+            final Label l = new Label(streak);
+            l.getStyleClass().add("duel-name");
+            final HBox row = new HBox(UiScale.px(8), AscentStreakView.flameFor(l), l);
+            row.setAlignment(Pos.CENTER);
+            dailyBox.getChildren().add(row);
+            if (!st.drafted) {
+                final Label keep = new Label(NeoText.get("draft.daily.keep"));
+                keep.getStyleClass().add("caption");
+                dailyBox.getChildren().add(keep);
+            }
+        }
+        go.setDisable(edition == null);
+        go.setText(NeoText.get(st.event != null ? "draft.daily.open"
+                : st.drafted ? "draft.daily.again" : "draft.daily.play"));
+        dailyAgain.setVisible(st.event != null);
+        dailyAgain.setManaged(st.event != null);
+    }
+
+    private void startDaily(final Actions actions) {
+        final forge.neo.draft.NeoDraft draft = DailyDraft.start(dailyShown);
+        if (draft == null) {
+            dailyBox.getChildren().add(new Label(NeoText.get("draft.daily.none")));
+            go.setDisable(true);
+        } else {
+            actions.startShared(draft);
+        }
+    }
+
+    /** La cuenta atras; y si ha cambiado de dia con la pantalla abierta, el nuevo. */
+    private void tick() {
+        if (mode != Mode.DAILY) {
+            return;
+        }
+        if (!DailyDraft.today().equals(dailyShown)) {
+            refreshDaily();
+        } else {
+            dailyLeft.setText(DailyDraft.countdown());
         }
     }
 
@@ -798,6 +951,7 @@ public class DraftSetupScreen extends BorderPane {
         commander.setDisable(already);
         switch (mode) {
             case CODE:
+            case DAILY:
                 chosenLabel.setText("");
                 break;
             case ALL:
@@ -812,7 +966,7 @@ public class DraftSetupScreen extends BorderPane {
             case MIX:
                 chosenLabel.setText(wantCommander && mix.total() == DRAFT_PACKS
                         ? commanderText(mix.label(), forge.neo.draft.NeoDraft.commanderBoosters(mix))
-                        : PackMixView.chosen(mix, DRAFT_PACKS));
+                        : mix.isEmpty() ? "" : PickNote.after(PackMixView.chosen(mix, DRAFT_PACKS), PickNote.of(mix.first())));
                 break;
             case BLOCK:
                 chosenLabel.setText(NeoText.get("mix.blockHelp"));
@@ -820,7 +974,7 @@ public class DraftSetupScreen extends BorderPane {
             default:
                 chosenLabel.setText(chosen == null ? "" : wantCommander && !already
                         ? commanderText(chosen.getName(), forge.neo.draft.NeoDraft.commanderBoosters(chosen))
-                        : NeoText.get("draftNew.chosen", chosen.getName()));
+                        : PickNote.after(NeoText.get("draftNew.chosen", chosen.getName()), PickNote.of(chosen)));
                 break;
         }
     }

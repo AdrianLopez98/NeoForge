@@ -1161,6 +1161,7 @@ public class BattlefieldPane extends Pane {
         ids(sb, cv.getChosenCards());
         sb.append('|').append(cv.getPairedWith() == null ? "" : cv.getPairedWith().getId())
                 .append('|').append(cv.getChosenType()).append('|').append(cv.getChosenType2())
+                .append('|').append(forge.neo.card.ChosenValues.noted(cv))
                 .append('|').append(cv.getChosenNumber()).append('|').append(cv.getChosenColors())
                 .append('|').append(cv.getChosenPlayer() == null ? "" : cv.getChosenPlayer().getId())
                 .append('|').append(cv.getChosenMode()).append('|').append(cv.getNamedCard())

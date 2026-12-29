@@ -103,10 +103,11 @@ public final class NeoMain {
             return;
         }
 
-        // La Aventura en Mac: ventana, carpeta y ajustes de Forge, con el sistema
-        // como parametro. Sin motor ni ventana. Ver AdventureMacCheck.
+        // La Aventura en Mac: ventana, carpeta, ajustes de Forge, seguir a la
+        // ventana, dibujo en pausa y Cmd+Q, con el sistema como parametro. Sin
+        // motor ni ventana. Ver AdventureMacCheck.
         if ("adventuremaccheck".equals(cmd)) {
-            banner("La Aventura en Mac: ventana, carpeta y ajustes de Forge");
+            banner("La Aventura en Mac: ventana, carpeta, ajustes de Forge, seguir a la ventana, dibujo en pausa y Cmd+Q");
             forge.neo.adventure.AdventureMacCheck.run();
             return;
         }
@@ -564,6 +565,11 @@ public final class NeoMain {
                 banner("Draft: el codigo para compartirlo");
                 forge.neo.draft.DraftSeedCheck.run();
                 break;
+            case "dailydraftcheck":
+                // El mismo para todos: ni las cartas creadas ni las excluidas lo cambian.
+                banner("El draft del dia y su imagen");
+                forge.neo.draft.DailyDraftCheck.run();
+                break;
             case "draftseedprint":
                 // El segundo proceso de draftseedcheck: solo las huellas.
                 forge.neo.draft.DraftSeedCheck.print();
@@ -755,6 +761,11 @@ public final class NeoMain {
                 banner("Las conspiraciones de un draft");
                 forge.neo.draft.ConspiracyCheck.run();
                 break;
+            case "customcardcheck":
+                // Las cartas creadas por el jugador (1.0.85). Ver CustomCards.
+                banner("El creador de cartas");
+                forge.neo.custom.CustomCardCheck.run();
+                break;
             case "tokenlimitcheck":
                 // El limite de fichas por jugador. Discord, 23-12-2026. Ver TokenLimit.
                 banner("El limite de fichas");
@@ -769,6 +780,12 @@ public final class NeoMain {
                 // Tu banquillo a la vista en la partida. Discord, 24-12-2026. Ver OwnSideboard.
                 banner("Tu banquillo");
                 forge.neo.match.SideboardCheck.run();
+                break;
+            case "notedtypecheck":
+                // Los tipos APUNTADOS (Banescale Serpent) no se veian en ningun
+                // sitio. Discord, 29-12-2026. Ver ChosenValues.noted.
+                banner("Los tipos apuntados en una carta");
+                forge.neo.match.NotedTypeCheck.run();
                 break;
             case "commandercolorcheck":
                 // El color elegido antes de empezar (Clara Oswald, The

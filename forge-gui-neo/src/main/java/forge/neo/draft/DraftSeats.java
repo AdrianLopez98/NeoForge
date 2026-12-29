@@ -154,6 +154,18 @@ public final class DraftSeats {
         return order;
     }
 
+    /** Asientos con nombres del azar que haya puesto, y nadie elegido: los del draft del dia. */
+    static List<Seat> strangers(final int rivals) {
+        final List<Seat> out = new ArrayList<>();
+        final Set<String> taken = new HashSet<>();
+        for (int i = 0; i < rivals; i++) {
+            final String name = freshName(taken, i);
+            taken.add(name);
+            out.add(new Seat(name, null, -1));
+        }
+        return out;
+    }
+
     private static String freshName(final Set<String> taken, final int i) {
         for (int attempt = 0; attempt < 30; attempt++) {
             try {

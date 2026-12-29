@@ -1,11 +1,10 @@
-**NeoForge para macOS 1.0.84 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.85 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **El modo Aventura ya funciona en Mac**, gracias a sh4ka, que mandó el código y lo probó en su MacBook.
-- **Liga**, un modo nuevo: seis ligas, de Bronce a Leyenda, contra 47 rivales que también juegan entre ellos.
-- **Draft y sellado de Commander** con cualquier expansión, y un código para compartir tu draft.
-- **Series por expansiones**, dentro de Sellado, y más hordas en la Horda.
-- **Pasarlo todo hasta que mantengas un botón**, y ver las partidas de la IA con pausa.
+- **Aventura en Mac**, todo de sh4ka: guardar el mazo ya no tarda 10 segundos, los diálogos no se pierden al cambiar el tamaño de la ventana, no se cierra sola al volver de un duelo y Cmd+Q funciona en el mapa.
+- **Crear cartas**: haz las tuyas con botones y juégalas en tus mazos.
+- **Draft diario**, el mismo para todos, y tu draft en una imagen para compartir.
+- **Expansión a expansión, también en Commander**.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:

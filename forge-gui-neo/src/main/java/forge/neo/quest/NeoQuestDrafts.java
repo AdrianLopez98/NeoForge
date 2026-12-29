@@ -521,7 +521,7 @@ public final class NeoQuestDrafts {
             System.err.println("[torneo] no encuentro tu partida contra " + rival + " en el cuadro");
             return;
         }
-        t.report(pairing, side, new int[] {0, 0}, Tournament.Decided.PLAYED);
+        t.report(pairing, side, java.util.Arrays.asList(0, 0), Tournament.Decided.PLAYED);
         simulateReady();
         quest().save();
         System.out.printf(java.util.Locale.ROOT, "[torneo] ronda %d: %s; puesto %d%n",

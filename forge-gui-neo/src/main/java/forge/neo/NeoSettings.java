@@ -224,6 +224,9 @@ public final class NeoSettings {
      */
     public static final String ORDER_HAND = "orderHand";
 
+    /** Como se dejo la ultima vez la casilla "Usar siempre este orden" de los disparos. */
+    public static final String ALWAYS_THIS_ORDER = "alwaysThisOrder";
+
     /**
      * Lo que se puede lanzar desde el cementerio o el exilio, ensenyado al
      * final de la mano (Discord, 29-10-2026, del Forge de movil). Encendido de

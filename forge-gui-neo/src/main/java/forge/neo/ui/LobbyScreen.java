@@ -2430,6 +2430,15 @@ public class LobbyScreen extends BorderPane
     }
 
     private void sendDeckAsIs(final int index, final Deck deck) {
+        // Una carta creada por ti no existe en el ordenador de los demas: el mazo no
+        // llegaria entero. Se dice y no se manda.
+        if (forge.neo.custom.CustomCards.inDeck(deck)) {
+            baseDecks.remove(index);
+            overlay.show(new ConfirmDialog(NeoText.get("custom.online.title"),
+                    NeoText.get("custom.online.text", deck.getName()),
+                    List.of(NeoText.get("common.accept")), 0, i -> overlay.hide()));
+            return;
+        }
         for (final UpdateLobbyPlayerEvent e : NeoLobby.deckEvents(deck)) {
             send(index, e);
         }

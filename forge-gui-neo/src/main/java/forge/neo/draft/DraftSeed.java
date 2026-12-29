@@ -75,6 +75,11 @@ public final class DraftSeed {
         this.missingArg = missingArg;
     }
 
+    /** Lo que cabe en las ocho letras del codigo. */
+    static long clip(final long seed) {
+        return seed & MASK;
+    }
+
     /** Una semilla nueva, al azar de verdad. */
     static long fresh() {
         return new SecureRandom().nextLong() & MASK;

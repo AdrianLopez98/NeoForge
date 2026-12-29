@@ -161,12 +161,12 @@ public class DuelScene extends ForgeScene {
     }
 
     /** The games each side won in the match just played: the player's, then the opponent's. */
-    int[] score() {
+    List<Integer> score() {
         // NEOFORGE-3: del match y no del juego, por lo mismo que NEOFORGE-2: con nuestra mesa el juego ya es null
         // aqui, y al acabar un duelo de un torneo EventScene.setWinner reventaba (24-12-2026, Forge #13472)
         Match match = hostedMatch.getMatch();
         int won = match.getGamesWonBy(humanPlayer.getPlayer());
-        return new int[] {won, (int) match.getOutcomes().stream().filter(o -> !o.isDraw()).count() - won};
+        return Arrays.asList(won, (int) match.getOutcomes().stream().filter(o -> !o.isDraw()).count() - won);
     }
 
     public void GameEnd() {
@@ -719,6 +719,10 @@ public class DuelScene extends ForgeScene {
                         if (!hasCallbackExit())
                             exitDuelScene();
                     });
+            // El original lo hace al final de enter(), que aqui no llega: con la pantalla del VS puesta
+            // todo el duelo, Forge.exit() no hacia nada y luego ya no se podia cerrar (sh4ka, 29-12-2026).
+            if (resumedAfterPregen)
+                Forge.clearTransitionScreen(true);
             return;
         }
 

@@ -417,7 +417,15 @@ public final class AscentEvent {
         if (run.getAct() < AscentHorde.FIRST_ACT) {
             pool.removeIf(e -> "horde".equals(e.id));
         }
-        return pool.get(rng(run, node).nextInt(pool.size()));
+        final Random rnd = rng(run, node);
+        final AscentEvent e = pool.get(rnd.nextInt(pool.size()));
+        // La Horda, una vez por run. Se vuelve a sortear solo si toca ella: los
+        // demas nodos dan lo mismo la hayas visto o no.
+        if ("horde".equals(e.id) && !run.hordeCanCome()) {
+            pool.remove(e);
+            return pool.get(rnd.nextInt(pool.size()));
+        }
+        return e;
     }
 
     /**
@@ -952,10 +960,15 @@ public final class AscentEvent {
                         new Object[]{AscentHorde.STAKE, AscentHorde.CREDITS},
                         run -> run.getLife() > AscentHorde.STAKE, "ascent.event.needLife",
                         (run, rnd) -> {
+                            run.hordeCame();
                             run.hurt(AscentHorde.STAKE);
                             return new Outcome("ascent.event.horde.text", Extra.FIGHT_HORDE, AscentHorde.LIFE);
                         }),
-                leave())));
+                // Marcharse tambien cuenta: ya la has visto.
+                new Choice("ascent.event.opt.leave", new Object[0], null, null, (run, rnd) -> {
+                    run.hordeCame();
+                    return new Outcome("ascent.event.res.left", Extra.NONE);
+                }))));
 
         return List.copyOf(out);
     }

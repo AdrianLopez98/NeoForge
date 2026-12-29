@@ -1387,6 +1387,10 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // El descanso, a media vida: con la vida llena el boton de curarse
             // sale deshabilitado y no se ve lo que hay que ver.
             ascent.showMock("rest");
+        } else if (args.contains("--card-creator")) {
+            // El creador de cartas. Con -Dneo.custom.mock=true, con tres de prueba en una
+            // carpeta aparte (nunca en la del jugador).
+            showCardCreator();
         } else if (args.contains("--horde-live")) {
             horde.playMock();
         } else if (args.contains("--horde")) {
@@ -1601,6 +1605,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             draft.showEvents(forge.neo.draft.DraftRun.Kind.DRAFT);
         } else if (args.contains("--sealed-events")) {
             draft.showEvents(forge.neo.draft.DraftRun.Kind.SEALED);
+        } else if (args.contains("--draft-daily")) {
+            // El reto de hoy, empezado: con -Dneo.draft.auto=true se draftea solo hasta guardarse.
+            draft.openDaily();
         } else if (args.contains("--draft-new")) {
             // La pantalla de "de que expansion", sin pasar por el menu.
             draft.showDraftSetup();
@@ -4652,6 +4659,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             }
 
             @Override
+            public void customCards() {
+                showCardCreator();
+            }
+
+            @Override
             public void adventure() {
                 forge.neo.adventure.AdventureLauncher.open(stage, NeoApp.this::showMainMenu);
             }
@@ -5218,7 +5230,22 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         final List<String> broken = forge.neo.deck.BrokenDecks.takePending();
         if (!broken.isEmpty()) {
             home.showBrokenDecks(broken);
+        } else {
+            // Y lo mismo con una carta creada que ya no se puede usar.
+            final List<String> cards = forge.neo.custom.CustomCards.takePending();
+            if (!cards.isEmpty()) {
+                home.showBrokenCards(cards);
+            }
         }
+    }
+
+    /** El creador de cartas ({@link forge.neo.custom.CustomCards}). */
+    void showCardCreator() {
+        if (Boolean.getBoolean("neo.custom.mock")) {
+            forge.neo.custom.CustomCardMock.fill();
+        }
+        scene.setRoot(new forge.neo.ui.CardCreatorScreen(this::showMainMenu));
+        applyScale();
     }
 
     /**

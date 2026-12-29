@@ -148,6 +148,7 @@ public final class SafeAi {
             // por todos los modos, en el PC, en Android y en la red.
             try {
                 CommanderColorKeeper.install(match.getGame());
+                NotedTypeGuard.install();
             } catch (final RuntimeException e) {
                 System.out.println("[comandante] no se ha podido enganchar: " + e);
             }

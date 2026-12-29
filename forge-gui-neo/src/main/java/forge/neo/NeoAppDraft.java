@@ -106,6 +106,12 @@ final class NeoAppDraft {
                     }
 
                     @Override
+                    public void daily() {
+                        showDraftSetup();
+                        ((forge.neo.ui.DraftSetupScreen) app.scene.getRoot()).showDaily();
+                    }
+
+                    @Override
                     public void back() {
                         app.showMainMenu();
                     }
@@ -205,6 +211,11 @@ final class NeoAppDraft {
     }
 
 
+    /** Empieza el reto de hoy sin pasar por la pantalla (solo para probarlo). */
+    void openDaily() {
+        openDraftScreen(forge.neo.draft.DailyDraft.start(forge.neo.draft.DailyDraft.today()));
+    }
+
     /**
      * De que van a ser los sobres, antes de abrir ninguno.
      *
@@ -261,6 +272,13 @@ final class NeoAppDraft {
                     @Override
                     public void startShared(final forge.neo.draft.NeoDraft draft) {
                         openDraftScreen(draft);
+                    }
+
+                    @Override
+                    public void openDaily(final String eventName) {
+                        final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.of(eventName);
+                        run.makeCurrent();
+                        showDraftRun(run);
                     }
 
                     @Override
@@ -451,6 +469,15 @@ final class NeoAppDraft {
     void finishDraft(final forge.neo.draft.NeoDraft draft) {
         final forge.neo.draft.DraftSeason.Pending season = pendingSeason;
         pendingSeason = null;
+        if (draft.daily() != null) {
+            // Ya tiene nombre: el reto y su dia.
+            final String name = forge.neo.draft.DailyDraft.eventName(draft.daily());
+            draft.save(name);
+            final forge.neo.draft.DraftRun run = forge.neo.draft.DraftRun.of(name);
+            run.makeCurrent();
+            showDraftRun(run);
+            return;
+        }
         final String suggested = season != null && !draftExists(season.suggestedName())
                 ? season.suggestedName() : nextDraftName();
         final javafx.scene.layout.StackPane layer = new javafx.scene.layout.StackPane();
@@ -585,7 +612,7 @@ final class NeoAppDraft {
             public void back() {
                 showEvents(run.getKind());
             }
-        }));
+        }).withOverlay());
         app.applyScale();
     }
 
@@ -676,7 +703,11 @@ final class NeoAppDraft {
         // Commander y GameType.CommanderDraft, como CSubmenuDraft. Sin Bo3:
         // en Commander no hay banquillo con el que jugarlo.
         final boolean commanderDraft = forge.neo.draft.CommanderDraft.is(mine);
-        final int gamesPerMatch = NeoSettings.bo3() && rivals.size() == 1 && !commanderDraft ? 3 : 1;
+        final int gamesPerMatch = run.gamesPerMatch(rivals.size());
+        // En el reto del dia no hay "Reiniciar": empezar otra vez una que va mal.
+        if (counts && run.dailyDay() != null) {
+            app.noRestartFor = liveBinder;
+        }
         app.table.setPrompt(forge.neo.NeoText.get("app.preparing"));
         // Cada rival con el nombre y la cara de su asiento en el draft
         // (DraftSeats). Sin asientos (un sellado, un draft de antes), como antes.
@@ -703,6 +734,9 @@ final class NeoAppDraft {
             } finally {
                 final boolean result = won;
                 Platform.runLater(() -> {
+                    if (app.noRestartFor == liveBinder) {
+                        app.noRestartFor = null;
+                    }
                     app.binder = null;
                     if (counts) {
                         run.record(result);

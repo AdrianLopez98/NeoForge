@@ -46,7 +46,7 @@ import forge.util.MyRandom;
  *
  * <p>Compartida con Android: nada de API que no tenga en la 26.
  */
-final class CommanderPacks implements IUnOpenedProduct {
+public final class CommanderPacks implements IUnOpenedProduct {
 
     /** Par: se cogen de dos en dos. Ocho sobres dan 48 comandantes, y tu ves doce. */
     static final int SIZE = 6;
@@ -103,7 +103,7 @@ final class CommanderPacks implements IUnOpenedProduct {
     // ------------------------------------------------------------------
 
     /** Los comandantes de esas expansiones, por nombre. */
-    static List<PaperCard> of(final Collection<CardEdition> editions) {
+    public static List<PaperCard> of(final Collection<CardEdition> editions) {
         final List<PaperCard> all = new ArrayList<>();
         for (final CardEdition e : new LinkedHashSet<>(editions)) {
             if (e != null) {

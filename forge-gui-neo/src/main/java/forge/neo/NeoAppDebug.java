@@ -2224,6 +2224,8 @@ final class NeoAppDebug {
         // una carta nombrada en la 7, como Herald's Horn y Pithing Needle.
         if (field.size() >= 7) {
             field.get(5).getCard().set(forge.trackable.TrackableProperty.ChosenType, "Elf");
+            field.get(5).getCard().set(forge.trackable.TrackableProperty.NotedTypes,
+                    List.of("Goblin", "Human", "Vampire", "Elf"));
             field.get(5).refresh();
             field.get(6).getCard().set(forge.trackable.TrackableProperty.ChosenColors, List.of("green"));
             field.get(6).getCard().set(forge.trackable.TrackableProperty.NamedCard, List.of("Sol Ring"));

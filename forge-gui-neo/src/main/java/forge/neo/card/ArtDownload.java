@@ -201,6 +201,10 @@ public final class ArtDownload extends GuiDownloadService {
         for (final PaperCard c : com.google.common.collect.Iterables.concat(
                 FModel.getMagicDb().getCommonCards().getAllCards(),
                 FModel.getMagicDb().getVariantCards().getAllCards())) {
+            // Las creadas por el jugador se dibujan, no se bajan: su nombre no sale de aqui.
+            if (forge.neo.custom.CustomCards.isMine(c)) {
+                continue;
+            }
             if (!which.test(c) || c.getEdition() == null || c.getEdition().isEmpty()
                     || CardEdition.UNKNOWN_CODE.equals(c.getEdition())) {
                 continue;

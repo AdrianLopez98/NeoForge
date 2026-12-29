@@ -1,5 +1,6 @@
 package forge.neo.draft;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -433,7 +434,18 @@ public final class DraftCheck {
                     }
                 }
             }
+            final boolean first = draft.round() == 1 && draft.pickNumber() == 1;
+            final String note = draft.pickNote();
             draft.pick(pack.get(0));
+            // El aviso de "dos cartas por pick" (PickNote) contra lo que hace la mesa:
+            // si tras coger una sigue delante el mismo sobre, tocan dos.
+            if (first) {
+                final List<PaperCard> left = new ArrayList<>(pack.subList(1, pack.size()));
+                final boolean same = new java.util.HashSet<>(left).equals(new java.util.HashSet<>(draft.currentCards()));
+                System.out.println("  aviso de picks de " + code + ": " + PickNote.of(set) + " / " + note
+                        + (same == (note != null) && same == (PickNote.of(set) != null) ? "  OK"
+                                : "  FALLO - la mesa " + (same ? "deja" : "no deja") + " coger dos"));
+            }
         }
 
         // Y el evento que sale de ahi tiene que cuadrar con la mesa que pide

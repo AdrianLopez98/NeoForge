@@ -8,11 +8,15 @@ import forge.game.GameType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.match.HostedMatch;
 import forge.model.FModel;
+import forge.neo.deck.DeckContext;
 import forge.player.GamePlayerUtil;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * PRUEBA sin manos: con -Dneo.adventure.selftest=true, en cuanto el Adventure
@@ -63,6 +67,9 @@ final class SelfTest {
                     : "anteduel".equals(mode) ? SelfTest::anteDuel
                     : "paddialog".equals(mode) ? SelfTest::padDialog
                     : "padpointer".equals(mode) ? () -> new PadPointerTest().step()
+                    : "resize".equals(mode) ? SelfTest::resize
+                    : "closeduel".equals(mode) ? SelfTest::closeDuel
+                    : "cmdq".equals(mode) ? SelfTest::cmdq
                     : "duels".equals(mode) ? () -> duels(1) : SelfTest::duel);
         }, "neo-adventure-selftest");
         t.setDaemon(true);
@@ -372,16 +379,35 @@ final class SelfTest {
                 }
                 final Deck deck = new Deck("Mazo de prueba NeoForge");
                 deck.getMain().add(FModel.getMagicDb().getCommonCards().getCard("Forest"), 20);
-                NeoDeckBridge.lastContext.storage().add(deck);
-                NeoWindow.giveBack(() -> NeoDuelBridge.log("autoprueba editor: "
-                        + "mazo = " + forge.adventure.util.Current.player().getSelectedDeck().getName()
-                        + " (" + forge.adventure.util.Current.player().getSelectedDeck().getMain().countAll()
-                        + " cartas), cartas en la coleccion = "
-                        + forge.adventure.util.Current.player().getCards().countAll()
-                        + ", GuiBase = " + forge.gui.GuiBase.getInterface().getClass().getSimpleName()));
+                // Autovender y guardar DESDE EL HILO DE JAVAFX, como el jugador
+                // (menu del catalogo, boton de guardar), y cronometrado.
+                // 28-12-2026: la prueba guardaba desde su propio hilo y no veia
+                // la espera de 10 s del hilo de JavaFX en Mac (ver GdxWait).
+                autoSellFromFx();
+                final long saveMs = timedOnFx(() -> NeoDeckBridge.lastContext.storage().add(deck));
+                NeoDuelBridge.log("autoprueba editor: " + (saveMs >= 0 && saveMs < 2000 ? "[ok]" : "[MAL]")
+                        + " guardar desde JavaFX: " + saveMs + " ms");
+                // FIN despues de la linea de la vuelta: se espera a que corra
+                // (en el hilo de libGDX), con tope, y el finally lo escribe
+                // pase lo que pase.
+                final CountDownLatch back = new CountDownLatch(1);
+                NeoWindow.giveBack(() -> {
+                    NeoDuelBridge.log("autoprueba editor: "
+                            + "mazo = " + forge.adventure.util.Current.player().getSelectedDeck().getName()
+                            + " (" + forge.adventure.util.Current.player().getSelectedDeck().getMain().countAll()
+                            + " cartas), cartas en la coleccion = "
+                            + forge.adventure.util.Current.player().getCards().countAll()
+                            + ", GuiBase = " + forge.gui.GuiBase.getInterface().getClass().getSimpleName());
+                    back.countDown();
+                });
+                if (!back.await(30, TimeUnit.SECONDS)) {
+                    NeoDuelBridge.log("autoprueba editor: [MAL] la vuelta al Adventure no llega en 30 s");
+                }
             } catch (final Throwable e) {
                 NeoDuelBridge.log("autoprueba editor ha fallado: " + e);
                 e.printStackTrace();
+            } finally {
+                NeoDuelBridge.log("autoprueba editor: FIN");
             }
         }, "neo-adventure-selftest-editor");
         t.setDaemon(true);
@@ -389,34 +415,415 @@ final class SelfTest {
     }
 
     /**
+     * Una copia de Lightning Bolt a autovender con la primera opcion del menu
+     * del catalogo ("una a autovender"), ejecutada en el hilo de JavaFX. Bien
+     * si tarda menos de 2 s y autovender tiene una mas. Las cuentas se leen en
+     * el hilo de libGDX y por nombre: markSpare reparte entre las impresiones
+     * que tengas, no tiene por que ser la de getCard.
+     */
+    private static void autoSellFromFx() throws InterruptedException {
+        final forge.item.PaperCard bolt = FModel.getMagicDb().getCommonCards().getCard("Lightning Bolt");
+        if (bolt == null) {
+            NeoDuelBridge.log("autoprueba editor: [MAL] autovender desde JavaFX: no hay Lightning Bolt");
+            return;
+        }
+        final int before = autoSellCount(bolt.getName());
+        final List<DeckContext.Action> actions = onFx(() -> NeoDeckBridge.lastContext.catalogueActions(bolt, 0));
+        final DeckContext.Action one = actions == null || actions.isEmpty() ? null : actions.get(0);
+        if (one == null || !one.enabled()
+                || !forge.neo.NeoText.get("adventure.autosell.one").equals(one.label())) {
+            NeoDuelBridge.log("autoprueba editor: [MAL] autovender desde JavaFX: sin la opcion "
+                    + "'una a autovender' activa (" + (one == null ? "ninguna" : one.label() + ", "
+                    + one.enabled()) + ")");
+            return;
+        }
+        final long ms = timedOnFx(() -> one.run().run());
+        final int after = autoSellCount(bolt.getName());
+        final boolean ok = ms >= 0 && ms < 2000 && after == before + 1;
+        NeoDuelBridge.log("autoprueba editor: " + (ok ? "[ok] autovender desde JavaFX: " + ms + " ms"
+                : "[MAL] autovender desde JavaFX: " + ms + " ms (autovender " + before + "->" + after + ")"));
+    }
+
+    /** Copias de esa carta (todas las impresiones) en autovender, leidas en el hilo de libGDX. */
+    private static int autoSellCount(final String name) throws InterruptedException {
+        final CountDownLatch done = new CountDownLatch(1);
+        final int[] n = {-1};
+        Gdx.app.postRunnable(() -> {
+            try {
+                int c = 0;
+                for (final java.util.Map.Entry<forge.item.PaperCard, Integer> e
+                        : forge.adventure.util.Current.player().getAutoSellCards()) {
+                    if (e.getKey().getName().equalsIgnoreCase(name)) {
+                        c += e.getValue();
+                    }
+                }
+                n[0] = c;
+            } finally {
+                done.countDown();
+            }
+        });
+        done.await(30, TimeUnit.SECONDS);
+        return n[0];
+    }
+
+    /** Lo que devuelve {@code get} en el hilo de JavaFX; null si falla o no vuelve en 30 s. */
+    private static <T> T onFx(final Supplier<T> get) throws InterruptedException {
+        final CountDownLatch done = new CountDownLatch(1);
+        final List<T> out = new ArrayList<>();
+        javafx.application.Platform.runLater(() -> {
+            try {
+                out.add(get.get());
+            } catch (final Throwable e) {
+                NeoDuelBridge.log("autoprueba editor: fallo en el hilo de JavaFX: " + e);
+                e.printStackTrace();
+            } finally {
+                done.countDown();
+            }
+        });
+        return done.await(30, TimeUnit.SECONDS) && !out.isEmpty() ? out.get(0) : null;
+    }
+
+    /** Ms que tarda {@code r} en el hilo de JavaFX; -1 si falla o no vuelve en 30 s. */
+    private static long timedOnFx(final Runnable r) throws InterruptedException {
+        final Long ms = onFx(() -> {
+            final long t0 = System.nanoTime();
+            r.run();
+            return (System.nanoTime() - t0) / 1_000_000;
+        });
+        return ms == null ? -1 : ms;
+    }
+
+    /**
      * {@code -Dneo.adventure.selftest=duels} (+ {@code neo.adventure.duels=N}, 5
      * de fabrica): N duelos seguidos, con la VRAM de JavaFX apuntada al empezar
      * cada uno (la pone NeoDuelBridge) y al volver. Es la prueba de la pantalla
-     * en blanco del 23-09-2026, que salia "cada 3-5 duelos".
+     * en blanco del 23-09-2026, que salia "cada 3-5 duelos". En Mac, ademas, que
+     * el Adventure no dibuje durante el duelo y vuelva a dibujar despues (el
+     * cierre en {@code glClear} del 28-12-2026, ver RenderGuard): se espera
+     * hasta 5 s a que se reanude antes del siguiente.
      */
     private static void duels(final int n) {
         final int total = Integer.getInteger("neo.adventure.duels", 5);
+        final long skipped0 = RenderGuard.skipped;
         duel(() -> {
             NeoDuelBridge.log("autoprueba duels: " + n + " de " + total + " terminado | "
                     + forge.neo.platform.PrismGuard.vram() + " | reparaciones "
                     + forge.neo.platform.PrismGuard.repairs());
-            if (n < total) {
-                new Thread(() -> {
-                    try {
+            final long skippedInDuel = RenderGuard.skipped - skipped0;
+            final long resumes0 = RenderGuard.resumes;
+            new Thread(() -> {
+                try {
+                    logDrawing(skippedInDuel, resumes0);
+                    if (n < total) {
                         Thread.sleep(3000);
-                    } catch (final InterruptedException e) {
-                        return;
+                        Gdx.app.postRunnable(() -> duels(n + 1));
+                    } else {
+                        NeoDuelBridge.log("autoprueba duels: FIN");
                     }
-                    Gdx.app.postRunnable(() -> duels(n + 1));
-                }, "neo-adventure-selftest-duels").start();
-            } else {
-                NeoDuelBridge.log("autoprueba duels: FIN");
-            }
+                } catch (final InterruptedException e) {
+                    return;
+                }
+            }, "neo-adventure-selftest-duels").start();
         });
+    }
+
+    /** Fuera del hilo de libGDX: espera hasta 5 s a que el Adventure vuelva a dibujar. */
+    private static void logDrawing(final long skippedInDuel, final long resumes0) throws InterruptedException {
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba duels: dibujo en pausa: solo Mac");
+            return;
+        }
+        final long end = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < end
+                && (RenderGuard.isPaused() || RenderGuard.resumes == resumes0)) {
+            Thread.sleep(100);
+        }
+        final long resumed = RenderGuard.resumes - resumes0;
+        final boolean ok = skippedInDuel > 0 && resumed > 0 && !RenderGuard.isPaused();
+        NeoDuelBridge.log("autoprueba duels: dibujo " + (ok ? "[ok]" : "[MAL]") + " pausado durante el duelo ("
+                + skippedInDuel + " fotogramas saltados), "
+                + (RenderGuard.isPaused() ? "SIGUE PAUSADO" : "reanudado") + " (reanudaciones: " + resumed
+                + ", con su primer fotograma dibujado)" + (RenderGuard.installed() ? "" : "; RenderGuard SIN INSTALAR"));
     }
 
     private static void duel() {
         duel(null);
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=closeduel} (solo Mac): cerrar la Aventura
+     * desde nuestra mesa, en mitad de un duelo. Sale del 29-12-2026: con la X de
+     * la mesa (o Cmd+Q) la Aventura no se cerraba hasta volver al mapa, porque
+     * {@code Forge.exit} espera a la animacion de su {@code ClosingScreen}, que
+     * solo avanza dibujando, y durante el duelo el dibujo esta en pausa
+     * ({@link RenderGuard}). Ver {@link RenderGuard#resumeForExit}.
+     *
+     * <p>Empieza un duelo como {@code duel} pero SIN jugar solo (quita
+     * {@code neo.adventure.auto}): espera al jugador y no acaba por su cuenta.
+     * La bandera vuelve a como estaba en cuanto sale la mesa (si no sale, no se
+     * repone): el modo de la mesa
+     * ({@code NeoMatchUI.Mode}) se lee en la misma tarea de JavaFX que la
+     * ensenya ({@code NeoDuelBridge}), asi que ya esta leido. Solo se vuelve a
+     * leer al acabar una partida (seguir un Bo3), y aqui no acaba ninguna.
+     * Con la mesa a la vista y el dibujo en pausa, pide el cierre de nuestra
+     * ventana como lo pide macOS con la X o Cmd+Q (un
+     * {@code WINDOW_CLOSE_REQUEST} en el hilo de JavaFX).
+     *
+     * <p>La pantalla de transicion "VS" de Forge sigue puesta durante nuestro
+     * duelo: la quita {@link NeoWindow} antes de {@code Forge.exit}, asi que
+     * esta prueba cubre tambien eso.
+     *
+     * <p><b>Se pasa si el proceso se acaba bien</b>, y lo mira quien la lanza:
+     * en el registro, ademas de "cierre pedido desde la mesa" (en cualquier
+     * orden), el
+     * "cierre pedido desde nuestra ventana" de {@link RenderGuard#resumeForExit}
+     * (la tarea de cierre llego al hilo de libGDX) y el
+     * "[neo] ventanas cerradas antes de salir" de {@code MacQuit}; ningun
+     * [MAL]; y ningun {@code hs_err_pid*.log} ni informe de cierre de macOS
+     * (~/Library/Logs/DiagnosticReports) nuevos, porque un cierre nativo
+     * tambien acaba el proceso. Si a los 15 s sigue vivo: "[MAL] la Aventura
+     * sigue abierta". Con el arreglo apagado
+     * ({@code -Dneo.adventure.closeResume=false}) eso es lo que tiene que salir.
+     * Tras un [MAL] y el FIN el proceso SIGUE VIVO (la mesa espera al jugador):
+     * quien la lanza tiene que matarlo.
+     */
+    private static void closeDuel() {
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba closeduel: solo en Mac; FIN");
+            return;
+        }
+        final String auto = System.getProperty("neo.adventure.auto");
+        System.clearProperty("neo.adventure.auto");
+        duel(() -> NeoDuelBridge.log(
+                "autoprueba closeduel: [MAL] el duelo ha terminado (sin auto deberia esperar al jugador)"));
+        final Thread t = new Thread(() -> closeFromTable(auto), "neo-adventure-selftest-closeduel");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * Fuera de los hilos de libGDX y JavaFX: la parte de closeduel que espera.
+     * {@code auto}: lo que valia {@code neo.adventure.auto} (null si no estaba).
+     */
+    private static void closeFromTable(final String auto) {
+        try {
+            final boolean table = waitForFx(() -> {
+                final javafx.stage.Stage s = NeoWindow.stage();
+                return s != null && s.isShowing() && NeoWindow.scene() != null
+                        && NeoWindow.scene().getRoot() instanceof forge.neo.ui.TableScreen;
+            }, 120000);
+            if (table && auto != null) {
+                System.setProperty("neo.adventure.auto", auto);
+            }
+            if (!table || !RenderGuard.isPaused()) {
+                NeoDuelBridge.log("autoprueba closeduel: [MAL] la mesa no sale con el dibujo en pausa (pausa "
+                        + RenderGuard.isPaused() + ", RenderGuard " + (RenderGuard.installed() ? "puesto" : "SIN INSTALAR")
+                        + ")");
+                NeoDuelBridge.log("autoprueba closeduel: FIN");
+                return;
+            }
+            // Que el motor llegue a esperar al jugador (la mano inicial).
+            Thread.sleep(3000);
+            if (!RenderGuard.isPaused()) {
+                NeoDuelBridge.log("autoprueba closeduel: [MAL] el dibujo ya no estaba en pausa al pedir el cierre");
+                NeoDuelBridge.log("autoprueba closeduel: FIN");
+                return;
+            }
+            javafx.application.Platform.runLater(() -> {
+                final javafx.stage.Stage s = NeoWindow.stage();
+                s.fireEvent(new javafx.stage.WindowEvent(s, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST));
+            });
+            NeoDuelBridge.log("autoprueba closeduel: cierre pedido desde la mesa");
+            Thread.sleep(15000);
+            NeoDuelBridge.log("autoprueba closeduel: [MAL] la Aventura sigue abierta 15 s despues de pedir el cierre");
+        } catch (final Throwable e) {
+            NeoDuelBridge.log("autoprueba closeduel: [MAL] la prueba se ha parado: " + e);
+            e.printStackTrace();
+        }
+        NeoDuelBridge.log("autoprueba closeduel: FIN");
+    }
+
+    /** Hasta {@code ms}: mira {@code cond} en el hilo de JavaFX cada 250 ms. */
+    private static boolean waitForFx(final java.util.function.BooleanSupplier cond, final long ms)
+            throws InterruptedException {
+        final long end = System.currentTimeMillis() + ms;
+        while (true) {
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            final boolean[] ok = new boolean[1];
+            javafx.application.Platform.runLater(() -> {
+                try {
+                    ok[0] = cond.getAsBoolean();
+                } catch (final RuntimeException e) {
+                    ok[0] = false;
+                } finally {
+                    done.countDown();
+                }
+            });
+            final long left = Math.max(1, end - System.currentTimeMillis());
+            if (done.await(left, java.util.concurrent.TimeUnit.MILLISECONDS) && ok[0]) {
+                return true;
+            }
+            if (System.currentTimeMillis() >= end) {
+                return false;
+            }
+            Thread.sleep(250);
+        }
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=cmdq}, solo en Mac: el Cmd+Q del mapa
+     * ({@link MacQuitMenu}, 29-12-2026). Crea un mundo, espera a que el mapa este
+     * de verdad (ver {@link #mapReady()}; 120 s de tope) y 3 s mas (sin
+     * ninguna ventana de JavaFX a la vista) y pulsa el "Salir" DE VERDAD del menu
+     * de JavaFX: busca el menu de la aplicacion de Glass y llama al
+     * {@code action()} de su "Salir", en el hilo de JavaFX, como hace macOS al
+     * pulsar Cmd+Q. Si no hay menu, {@code [MAL]} (Cmd+Q no haria nada; es lo
+     * que pasaba con un mapa recien abierto). Bien es que el proceso se cierre
+     * solo ("ventanas cerradas antes de salir"); si a los 15 s sigue vivo,
+     * {@code [MAL]}. Control negativo: con {@code -Dneo.adventure.cmdq=false} no
+     * se arma nada (ni menu ni envoltorio) y tiene que dar {@code [MAL]}.
+     */
+    private static void cmdq() {
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba cmdq: solo en Mac; FIN");
+            return;
+        }
+        final Thread t = new Thread(() -> {
+            try {
+                // Que el Adventure haya terminado de arrancar (con un perfil nuevo tarda).
+                for (int i = 0; i < 120 && (forge.Forge.getCurrentScene() == null || !forge.Forge.safeToClose); i++) {
+                    Thread.sleep(1000);
+                }
+                if (forge.Forge.getCurrentScene() == null || !forge.Forge.safeToClose) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] el Adventure no ha terminado de arrancar en 120 s");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                // En el Mac de verdad (29-12-2026) generar el mundo tardo mas de los 5 s
+                // fijos que se esperaban: el "Salir" se pulso con Forge aun en StartScene y
+                // el "en el mapa" salio despues. Ahora se espera a que el runnable acabe y
+                // a que el mapa este de verdad (ver mapReady), con 120 s de tope.
+                final long deadline = System.currentTimeMillis() + 120_000L;
+                final java.util.concurrent.CompletableFuture<Boolean> switched =
+                        new java.util.concurrent.CompletableFuture<>();
+                Gdx.app.postRunnable(() -> {
+                    try {
+                        forge.adventure.world.WorldSave.generateNewWorld("Prueba Cmd+Q", true, 0, 0,
+                                forge.card.ColorSet.fromNames("R".toCharArray()),
+                                forge.adventure.util.Config.instance().getConfigData().difficulties[1],
+                                forge.adventure.util.AdventureModes.Standard, 0, null, 1234);
+                        switched.complete(forge.Forge.switchScene(forge.adventure.scene.GameScene.instance()));
+                    } catch (final Throwable e) {
+                        switched.completeExceptionally(e);
+                    }
+                });
+                if (!switched.get(120, java.util.concurrent.TimeUnit.SECONDS)) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] Forge no ha querido cambiar al mapa");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                String ready = askGdx(SelfTest::mapReady);
+                while (ready != null && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(1000);
+                    ready = askGdx(SelfTest::mapReady);
+                }
+                if (ready != null) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] el mapa no esta listo en 120 s (" + ready + ")");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                NeoDuelBridge.log("autoprueba cmdq: en el mapa");
+                // Un rato en el mapa, como un jugador, antes de pulsar.
+                Thread.sleep(3000);
+                ready = askGdx(SelfTest::mapReady);
+                final String scene = askGdx(SelfTest::sceneName);
+                NeoDuelBridge.log("autoprueba cmdq: escena antes de pulsar: " + scene);
+                if (ready != null) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] se ha salido del mapa antes de pulsar (" + ready + ")");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
+                final java.util.concurrent.CompletableFuture<Boolean> pressed =
+                        new java.util.concurrent.CompletableFuture<>();
+                javafx.application.Platform.runLater(() -> {
+                    try {
+                        int showing = 0;
+                        for (final javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+                            showing += w.isShowing() ? 1 : 0;
+                        }
+                        NeoDuelBridge.log("autoprueba cmdq: ventanas de JavaFX a la vista: " + showing
+                                + "; escena " + sceneName());
+                        final String title = MacQuitMenu.quitItemTitleForTest();
+                        if (title == null) {
+                            NeoDuelBridge.log("autoprueba cmdq: [MAL] no hay menu de JavaFX (Cmd+Q no haria nada)");
+                            NeoDuelBridge.log("autoprueba cmdq: FIN");
+                            pressed.complete(false);
+                            return;
+                        }
+                        NeoDuelBridge.log("autoprueba cmdq: pulsando '" + title + "' del menu de JavaFX");
+                        final String at = sceneName();
+                        MacQuitMenu.pressQuitForTest();
+                        NeoDuelBridge.log("autoprueba cmdq: Cmd+Q pulsado en " + at);
+                        pressed.complete(true);
+                    } catch (final Throwable e) {
+                        pressed.completeExceptionally(e);
+                    }
+                });
+                if (!pressed.get(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                    return;
+                }
+                Thread.sleep(15000);
+                NeoDuelBridge.log("autoprueba cmdq: [MAL] la Aventura sigue abierta 15 s despues de Cmd+Q");
+                NeoDuelBridge.log("autoprueba cmdq: FIN");
+            } catch (final InterruptedException e) {
+                // el proceso se esta cerrando
+            } catch (final Throwable e) {
+                NeoDuelBridge.log("autoprueba cmdq: [MAL] " + e);
+                NeoDuelBridge.log("autoprueba cmdq: FIN");
+            }
+        }, "neo-adventure-selftest-cmdq");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * Para la autoprueba cmdq, en el hilo de libGDX: {@code null} si el mapa del
+     * mundo esta de verdad a la vista (escena GameScene, sin pantalla de
+     * transicion, con el jugador puesto en el WorldStage y Forge dispuesto a
+     * cerrarse); si no, lo que falta, para el log.
+     */
+    private static String mapReady() {
+        if (!(forge.Forge.getCurrentScene() instanceof forge.adventure.scene.GameScene)) {
+            return "escena " + sceneName();
+        }
+        if (forge.Forge.getTransitionScreen() != null) {
+            return "pantalla de transicion";
+        }
+        if (forge.adventure.stage.WorldStage.getInstance().getPlayerSprite() == null) {
+            return "sin jugador en el mapa";
+        }
+        if (!forge.Forge.safeToClose) {
+            return "Forge no esta listo para cerrar";
+        }
+        return null;
+    }
+
+    private static String sceneName() {
+        final forge.adventure.scene.Scene now = forge.Forge.getCurrentScene();
+        return now == null ? "null" : now.getClass().getSimpleName();
+    }
+
+    /** Ejecuta {@code what} en el hilo de libGDX y espera su respuesta (15 s de tope). */
+    private static String askGdx(final java.util.function.Supplier<String> what) throws Exception {
+        final java.util.concurrent.CompletableFuture<String> out = new java.util.concurrent.CompletableFuture<>();
+        Gdx.app.postRunnable(() -> {
+            try {
+                out.complete(what.get());
+            } catch (final Throwable e) {
+                out.completeExceptionally(e);
+            }
+        });
+        return out.get(15, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     /**
@@ -491,8 +898,19 @@ final class SelfTest {
                     }
                 });
                 final long end = System.currentTimeMillis() + Long.getLong("neo.adventure.snapshotMs", 240000);
+                // -Dneo.adventure.closeAt=N: a los N segundos de duelo, la X de nuestra ventana. El proceso
+                // tiene que acabar; si sale "SIGUE ABIERTA", ha vuelto el fallo de sh4ka (29-12-2026).
+                final long closeAt = System.currentTimeMillis() + Long.getLong("neo.adventure.closeAt", 0L) * 1000L;
+                boolean closed = Long.getLong("neo.adventure.closeAt") == null;
                 while (System.currentTimeMillis() < end) {
                     Thread.sleep(3000);
+                    if (!closed && System.currentTimeMillis() > closeAt) {
+                        closed = true;
+                        NeoDuelBridge.log("autoprueba anteduel: pulso la X");
+                        NeoWindow.closeForTest();
+                        Thread.sleep(12000);
+                        NeoDuelBridge.log("autoprueba anteduel: SIGUE ABIERTA 12 s despues de la X");
+                    }
                     Gdx.app.postRunnable(() -> {
                         final StringBuilder o = new StringBuilder();
                         for (final forge.toolbox.FOverlay ov : forge.toolbox.FOverlay.getOverlays()) {
@@ -590,6 +1008,355 @@ final class SelfTest {
             }
         }
         return null;
+    }
+
+    /**
+     * {@code -Dneo.adventure.selftest=resize} (solo Mac): que despues de
+     * redimensionar la ventana de la Aventura el dialogo del HUD se vea y se
+     * pueda pulsar. Sale de la cueva del 28-12-2026 (ver {@link WindowFollow}):
+     * el aviso "Circle of Flame" existia pero no se veia ni se podia pulsar,
+     * porque el HUD se pintaba en 2560x1317 sobre una ventana de 1280x1317.
+     *
+     * <p>Empieza una partida NUEVA con el "Start" de Forge
+     * ({@code NewGameScene.start}) y espera al primer dialogo del mapa (el de la
+     * entrada, "Darkness and silence surrounds you...", con tres opciones). Por
+     * cada tamanyo cambia la ventana, espera a que {@link WindowFollow} se
+     * reajuste y mira: donde se pintan el HUD y el mapa, que el dialogo cabe en
+     * la ventana y que lo que hay bajo el centro de la primera opcion es esa
+     * opcion (el centro donde lo pone la ventana, ver {@link #windowCenter}).
+     * Al final, un clic de verdad por el InputProcessor de libGDX en ese mismo
+     * punto tiene que pasar al dialogo siguiente. La pantalla o el gestor de
+     * ventanas pueden recortar el tamanyo pedido: se comprueba con el de verdad
+     * y se apuntan los dos; si la ventana se queda como estaba, ese tamanyo se
+     * salta ("[--]").
+     *
+     * <p><b>Cuidado:</b> crea y autoguarda una partida, y pisaria la del
+     * jugador. Solo con un {@code -Duser.home} de usar y tirar o en CI
+     * (mac/probar.sh solo la lanza con {@code CI=true}).
+     */
+    private static void resize() {
+        // NeoOs.MAC y no WindowFit.armsHere: con el vigia apagado (para ver
+        // que la prueba falla sin el) la prueba tiene que correr igual.
+        if (!forge.neo.platform.NeoOs.MAC) {
+            NeoDuelBridge.log("autoprueba resize: solo en Mac; FIN");
+            return;
+        }
+        final Thread t = new Thread(new ResizeTest()::run, "neo-adventure-selftest-resize");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static final class ResizeTest {
+        private static final int[][] SIZES = {{1400, 800}, {900, 1100}, {1000, 1000}};
+        private int good;
+        private int bad;
+
+        private void run() {
+            try {
+                steps();
+            } catch (final Throwable e) {
+                see(false, "la prueba se ha parado: " + e);
+                e.printStackTrace();
+            } finally {
+                NeoDuelBridge.log("autoprueba resize: " + good + " bien, " + bad + " mal");
+                NeoDuelBridge.log("autoprueba resize: FIN");
+            }
+        }
+
+        private void see(final boolean ok, final String what) {
+            if (ok) {
+                good++;
+            } else {
+                bad++;
+            }
+            NeoDuelBridge.log("autoprueba resize: " + (ok ? "[ok] " : "[MAL] ") + what);
+        }
+
+        private void steps() throws InterruptedException {
+            // Con un perfil nuevo la portada tarda en salir, y si se cambia de
+            // escena antes, el arranque de Forge pone la portada encima.
+            if (!waitFor(() -> forge.Forge.getCurrentScene() != null, 120000)) {
+                see(false, "la Aventura no llega a su portada");
+                return;
+            }
+            onGdx(() -> forge.Forge.switchScene(forge.adventure.scene.NewGameScene.instance()));
+            Thread.sleep(3000);
+            onGdx(() -> forge.adventure.scene.NewGameScene.instance().start());
+            NeoDuelBridge.log("autoprueba resize: partida nueva, esperando al primer dialogo");
+            // Las opciones salen cuando el texto termina de escribirse. Antes,
+            // Forge genera el mundo dentro de su TransitionScreen, en el propio
+            // Forge.render: el hilo de libGDX no atiende hasta que acaba, y en
+            // las maquinas de GitHub eso va lento (ver waitFor).
+            if (!waitFor(() -> forge.adventure.stage.MapStage.instance != null
+                    && forge.adventure.stage.MapStage.instance.isDialogOnlyInput()
+                    && firstOption(forge.adventure.stage.MapStage.instance.getDialog()) != null, 120000)) {
+                see(false, "no sale el dialogo de la entrada con sus opciones");
+                return;
+            }
+            for (final int[] size : SIZES) {
+                resizeTo(size[0], size[1]);
+            }
+            click();
+        }
+
+        private void resizeTo(final int w, final int h) throws InterruptedException {
+            final int before = WindowFollow.fits;
+            final String[] old = new String[1];
+            onGdx(() -> {
+                old[0] = Gdx.graphics.getWidth() + "x" + Gdx.graphics.getHeight();
+                final com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics g =
+                        (com.badlogic.gdx.backends.lwjgl3.Lwjgl3Graphics) Gdx.graphics;
+                // En Mac la Aventura abre maximizada: sin restaurar, no cambia.
+                g.getWindow().restoreWindow();
+                g.setWindowedMode(w, h);
+            });
+            // Reajustada y al tamanyo de AHORA: al restaurar puede pasar por
+            // otro tamanyo y reajustarse a ese primero. Dos veces, por si la
+            // ventana aun se movia (la animacion de restaurar de macOS).
+            final boolean fitted = waitFor(() -> WindowFollow.fits > before && followed(), 5000);
+            Thread.sleep(750);
+            final boolean still = fitted && waitFor(ResizeTest::followed, 5000);
+            final String[] real = new String[1];
+            final List<String> problems = new ArrayList<>();
+            // Lo que se ve, tambien sin reajustar: "no se reajusta" solo, sin
+            // decir si el dialogo se ve o se pulsa, no ayuda a saber que paso.
+            onGdx(() -> {
+                real[0] = Gdx.graphics.getWidth() + "x" + Gdx.graphics.getHeight();
+                problems.addAll(problems());
+            });
+            // La pantalla o el gestor de ventanas la han dejado como estaba: no
+            // hay nada que reajustar, ni bien ni mal.
+            if (real[0].equals(old[0])) {
+                NeoDuelBridge.log("autoprueba resize: [--] " + w + "x" + h + ": la ventana se queda en "
+                        + real[0] + ", se salta");
+                return;
+            }
+            final String name = w + "x" + h + " (ventana " + real[0] + ")";
+            if (!still) {
+                see(false, name + ": no se reajusta");
+            }
+            for (final String p : problems) {
+                see(false, name + ": " + p);
+            }
+            if (still && problems.isEmpty()) {
+                see(true, name);
+            }
+        }
+
+        /** En el hilo de libGDX: si lo ultimo reajustado es el tamanyo de la ventana. */
+        private static boolean followed() {
+            return forge.Forge.getScreenWidth() == Gdx.graphics.getWidth()
+                    && forge.Forge.getScreenHeight() == Gdx.graphics.getHeight();
+        }
+
+        /** En el hilo de libGDX. */
+        private static List<String> problems() {
+            final List<String> out = new ArrayList<>();
+            final int w = Gdx.graphics.getWidth();
+            final int h = Gdx.graphics.getHeight();
+            final forge.adventure.stage.GameHUD hud = forge.adventure.stage.GameHUD.instance;
+            final com.badlogic.gdx.utils.viewport.Viewport hv = hud.getViewport();
+            if (hv.getScreenWidth() != w || hv.getScreenHeight() != h) {
+                out.add("el HUD se pinta en " + hv.getScreenWidth() + "x" + hv.getScreenHeight());
+            }
+            final forge.adventure.stage.MapStage map = forge.adventure.stage.MapStage.instance;
+            final com.badlogic.gdx.utils.viewport.Viewport mv = map.getViewport();
+            if (mv.getScreenWidth() != w || mv.getScreenHeight() != h) {
+                out.add("el mapa se pinta en " + mv.getScreenWidth() + "x" + mv.getScreenHeight());
+            }
+            final com.badlogic.gdx.scenes.scene2d.ui.Dialog d = map.getDialog();
+            if (d.getStage() == null) {
+                out.add("el dialogo no esta en pantalla");
+                return out;
+            }
+            // En la pantalla la y va hacia abajo: las esquinas, en cualquier orden.
+            final com.badlogic.gdx.math.Vector2 a = d.localToScreenCoordinates(new com.badlogic.gdx.math.Vector2(0, 0));
+            final com.badlogic.gdx.math.Vector2 b = d.localToScreenCoordinates(
+                    new com.badlogic.gdx.math.Vector2(d.getWidth(), d.getHeight()));
+            final float x0 = Math.min(a.x, b.x);
+            final float x1 = Math.max(a.x, b.x);
+            final float y0 = Math.min(a.y, b.y);
+            final float y1 = Math.max(a.y, b.y);
+            if (x0 < -1 || y0 < -1 || x1 > w + 1 || y1 > h + 1) {
+                out.add("el dialogo se sale de la ventana: de (" + Math.round(x0) + "," + Math.round(y0)
+                        + ") a (" + Math.round(x1) + "," + Math.round(y1) + ")");
+            }
+            final com.github.tommyettinger.textra.TextraButton o = firstOption(d);
+            if (o == null) {
+                out.add("el dialogo no tiene opciones a la vista");
+                return out;
+            }
+            final com.badlogic.gdx.math.Vector2 c = windowCenter(hud, o);
+            final com.badlogic.gdx.math.Vector2 s = hud.screenToStageCoordinates(new com.badlogic.gdx.math.Vector2(c));
+            final com.badlogic.gdx.scenes.scene2d.Actor hit = hud.hit(s.x, s.y, true);
+            if (hit == null || !hit.isDescendantOf(o)) {
+                out.add("el clic en (" + Math.round(c.x) + "," + Math.round(c.y) + ") no cae en '" + o.getText()
+                        + "' sino en " + (hit == null ? "nada" : hit.getClass().getSimpleName()));
+            }
+            return out;
+        }
+
+        private void click() throws InterruptedException {
+            final String[] before = new String[1];
+            final String[] what = new String[1];
+            onGdx(() -> {
+                final com.badlogic.gdx.scenes.scene2d.ui.Dialog d = forge.adventure.stage.MapStage.instance.getDialog();
+                before[0] = text(d);
+                final com.github.tommyettinger.textra.TextraButton o = firstOption(d);
+                final com.badlogic.gdx.InputProcessor ip = Gdx.input.getInputProcessor();
+                if (o == null || ip == null) {
+                    return;
+                }
+                final com.badlogic.gdx.math.Vector2 c = windowCenter(forge.adventure.stage.GameHUD.instance, o);
+                final int x = Math.round(c.x);
+                final int y = Math.round(c.y);
+                what[0] = "'" + o.getText() + "' (" + x + "," + y + ")";
+                ip.touchDown(x, y, 0, com.badlogic.gdx.Input.Buttons.LEFT);
+                ip.touchUp(x, y, 0, com.badlogic.gdx.Input.Buttons.LEFT);
+            });
+            if (what[0] == null) {
+                see(false, "el clic de verdad: el dialogo de la entrada de la cueva de Forge no tiene opcion"
+                        + " o no hay quien reciba los clics");
+                return;
+            }
+            Thread.sleep(2000);
+            final String[] after = new String[1];
+            onGdx(() -> after[0] = text(forge.adventure.stage.MapStage.instance.getDialog()));
+            see(!java.util.Objects.equals(before[0], after[0]), "el clic de verdad en " + what[0]
+                    + " pasa del dialogo de la entrada de la cueva de Forge al siguiente: '"
+                    + shorten(before[0]) + "' -> '" + shorten(after[0]) + "'");
+        }
+
+        private static String text(final com.badlogic.gdx.scenes.scene2d.ui.Dialog d) {
+            final com.github.tommyettinger.textra.TypingLabel l = typingLabel(d.getContentTable());
+            return l == null ? null : l.getOriginalText().toString();
+        }
+
+        private static String shorten(final String s) {
+            return s == null ? "sin texto" : s.length() > 40 ? s.substring(0, 40) + "..." : s;
+        }
+    }
+
+    /**
+     * Corre {@code r} en el hilo de libGDX y espera a que acabe (10 s como
+     * mucho). Lo que lance alli, se lanza aqui.
+     */
+    private static void onGdx(final Runnable r) throws InterruptedException {
+        if (!onGdx(r, 10000)) {
+            throw new IllegalStateException("el hilo de libGDX no responde en 10 s");
+        }
+    }
+
+    /**
+     * Como {@link #onGdx(Runnable)}, pero esperando {@code ms} y diciendo si
+     * acabo: false si el hilo de libGDX sigue ocupado (r se correra igual
+     * cuando quede libre). Lo que lance {@code r}, se lanza aqui.
+     */
+    private static boolean onGdx(final Runnable r, final long ms) throws InterruptedException {
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        final Throwable[] error = new Throwable[1];
+        Gdx.app.postRunnable(() -> {
+            try {
+                r.run();
+            } catch (final Throwable e) {
+                error[0] = e;
+            } finally {
+                done.countDown();
+            }
+        });
+        if (!done.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            return false;
+        }
+        if (error[0] != null) {
+            throw new IllegalStateException(error[0]);
+        }
+        return true;
+    }
+
+    /**
+     * Hasta {@code ms}: mira {@code cond} en el hilo de libGDX cada 250 ms.
+     *
+     * <p>Un hilo de libGDX ocupado es "aun no", no un fallo (29-12-2026,
+     * revision): {@code NewGameScene.start} genera el mundo dentro del
+     * {@code Forge.render} y lo tiene parado mas de los 10 s de
+     * {@link #onGdx(Runnable)}, y la prueba se paraba con un "[MAL] la prueba
+     * se ha parado" que no era de la ventana. Se espera lo que quede del plazo.
+     */
+    private static boolean waitFor(final java.util.function.BooleanSupplier cond, final long ms)
+            throws InterruptedException {
+        final long end = System.currentTimeMillis() + ms;
+        while (true) {
+            final boolean[] ok = new boolean[1];
+            final long left = Math.max(1, end - System.currentTimeMillis());
+            if (onGdx(() -> ok[0] = cond.getAsBoolean(), left) && ok[0]) {
+                return true;
+            }
+            if (System.currentTimeMillis() >= end) {
+                return false;
+            }
+            Thread.sleep(250);
+        }
+    }
+
+    /** La primera opcion a la vista y que se pueda pulsar de un dialogo del mapa. */
+    private static com.github.tommyettinger.textra.TextraButton firstOption(
+            final com.badlogic.gdx.scenes.scene2d.ui.Dialog d) {
+        if (d == null) {
+            return null;
+        }
+        for (final com.badlogic.gdx.scenes.scene2d.Actor a : d.getButtonTable().getChildren()) {
+            if (a instanceof com.github.tommyettinger.textra.TextraButton b && b.isVisible() && !b.isDisabled()) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    /** El texto que se escribe solo de un dialogo, aunque vaya dentro de un scroll. */
+    private static com.github.tommyettinger.textra.TypingLabel typingLabel(
+            final com.badlogic.gdx.scenes.scene2d.Actor a) {
+        if (a instanceof com.github.tommyettinger.textra.TypingLabel l) {
+            return l;
+        }
+        if (a instanceof com.badlogic.gdx.scenes.scene2d.Group g) {
+            for (final com.badlogic.gdx.scenes.scene2d.Actor child : g.getChildren()) {
+                final com.github.tommyettinger.textra.TypingLabel l = typingLabel(child);
+                if (l != null) {
+                    return l;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Donde tiene que verse en la ventana el centro de un actor del HUD, en
+     * coordenadas de pantalla (las de los clics: en puntos, y la y hacia
+     * abajo). Sale de la VENTANA, no del viewport del HUD.
+     *
+     * <p>Por que (29-12-2026, revision: con el vigia apagado el clic pasaba
+     * igual): antes salia de {@code localToScreenCoordinates}, que usa ese
+     * mismo viewport, y {@code hud.hit} y el clic de verdad vuelven a pasar
+     * por el. Ida y vuelta por el mismo viewport siempre cuadran, aunque se
+     * pinte en 2560x1317 sobre una ventana de 1280x1317.
+     *
+     * <p>El viewport de {@code GameHUD} es un
+     * {@code ScalingViewport(Scaling.stretch, Scene.getUIWidth(), Scene.getUIHeight())}:
+     * estirado, su mundo (el lienzo de Forge) llena la ventana entera, sin
+     * bandas. Asi que un punto (sx, sy) del lienzo se ve en sx / ancho del
+     * lienzo del ancho de la ventana, y lo mismo en alto, con la y dada la
+     * vuelta. {@code Gdx.graphics.getWidth()} va en puntos, como los clics
+     * (Forge no cambia el HdpiMode, Logical) y como el tamanyo al que
+     * reajusta {@link WindowFollow}.
+     */
+    private static com.badlogic.gdx.math.Vector2 windowCenter(final com.badlogic.gdx.scenes.scene2d.Stage hud,
+            final com.badlogic.gdx.scenes.scene2d.Actor a) {
+        final com.badlogic.gdx.math.Vector2 s =
+                a.localToStageCoordinates(new com.badlogic.gdx.math.Vector2(a.getWidth() / 2, a.getHeight() / 2));
+        final com.badlogic.gdx.utils.viewport.Viewport v = hud.getViewport();
+        final float w = Gdx.graphics.getWidth();
+        final float h = Gdx.graphics.getHeight();
+        return new com.badlogic.gdx.math.Vector2(s.x / v.getWorldWidth() * w, h - s.y / v.getWorldHeight() * h);
     }
 
     private static void duel(final Runnable after) {

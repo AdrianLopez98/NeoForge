@@ -339,6 +339,8 @@ public final class DeckEditor {
                 out.add(card);
             }
         }
+        // Y las creadas por el jugador: valen en todos SUS mazos (CustomCards).
+        out.addAll(forge.neo.custom.CustomCards.cards());
         return out;
     }
 

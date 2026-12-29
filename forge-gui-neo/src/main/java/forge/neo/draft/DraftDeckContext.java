@@ -428,10 +428,11 @@ public final class DraftDeckContext implements DeckContext {
     }
 
     @Override
-    public Deck autoBuildDeck(final List<PaperCard> cards, final List<PaperCard> commanders) {
+    public Deck autoBuildDeck(final List<PaperCard> everything, final List<PaperCard> commanders) {
         if (!commanderDraft) {
             return null;
         }
+        final List<PaperCard> cards = LimitedAutoBuild.trim(everything, true);
         final Deck deck = humanDeck();
         final String lands = deck == null ? null : landSet(deck);
         if (deck != null && deck.getTags().contains(CommanderDraft.PARTNERS_TAG)) {
@@ -496,7 +497,7 @@ public final class DraftDeckContext implements DeckContext {
             return NoBasicsDeck.autoBuild(cards);
         }
         final Deck deck = humanDeck();
-        return LimitedAutoBuild.build(cards, deck == null ? null : landSet(deck));
+        return LimitedAutoBuild.build(LimitedAutoBuild.trim(cards, false), deck == null ? null : landSet(deck));
     }
 
     @Override

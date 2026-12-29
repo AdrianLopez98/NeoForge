@@ -150,6 +150,8 @@ public final class AscentRun {
      * cuenta, alternarlos saldria siempre barato. Clave {@code ascent.duplicated}.
      */
     private int duplicated;
+    /** En que acto se vio la Horda por ultima vez; 0, nunca. Clave {@code ascent.horde}. */
+    private int hordeAct;
 
     /**
      * <b>El tema del mazo de salida</b> (Estandar, {@link AscentDeckTheme}) o
@@ -301,6 +303,7 @@ public final class AscentRun {
         run.copies = run.mode == Mode.COMMANDER && NeoSettings.getBool(PREFIX + "copies", false);
         run.wards = NeoSettings.getBool(PREFIX + "wards", false);
         run.duplicated = NeoSettings.getInt(PREFIX + "duplicated", 0);
+        run.hordeAct = NeoSettings.getInt(PREFIX + "horde", 0);
         run.theme = run.mode == Mode.STANDARD ? NeoSettings.get(PREFIX + "theme", null) : null;
         return run;
     }
@@ -343,6 +346,7 @@ public final class AscentRun {
         NeoSettings.set(PREFIX + "copies", copies ? "true" : null);
         NeoSettings.set(PREFIX + "wards", wards ? "true" : null);
         NeoSettings.set(PREFIX + "duplicated", duplicated > 0 ? Integer.toString(duplicated) : null);
+        NeoSettings.set(PREFIX + "horde", hordeAct > 0 ? Integer.toString(hordeAct) : null);
         NeoSettings.set(PREFIX + "theme", theme);
         NeoSettings.set(PREFIX + "fighting", fighting);
         NeoSettings.save();
@@ -619,6 +623,20 @@ public final class AscentRun {
         return theme;
     }
 
+    /**
+     * Si puede volver a salir la Horda: una vez por run (Discord, justincasen1,
+     * 29-12-2026: le salio tres veces). En el modo infinito, otra vez a los tres actos.
+     */
+    boolean hordeCanCome() {
+        return hordeAct == 0 || act - hordeAct >= ACTS;
+    }
+
+    /** La Horda ha salido, se le plante cara o no. */
+    void hordeCame() {
+        hordeAct = act;
+        save();
+    }
+
     /** Cuantas cartas has duplicado en esta run: de ahi sale lo que cuesta la siguiente. */
     public int getDuplicated() {
         return duplicated;
@@ -663,7 +681,7 @@ public final class AscentRun {
         for (final String k : new String[]{"mode", "seed", "act", "life", "maxLife",
                 "credits", "ascension", "deck", "node", "cleared", "relics", "cut", "pool",
                 "endless", "won", "code", "fromCode", "melee", "copies", "wards", "relicsGone", "shieldsBroken",
-                "duplicated", "theme", "fighting"}) {
+                "duplicated", "horde", "theme", "fighting"}) {
             NeoSettings.set(PREFIX + k, null);
         }
         NeoSettings.setBool(ACTIVE, false);

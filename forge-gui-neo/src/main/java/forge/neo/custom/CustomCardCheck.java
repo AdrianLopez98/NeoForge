@@ -1,0 +1,712 @@
+package forge.neo.custom;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+import forge.StaticData;
+import forge.deck.Deck;
+import forge.deck.DeckFormat;
+import forge.deck.DeckSection;
+import forge.deck.io.DeckSerializer;
+import forge.game.Game;
+import forge.game.GameRules;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.ability.AbilityUtils;
+import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+import forge.game.zone.ZoneType;
+import forge.item.PaperCard;
+import forge.neo.card.PhotoTurn;
+
+/**
+ * {@code run.cmd customcardcheck}: el creador de cartas ({@link CustomCards}).
+ *
+ * <p>Monta TODAS las parejas de "cuando" y "que hace" que se pueden elegir, comprueba
+ * que ninguna sale mal escrita y las resuelve con el motor. Mide las que se pueden
+ * medir (cartas en la mano, vidas, fichas...). Y lo que no puede pasar: que una carta
+ * tuya pise a una de verdad, que una rota se lleve a las demas, o que salga en un sorteo.
+ */
+public final class CustomCardCheck {
+
+    /** Los primeros 120 bytes de un JPEG con giro, y donde lo dice. */
+    private static final String PHOTO = "ffd8ffe000104a46494600010100000100010000ffe100224578696600004d4d002a0000000800010112000300000001"
+            + "0006000000000000ffdb004300ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+    private static final int PHOTO_TURN = 49;
+
+    private static int passed;
+    private static int failed;
+
+    private CustomCardCheck() {
+    }
+
+    public static void run() {
+        try {
+            all();
+        } catch (final java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static void all() throws java.io.IOException {
+        passed = 0;
+        failed = 0;
+        final File dir = Files.createTempDirectory("neo-cartas").toFile();
+        System.setProperty("neo.custom.dir", dir.getPath());
+        try {
+            everyPower();
+            measured();
+            badOnes();
+            realOnes();
+            names();
+            files(dir);
+            fromReal();
+            rename();
+            everywhere();
+            inEditor();
+            roomRivals();
+            photos();
+            handTypes();
+        } finally {
+            CustomEverywhere.set(false);
+            System.clearProperty("neo.custom.dir");
+            final File[] left = dir.listFiles();
+            for (final File f : left == null ? new File[0] : left) {
+                f.delete();
+            }
+            dir.delete();
+        }
+        System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
+        if (failed > 0) {
+            throw new IllegalStateException(failed + " comprobacion(es) del creador de cartas han fallado");
+        }
+    }
+
+    // ------------------------------------------------- lo que se elige con botones
+
+    private static CustomCard make(final String kind, final CardPower... powers) {
+        final CustomCard c = new CustomCard();
+        c.name = "Prueba del autor";
+        c.kind = kind;
+        c.cost = kind.equals("Land") ? "" : "1 G";
+        c.powers.addAll(List.of(powers));
+        return c;
+    }
+
+    private static CardPower power(final CardPower.When when, final CardPower.What what, final int n) {
+        return new CardPower(when, what, n, what.needsToken() ? "w_1_1_soldier" : what.needsKeyword() ? "Flying" : "",
+                when == CardPower.When.PAY ? "2 R" : "", when == CardPower.When.PAY);
+    }
+
+    private static void everyPower() {
+        System.out.println("\n  Todas las parejas de cuando y que hace:");
+        int pairs = 0;
+        final List<String> bad = new ArrayList<>();
+        for (final String kind : List.of("Creature", "Sorcery", "Instant", "Enchantment", "Artifact", "Land")) {
+            final CustomCard k = make(kind);
+            for (final CardPower.When when : CardPower.whenFor(k.isSpell(), k.isCreature())) {
+                for (final CardPower.What what : CardPower.whatFor(when)) {
+                    final CustomCard c = make(kind, power(when, what, 2));
+                    if (!k.isCreature() && (what == CardPower.What.COUNTER_SELF || what == CardPower.What.PUMP_SELF)) {
+                        if (CardDoctor.canSave(CardDoctor.check(c))) {
+                            bad.add(kind + " que crece, y deja guardarla");
+                        }
+                        continue;
+                    }
+                    pairs++;
+                    final String id = kind + " " + when + " " + what;
+                    final List<CardDoctor.Problem> problems = CardDoctor.check(c);
+                    if (!problems.isEmpty()) {
+                        bad.add(id + ": " + problems);
+                        continue;
+                    }
+                    final CustomCard back = CustomCard.parse(c.toFile());
+                    if (back.advanced != null || !back.toFile().equals(c.toFile())) {
+                        bad.add(id + ": no vuelve igual del fichero");
+                    }
+                    if (String.join("", c.rulesText()).contains("custom.")) {
+                        bad.add(id + ": texto sin traducir " + c.rulesText());
+                    }
+                    try {
+                        final Table t = new Table();
+                        t.use(c);
+                    } catch (final Throwable e) {
+                        bad.add(id + ": " + e);
+                    }
+                }
+            }
+        }
+        check(pairs + " parejas: todas bien escritas, se guardan y se resuelven " + first(bad), bad.isEmpty() && pairs > 300);
+        bad.clear();
+        for (final String token : CardPower.TOKENS) {
+            final CustomCard c = make("Sorcery", new CardPower(CardPower.When.CAST, CardPower.What.TOKEN, 1, token, "", false));
+            final Table t = new Table();
+            final int before = t.me.getCardsIn(ZoneType.Battlefield).size();
+            t.use(c);
+            if (t.me.getCardsIn(ZoneType.Battlefield).size() != before + 1) {
+                bad.add(token);
+            }
+        }
+        check("las " + CardPower.TOKENS.size() + " fichas salen " + first(bad), bad.isEmpty());
+        bad.clear();
+        for (final String k : CardPower.KEYWORDS) {
+            final CustomCard c = make("Creature");
+            c.keywords.add(k);
+            if (!CardDoctor.check(c).isEmpty() || !new Table().put(c).hasKeyword(k)) {
+                bad.add(k);
+            }
+        }
+        check("las " + CardPower.KEYWORDS.size() + " habilidades existen " + first(bad), bad.isEmpty());
+    }
+
+    /** Una partida de usar y tirar, con cosas en todas partes para que haya a que apuntar. */
+    private static final class Table {
+        final Game game;
+        final Player me;
+        final Player foe;
+
+        Table() {
+            final List<RegisteredPlayer> players = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                players.add(new RegisteredPlayer(new Deck()).setPlayer(new forge.ai.LobbyPlayerAi("p" + i, null)));
+            }
+            game = new Match(new GameRules(GameType.Constructed), players, "prueba").createGame();
+            me = game.getPlayers().get(0);
+            foe = game.getPlayers().get(1);
+            for (final Player p : List.of(me, foe)) {
+                for (int i = 0; i < 6; i++) {
+                    add("Forest", p, ZoneType.Library);
+                }
+                for (int i = 0; i < 3; i++) {
+                    add("Forest", p, ZoneType.Hand);
+                }
+                add("Grizzly Bears", p, ZoneType.Battlefield);
+                add("Sol Ring", p, ZoneType.Battlefield);
+                add("Elvish Mystic", p, ZoneType.Graveyard);
+            }
+            game.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, me);
+        }
+
+        static void add(final String name, final Player p, final ZoneType zone) {
+            p.getZone(zone).add(Card.fromPaperCard(StaticData.instance().getCommonCards().getCard(name), p));
+        }
+
+        Card card(final CustomCard c) {
+            return Card.fromPaperCard(new PaperCard(forge.card.CardRules.fromScript(c.script()), CustomCards.EDITION,
+                    forge.card.CardRarity.Rare), me);
+        }
+
+        Card put(final CustomCard c) {
+            final Card out = card(c);
+            me.getZone(c.isSpell() ? ZoneType.Hand : ZoneType.Battlefield).add(out);
+            game.getAction().checkStaticAbilities();
+            return out;
+        }
+
+        /** Hace todo lo que hace la carta, eligiendo el primer objetivo que valga. */
+        Card use(final CustomCard c) {
+            final Card out = put(c);
+            for (final SpellAbility sa : new ArrayList<>(out.getSpellAbilities())) {
+                if (c.isSpell() || sa.isActivatedAbility()) {
+                    resolve(sa);
+                }
+            }
+            for (final Trigger t : new ArrayList<>(out.getTriggers())) {
+                resolve(t.ensureAbility());
+            }
+            return out;
+        }
+
+        private void resolve(final SpellAbility first) {
+            for (SpellAbility sa = first; sa != null; sa = sa.getSubAbility()) {
+                sa.setActivatingPlayer(me);
+                if (sa.usesTargeting()) {
+                    if (sa.getApi() == forge.game.ability.ApiType.Counter) {
+                        return;
+                    }
+                    final List<forge.game.GameEntity> all = sa.getTargetRestrictions().getAllCandidates(sa);
+                    if (all.isEmpty()) {
+                        throw new IllegalStateException("sin objetivo");
+                    }
+                    // El del rival si lo hay: es a quien se apunta casi siempre.
+                    sa.getTargets().add(all.stream().filter(o -> o instanceof Card
+                            && ((Card) o).getController() == foe).findFirst().orElse(all.get(0)));
+                }
+            }
+            AbilityUtils.resolve(first);
+            game.getAction().checkStateEffects(true);
+        }
+    }
+
+    /** Las que se pueden medir: que hagan justo lo que dicen y con ese numero. */
+    private static void measured() {
+        System.out.println("\n  Y hacen lo que dicen:");
+        Table t = cast(CardPower.What.DRAW, 2);
+        is("roba 2", t.me.getCardsIn(ZoneType.Hand).size(), 3 + 1 + 2);
+        t = cast(CardPower.What.GAIN, 12);
+        is("ganas 12 vidas", t.me.getLife(), 32);
+        t = cast(CardPower.What.LOSE, 3);
+        is("pierdes 3", t.me.getLife(), 17);
+        t = cast(CardPower.What.OPP_LOSE, 4);
+        is("el rival pierde 4", t.foe.getLife() * 100 + t.me.getLife(), 1620);
+        t = cast(CardPower.What.DAMAGE_OPPONENTS, 5);
+        is("5 de daño al rival", t.foe.getLife(), 15);
+        t = cast(CardPower.What.DAMAGE_ALL, 2);
+        is("2 de daño a todas: mueren los osos", creatures(t.me) + creatures(t.foe), 0);
+        t = cast(CardPower.What.DESTROY_CREATURE, 1);
+        is("destruir: solo la del rival", creatures(t.me) * 10 + creatures(t.foe), 10);
+        t = cast(CardPower.What.TOKEN, 3);
+        is("tres fichas", creatures(t.me), 4);
+        t = cast(CardPower.What.DISCARD, 2);
+        is("el rival descarta 2", t.foe.getCardsIn(ZoneType.Hand).size(), 1);
+        t = cast(CardPower.What.MILL, 4);
+        is("el rival muele 4", t.foe.getCardsIn(ZoneType.Library).size(), 2);
+        t = cast(CardPower.What.LAND, 1);
+        is("una tierra de la biblioteca a la mesa", t.me.getCardsIn(ZoneType.Library).size(), 5);
+        t = cast(CardPower.What.REANIMATE, 1);
+        is("una criatura del cementerio a la mesa", creatures(t.me), 2);
+        t = cast(CardPower.What.WEAKEN, 2);
+        is("-2/-2 mata al oso del rival", creatures(t.foe), 0);
+
+        final CustomCard lord = make("Enchantment", power(CardPower.When.ALWAYS, CardPower.What.BUFF_YOURS, 3));
+        t = new Table();
+        t.put(lord);
+        is("+3/+3 a las tuyas y no a las suyas", t.me.getCreaturesInPlay().get(0).getNetPower() * 10
+                + t.foe.getCreaturesInPlay().get(0).getNetPower(), 52);
+        final CustomCard grows = make("Creature", power(CardPower.When.ENTERS, CardPower.What.COUNTER_SELF, 2));
+        t = new Table();
+        is("dos contadores al entrar", t.use(grows).getCounters(CounterEnumType.P1P1), 2);
+
+        // Dos efectos en un conjuro: los dos, uno detras de otro.
+        t = new Table();
+        t.use(make("Sorcery", power(CardPower.When.CAST, CardPower.What.DAMAGE_OPPONENTS, 2),
+                power(CardPower.When.CAST, CardPower.What.GAIN, 2), power(CardPower.When.CAST, CardPower.What.DRAW, 1)));
+        is("un conjuro con tres efectos los hace los tres",
+                t.foe.getLife() * 10000 + t.me.getLife() * 100 + t.me.getCardsIn(ZoneType.Hand).size(), 182205);
+    }
+
+    private static Table cast(final CardPower.What what, final int n) {
+        final Table t = new Table();
+        t.use(make("Sorcery", power(CardPower.When.CAST, what, n)));
+        return t;
+    }
+
+    private static int creatures(final Player p) {
+        return p.getCreaturesInPlay().size();
+    }
+
+    // ------------------------------------------------- las mal escritas
+
+    private static void badOnes() {
+        System.out.println("\n  Las mal escritas no se guardan, y dicen por que:");
+        final String ok = "Name:Mala\nManaCost:1 R\nTypes:Creature Goblin\nPT:1/1\n";
+        final Map<String, String> bad = new TreeMap<>();
+        bad.put(ok + "Cuando entre, roba dos cartas", "line");
+        bad.put(ok + "K:Volar", "keyword");
+        bad.put(ok.replace("1 R", "uno rojo"), "cost");
+        bad.put(ok.replace("1/1", "uno/uno"), "pt");
+        bad.put(ok.replace("PT:1/1\n", ""), "ptMissing");
+        bad.put(ok.replace("Creature Goblin", "Criatura"), "types");
+        bad.put(ok + "ALTERNATE", "twoFaces");
+        bad.put(ok + "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigX | TriggerDescription$ x", "svar");
+        bad.put(ok + "A:AB$ Draw | Cost$ T | NumCrds$ 2 | SpellDescription$ x", "param");
+        bad.put(ok + "A:AB$ Robar | Cost$ T | SpellDescription$ x", "engine");
+        bad.put(ok + "T:Mode$ Atacar | ValidCard$ Card.Self | Execute$ TrigX | TriggerDescription$ x\nSVar:TrigX:DB$ Draw", "engine");
+        for (final Map.Entry<String, String> e : bad.entrySet()) {
+            final CustomCard c = CustomCard.parse(e.getKey());
+            final List<CardDoctor.Problem> p = CardDoctor.check(c);
+            check(e.getValue() + " " + p, !CardDoctor.canSave(p) && p.stream().anyMatch(x -> x.key.equals(e.getValue())
+                    && !x.text().startsWith("custom.")));
+        }
+        check("y la buena si", CardDoctor.check(CustomCard.parse(ok)).isEmpty());
+        final List<CardDoctor.Problem> odd = CardDoctor.check(CustomCard.parse(ok.replace("Goblin", "Unicornio")));
+        check("un tipo inventado solo avisa " + odd, odd.size() == 1 && CardDoctor.canSave(odd));
+        check("un conjuro vacio, no", !CardDoctor.canSave(CardDoctor.check(make("Sorcery"))));
+    }
+
+    /** Con cartas de verdad: el que revisa no puede quejarse de lo que esta bien. */
+    private static void realOnes() throws java.io.IOException {
+        int seen = 0;
+        int i = 0;
+        final Map<String, String> wrong = new TreeMap<>();
+        final File zip = new File(forge.localinstance.properties.ForgeConstants.CARD_DATA_DIR);
+        final List<File> all = new ArrayList<>();
+        final File[] letters = zip.listFiles(File::isDirectory);
+        for (final File l : letters == null ? new File[0] : letters) {
+            final File[] f = l.listFiles((d, n) -> n.endsWith(".txt"));
+            if (f != null) {
+                all.addAll(List.of(f));
+            }
+        }
+        for (final File f : all) {
+            if (i++ % 23 != 0) {
+                continue;
+            }
+            final String text = Files.readString(f.toPath());
+            if (text.contains("AlternateMode") || text.contains("Variant:") || text.contains("MeldPair")
+                    || text.contains("Draft:") || text.contains("HandLifeModifier") || text.contains("Lights:")) {
+                continue;
+            }
+            seen++;
+            final List<CardDoctor.Problem> p = CardDoctor.check(CustomCard.parse(text));
+            if (!CardDoctor.canSave(p)) {
+                wrong.put(f.getName(), p.toString());
+            }
+        }
+        System.out.println();
+        wrong.entrySet().stream().limit(25).forEach(e -> System.out.println("     " + e));
+        check(seen + " cartas de verdad revisadas, " + wrong.size() + " rechazadas",
+                all.isEmpty() || seen > 500 && wrong.size() * 200 <= seen);
+    }
+
+    private static void names() {
+        System.out.println("\n  El nombre:");
+        for (final String[] n : new String[][] {{"Lightning Bolt", "nameReal"}, {"lightning  bolt", "nameReal"},
+                {"Relámpago", "es"}, {"Bonecrusher Giant", "nameReal"}, {"Stomp", "nameReal"}, {"", "nameEmpty"},
+                {"Dos|barras", "nameChars"}, {"Un+mas", "nameChars"}, {"x".repeat(41), "nameLong"},
+                {"A-Dragon", "nameChars"}, {"Dragón del autor", null}, {"O'Brien, the 2nd", null}, {"龍王の怒り", null}}) {
+            final CardDoctor.Problem p = CustomCards.nameProblem(n[0], null);
+            if (!"es".equals(n[1])) {
+                check("\"" + n[0] + "\" -> " + p, n[1] == null ? p == null : p != null && p.key.equals(n[1]));
+            }
+        }
+    }
+
+    // ------------------------------------------------- la carpeta y el motor
+
+    private static void files(final File dir) throws java.io.IOException {
+        System.out.println("\n  La carpeta, los mazos y el motor:");
+        final StaticData data = StaticData.instance();
+        final int common = data.getCommonCards().getAllCards().size();
+        final int unique = data.getCommonCards().getUniqueCards().size();
+        final CustomCard c = make("Creature", power(CardPower.When.ENTERS, CardPower.What.DRAW, 1));
+        c.name = "Dragón del autor";
+        c.subtypes = "Dragon";
+        c.keywords.add("Flying");
+        check("se guarda", CardDoctor.canSave(CustomCards.save(c, null)));
+        final CustomCards.Entry e = CustomCards.byName("Dragón del autor");
+        check("y ya esta, sin reiniciar", e != null && CustomCards.isMine(e.paper()) && e.file.exists());
+        check("no se puede repetir el nombre",
+                !CardDoctor.canSave(CustomCards.save(make2("dragon de adri"), null)));
+
+        final Deck deck = new Deck("Mazo de prueba");
+        deck.getOrCreate(DeckSection.Commander).add(data.getCommonCards().getCard("Omnath, Locus of Mana"));
+        deck.getMain().add(e.paper(), 1);
+        deck.getMain().add(data.getCommonCards().getCard("Forest"), 98);
+        check("en un mazo de Commander vale: " + DeckFormat.Commander.getDeckConformanceProblem(deck),
+                DeckFormat.Commander.getDeckConformanceProblem(deck) == null);
+        final Deck back = reload(deck);
+        check("el mazo la recuerda al guardarlo", back.getMain().contains(e.paper()) && back.getMain().countAll() == 99);
+        check("y se sabe que la lleva", CustomCards.inDeck(back) && !CustomCards.inDeck(CustomCards.without(back))
+                && CustomCards.without(back).getMain().countAll() == 98 && back.getMain().countAll() == 99);
+        final forge.neo.deck.DeckEditor editor = forge.neo.deck.DeckEditor.createNew(
+                forge.neo.match.NeoFormat.COMMANDER, "otro");
+        editor.add(e.paper(), 1);
+        check("el editor la mete en el mazo y no aparte", editor.getDeck().getMain().contains(e.paper()));
+
+        // Editarla: el mismo objeto con las reglas nuevas, tambien en el mazo abierto.
+        final CustomCard changed = e.card.copy();
+        changed.power = "7";
+        changed.toughness = "7";
+        check("se edita", CardDoctor.canSave(CustomCards.save(changed, e)));
+        final CustomCards.Entry e2 = CustomCards.byName("Dragón del autor");
+        check("y el mazo abierto ve la nueva", e2.paper() == e.paper() && e2.file.equals(e.file)
+                && back.getMain().get(back.getMain().countAll()).getRules() != null
+                && e.paper().getRules().getIntPower() == 7 && CustomCards.all().size() == 1);
+
+        // En ningun sorteo.
+        check("no toca las cartas del juego", data.getCommonCards().getAllCards().size() == common
+                && data.getCommonCards().getUniqueCards().size() == unique
+                && data.getCommonCards().getCard("Dragón del autor") == null);
+
+        // Una rota, y una con el nombre de una de verdad puesta a mano en la carpeta.
+        Files.writeString(new File(dir, "a_rota.txt").toPath(), "Name:Rota\nTypes:Creature\nesto no es nada");
+        Files.writeString(new File(dir, "b_basura.txt").toPath(), "\u0000\u0001 hola");
+        Files.writeString(new File(dir, "c_rayo.txt").toPath(),
+                "Name:Lightning Bolt\nManaCost:R\nTypes:Creature Goblin\nPT:9/9\nOracle:");
+        CustomCards.atStartup();
+        final CustomCards.Entry again = CustomCards.byName("Dragón del autor");
+        check("una rota no se lleva a las demas", again != null && again.paper() != null
+                && CustomCards.byName("Rota") != null && CustomCards.byName("Rota").paper() == null);
+        final List<String> told = CustomCards.takePending();
+        check("y se avisa una vez " + told, told.size() == 3 && CustomCards.takePending().isEmpty());
+        final PaperCard bolt = data.getCommonCards().getCard("Lightning Bolt");
+        check("el Lightning Bolt de verdad sigue siendo el de verdad", bolt.getRules().getType().isInstant());
+        final Deck two = new Deck("dos");
+        two.getMain().add(bolt, 1);
+        two.getMain().add(CustomCards.byName("Lightning Bolt").paper(), 1);
+        final Deck twoBack = reload(two);
+        int instants = 0;
+        for (final Map.Entry<PaperCard, Integer> x : twoBack.getMain()) {
+            instants += x.getKey().getRules().getType().isInstant() ? 1 : 0;
+        }
+        check("y en un mazo con las dos, cada una es la suya", twoBack.getMain().countAll() == 2 && instants == 1);
+
+        // Borrarla: el mazo que la lleva no la pierde al guardarse.
+        final Deck lost = new Deck("perdida");
+        lost.getMain().add("Carta que ya no existe|USER", 2);
+        final Deck lostBack = reload(lost);
+        check("un mazo no pierde el nombre de una carta borrada " + lostBack.getMain(),
+                lostBack.getMain().countAll() == 2 && lostBack.getMain().get(1).getName().equals("Carta que ya no existe"));
+        check("se borra", CustomCards.delete(again) && !again.file.exists() && CustomCards.byName("Dragón del autor") == null);
+    }
+
+    /** Partir de una carta de Magic: la copia hace lo mismo y se puede guardar. */
+    private static void fromReal() {
+        System.out.println("\n  Partir de una carta que existe:");
+        final List<PaperCard> all = new ArrayList<>(StaticData.instance().getCommonCards().getUniqueCards());
+        all.sort(java.util.Comparator.comparing(PaperCard::getName));
+        final List<String> bad = new ArrayList<>();
+        int unread = 0;
+        int refused = 0;
+        int buttons = 0;
+        int hand = 0;
+        for (int i = 0; i < all.size(); i += 23) {
+            final PaperCard real = all.get(i);
+            final String script = CustomCards.realScript(real);
+            if (script == null) {
+                unread++;
+                continue;
+            }
+            final CustomCard c = CustomCard.fromReal(script);
+            if (c == null) {
+                refused++;
+                // Las de una cara que cambian segun la version (casi todas, Un-sets) tampoco.
+                if (!real.getRules().getSplitType().equals(forge.card.CardSplitType.None)
+                        || script.contains("Variant:") || script.contains("AlternateMode")) {
+                    continue;
+                }
+                bad.add(real.getName() + ": no se copia y es de una cara");
+                continue;
+            }
+            c.rename("Copia de prueba");
+            if (c.advanced == null) {
+                buttons++;
+            } else {
+                hand++;
+            }
+            final forge.card.CardRules mine = forge.card.CardRules.fromScript(c.script());
+            final forge.card.CardRules his = real.getRules();
+            if (!mine.getName().equals("Copia de prueba") || !mine.getType().toString().equals(his.getType().toString())
+                    || !mine.getManaCost().toString().equals(his.getManaCost().toString())
+                    || !String.valueOf(mine.getPower()).equals(String.valueOf(his.getPower()))
+                    || !String.valueOf(mine.getToughness()).equals(String.valueOf(his.getToughness()))) {
+                bad.add(real.getName() + ": sale distinta");
+            }
+            if (c.advanced == null && c.keywords.size() != count(his.getMainPart().getKeywords())) {
+                bad.add(real.getName() + ": con botones pierde algo");
+            }
+        }
+        check("se leen todas (" + buttons + " con botones, " + hand + " a mano, " + refused + " de dos caras)",
+                unread == 0 && buttons > 20 && hand > 500);
+        check("y la copia es igual " + first(bad), bad.isEmpty());
+        final CustomCard drake = CustomCard.fromReal(CustomCards.realScript(
+                StaticData.instance().getCommonCards().getCard("Mulldrifter")));
+        drake.rename("Pez de prueba");
+        check("el texto dice su nombre nuevo", drake.rulesText().toString().contains("When Pez de prueba enters"));
+        check("y se puede guardar " + CardDoctor.check(drake), CardDoctor.canSave(CardDoctor.check(drake)));
+    }
+
+    private static int count(final Iterable<String> it) {
+        int n = 0;
+        for (final String ignored : it) {
+            n++;
+        }
+        return n;
+    }
+
+    /** Cambiarle el nombre cambia los mazos que la llevan. */
+    private static void rename() throws java.io.IOException {
+        System.out.println("\n  Cambiar el nombre:");
+        CustomCards.save(make2("Primer nombre"), null);
+        final CustomCards.Entry e = CustomCards.byName("Primer nombre");
+        final Deck d = new Deck("neo-prueba-cartas");
+        d.getOrCreate(DeckSection.Commander).add(StaticData.instance().getCommonCards().getCard("Omnath, Locus of Mana"));
+        d.getMain().add(e.paper(), 1);
+        final var store = forge.neo.match.NeoFormat.COMMANDER.storage();
+        store.add(d);
+        try {
+            check("se sabe que mazos la llevan", CustomCards.decksWith(e.paper()).equals(List.of("neo-prueba-cartas")));
+            final CustomCard c = e.card.copy();
+            c.rename("Segundo nombre");
+            check("se guarda con el nombre nuevo", CardDoctor.canSave(CustomCards.save(c, e)));
+            final CustomCards.Entry now = CustomCards.byName("Segundo nombre");
+            check("el viejo ya no esta, y el fichero (y su foto) es el mismo", CustomCards.byName("Primer nombre") == null
+                    && now != null && now.file.equals(e.file));
+            check("y el mazo lleva la nueva " + store.get("neo-prueba-cartas").getMain(),
+                    now != null && store.get("neo-prueba-cartas").getMain().contains(now.paper())
+                            && store.get("neo-prueba-cartas").getMain().countAll() == 1);
+            CustomCards.delete(now);
+        } finally {
+            store.delete("neo-prueba-cartas");
+        }
+    }
+
+    private static int mineIn(final Iterable<PaperCard> cards) {
+        int n = 0;
+        for (final PaperCard c : cards) {
+            n += CustomCards.isMine(c) ? 1 : 0;
+        }
+        return n;
+    }
+
+    /** El ajuste de que salgan en todos lados: apagado, ni una; encendido, en lo que dice. */
+    private static void everywhere() throws java.io.IOException {
+        System.out.println("\n  Que salgan en todos lados:");
+        check("viene apagado", !CustomEverywhere.isOn());
+        for (final String colour : List.of("W", "U", "B", "R", "G")) {
+            final CustomCard c = make2("Prueba " + colour);
+            c.cost = "1 " + colour;
+            CustomCards.save(c, null);
+        }
+        final forge.card.CardEdition set = StaticData.instance().getEditions().get("DOM");
+        for (final boolean on : new boolean[] {false, true}) {
+            CustomEverywhere.set(on);
+            final String how = on ? "encendido, " : "apagado, ";
+            final List<PaperCard> opened = forge.neo.draft.NeoSealed.openBoosters(set, 60);
+            final int packs = mineIn(opened);
+            check(how + "en 60 sobres salen " + packs, on ? packs >= 8 && packs <= 34 : packs == 0);
+            int decks = 0;
+            int size = 0;
+            for (int i = 0; i < 6; i++) {
+                final Deck d = CustomEverywhere.intoDeck(forge.neo.deck.GeneratedDecks.commanderDeck(true,
+                        forge.game.GameType.Commander), DeckFormat.Commander);
+                decks += mineIn(d.getMain().toFlatList());
+                size += d.getAllCardsInASinglePool().countAll() == 100 ? 1 : 0;
+                final String problem = DeckFormat.Commander.getDeckConformanceProblem(d);
+                if (problem != null) {
+                    check("el mazo del rival vale: " + problem, false);
+                }
+            }
+            check(how + "en seis mazos de rival salen " + decks + ", y siguen teniendo 100 cartas",
+                    size == 6 && (on ? decks > 0 && decks <= 18 : decks == 0));
+            int drafted = 0;
+            int first = 0;
+            String code = null;
+            for (int i = 0; i < 4; i++) {
+                final forge.neo.draft.NeoDraft d = forge.neo.draft.NeoDraft.start(set);
+                code = d.code();
+                first = Math.max(first, d.currentPack().countAll());
+                while (!d.isDone()) {
+                    final List<PaperCard> now = d.currentPack().toFlatList();
+                    drafted += mineIn(now);
+                    d.pick(now.get(0));
+                }
+            }
+            check(how + "en cuatro drafts enteros se ven " + drafted + " (codigo: " + code + ")",
+                    first >= 14 && (on ? drafted > 0 && code == null : drafted == 0 && code != null));
+        }
+        CustomEverywhere.set(false);
+    }
+
+    private static CustomCard make2(final String name) {
+        final CustomCard c = make("Creature");
+        c.name = name;
+        return c;
+    }
+
+    private static Deck reload(final Deck deck) throws java.io.IOException {
+        final File f = File.createTempFile("neo-mazo", ".dck");
+        try {
+            DeckSerializer.writeDeck(deck, f);
+            return DeckSerializer.fromFile(f);
+        } finally {
+            f.delete();
+        }
+    }
+
+    private static String first(final List<String> bad) {
+        return bad.isEmpty() ? "" : bad.size() + " mal: " + bad.subList(0, Math.min(8, bad.size()));
+    }
+
+    /** En el editor de mazos se busca, se pone y se guarda como cualquier otra. */
+    private static void inEditor() {
+        final PaperCard mine = CustomCards.cards().get(0);
+        for (final var f : List.of(forge.neo.match.NeoFormat.COMMANDER, forge.neo.match.NeoFormat.ESTANDAR)) {
+            final var ed = forge.neo.deck.DeckEditor.createNew(f, "neo-prueba-editor");
+            final List<PaperCard> hits = ed.search(mine.getName(), false, null, 50);
+            check(f + ": sale en el catalogo al buscar " + mine.getName(), hits.contains(mine));
+            ed.add(mine, 1);
+            ed.save();
+            try {
+                final Deck saved = f.storage().get("neo-prueba-editor");
+                check(f + ": y se guarda en el mazo", saved != null && saved.getMain().contains(mine));
+            } finally {
+                f.storage().delete("neo-prueba-editor");
+            }
+        }
+    }
+
+    /** La IA de una sala en red nunca se sienta con un mazo que lleve cartas creadas. */
+    private static void roomRivals() {
+        final forge.neo.match.NeoFormat brawl = forge.neo.match.NeoFormat.BRAWL;
+        final Deck mine = new Deck("neo-prueba-sala");
+        mine.getMain().add(CustomCards.cards().get(0), 1);
+        brawl.storage().add(mine);
+        try {
+            check("el mazo de prueba esta entre los de Brawl", brawl.decks().stream().anyMatch(CustomCards::inDeck));
+            boolean leaked = false;
+            for (int i = 0; i < 4; i++) {
+                final Deck d = forge.neo.net.NeoLobby.randomAiDeck(brawl);
+                leaked |= d == null || CustomCards.inDeck(d);
+            }
+            check("la IA de una sala no juega con tus cartas creadas", !leaked);
+        } finally {
+            brawl.storage().delete(mine.getName());
+        }
+    }
+
+    /** La linea de tipo de una escrita a mano: con los textos de los botones, y tal cual si no los hay. */
+    private static void handTypes() {
+        final String[][] lines = {
+            {"Creature Elemental", forge.neo.NeoText.get("custom.kind.Creature") + " \u2014 Elemental"},
+            {"Legendary Artifact Creature Golem", forge.neo.NeoText.get("custom.legend.artifactCreature") + " \u2014 Golem"},
+            {"Instant", forge.neo.NeoText.get("custom.kind.Instant")},
+            {"Legendary Planeswalker Jace", "Legendary Planeswalker \u2014 Jace"},
+            {"Basic Land Forest", "Basic Land \u2014 Forest"},
+        };
+        for (final String[] l : lines) {
+            final CustomCard c = new CustomCard();
+            c.advanced = "ManaCost:1\nTypes:" + l[0];
+            final String got = CardForm.typeLine(c);
+            check("tipo a mano: " + l[0] + " -> " + got, got.equals(l[1]));
+        }
+    }
+
+    /** Las fotos de movil van tumbadas y dicen en su cabecera (EXIF) cuanto hay que girarlas. */
+    private static void photos() {
+        // El principio de un JPEG de verdad, con el giro en el byte PHOTO_TURN.
+        final int[][] turns = {{1, 0}, {3, 180}, {6, 90}, {8, 270}, {0, 0}, {99, 0}};
+        for (final int[] t : turns) {
+            final byte[] b = java.util.HexFormat.of().parseHex(PHOTO);
+            b[PHOTO_TURN] = (byte) t[0];
+            is("una foto con el giro " + t[0] + " se gira " + t[1], PhotoTurn.degrees(b), t[1]);
+        }
+        is("un PNG no se gira", PhotoTurn.degrees(java.util.HexFormat.of().parseHex("89504e470d0a1a0a0000000d49484452")), 0);
+        final byte[] cut = java.util.Arrays.copyOf(java.util.HexFormat.of().parseHex(PHOTO), 26);
+        is("una foto cortada no se gira ni revienta", PhotoTurn.degrees(cut), 0);
+        is("un fichero vacio tampoco", PhotoTurn.degrees(new byte[0]), 0);
+    }
+
+    private static void is(final String what, final int got, final int want) {
+        check(what + (got == want ? "" : " (sale " + got + ", tenia que ser " + want + ")"), got == want);
+    }
+
+    private static void check(final String what, final boolean ok) {
+        if (ok) {
+            passed++;
+        } else {
+            failed++;
+        }
+        System.out.println((ok ? "   [ok]  " : "   [MAL] ") + what);
+    }
+}

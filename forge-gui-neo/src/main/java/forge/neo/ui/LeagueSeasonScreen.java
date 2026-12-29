@@ -2,6 +2,7 @@ package forge.neo.ui;
 
 import java.util.List;
 
+import forge.card.CardEdition;
 import forge.neo.NeoText;
 import forge.neo.league.League;
 import forge.neo.league.LeagueSeason;
@@ -34,6 +35,7 @@ import javafx.util.Duration;
 public class LeagueSeasonScreen extends LeaguePage {
 
     private Animation entrance;
+    private final VBox newSet = panel();
 
     public LeagueSeasonScreen(final League l, final Runnable onNext, final Runnable onBack) {
         super(-1, NeoText.get("league.seasonEnd.title", l.lastEnd().season()), null);
@@ -76,7 +78,13 @@ public class LeagueSeasonScreen extends LeaguePage {
         ties.setMaxWidth(UiScale.px(560));
         ties.setSpacing(8);
 
-        final VBox content = new VBox(14, stage, what, place, prize, ties, table);
+        final VBox content = new VBox(14, stage, what, place, prize);
+        if (!l.newSets().isEmpty()) {
+            paintNewSet(l);
+            newSet.setMaxWidth(UiScale.px(560));
+            content.getChildren().add(newSet);
+        }
+        content.getChildren().addAll(ties, table);
         content.setAlignment(Pos.TOP_CENTER);
         content.setPadding(new Insets(16, 20, 20, 20));
         final ScrollPane scroll = new ScrollPane(content);
@@ -105,6 +113,37 @@ public class LeagueSeasonScreen extends LeaguePage {
                 entrance.stop();
             }
         });
+    }
+
+    /** Sumar una expansion para la proxima temporada, si se quiere ({@link League#newSets}). */
+    private void paintNewSet(final League l) {
+        final CardEdition e = l.nextSet();
+        final Label note = label(NeoText.get("league.newSet.note"), "lg-text");
+        final HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+        if (e != null) {
+            final Label name = label(NeoText.get("league.newSet.chosen", e.getName()), "lg-name");
+            name.setWrapText(true);
+            name.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(name, javafx.scene.layout.Priority.ALWAYS);
+            row.getChildren().addAll(name, ConquestPage.button("league.newSet.none", "btn-secondary", () -> {
+                l.setNextSet(null);
+                paintNewSet(l);
+            }));
+        }
+        row.getChildren().add(ConquestPage.button(e == null ? "league.newSet.pick" : "league.newSet.change",
+                "btn-secondary", () -> pickNewSet(l)));
+        newSet.getChildren().setAll(heading("league.newSet"), note, row);
+    }
+
+    /** Publico para la captura. */
+    public void pickNewSet(final League l) {
+        dialogs().setOnBackgroundClick(dialogs()::hide);
+        dialogs().show(new LeagueSetDialog(l.newSets(), l.nextSet(), heightProperty(), e -> {
+            l.setNextSet(e);
+            dialogs().hide();
+            paintNewSet(l);
+        }, dialogs()::hide));
     }
 
     private void move(final Node old, final Node fresh, final boolean up, final Node verdict) {

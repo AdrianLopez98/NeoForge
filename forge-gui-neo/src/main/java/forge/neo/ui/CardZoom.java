@@ -655,7 +655,9 @@ public final class CardZoom {
     /** Lo mismo para una clave de imagen: tambien la de la otra cara (Discord, 28-11-2026). */
     private static Node ownImageButton(final String key) {
         final String where = forge.neo.card.OwnImage.shownPath(key);
-        if (where == null || forge.neo.card.CardImages.hasImageOnDisk(key)) {
+        // Las creadas por ti llevan su imagen en el creador de cartas.
+        if (where == null || forge.neo.card.CardImages.hasImageOnDisk(key)
+                || forge.neo.custom.CustomCards.byImageKey(key) != null) {
             return null;
         }
         final javafx.scene.control.Button b = new javafx.scene.control.Button(NeoText.get("zoom.ownImage"));

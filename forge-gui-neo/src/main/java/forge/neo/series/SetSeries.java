@@ -7,9 +7,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
@@ -26,9 +28,13 @@ import forge.model.FModel;
 import forge.neo.NeoSettings;
 import forge.neo.NeoText;
 import forge.neo.deck.DeckEditor;
+import forge.neo.draft.CommanderAutoBuild;
+import forge.neo.draft.CommanderDraft;
+import forge.neo.draft.CommanderPacks;
 import forge.neo.draft.DraftDeckContext;
 import forge.neo.draft.LimitedAutoBuild;
 import forge.neo.draft.NeoSealed;
+import forge.neo.match.NeoGame;
 import forge.util.MyRandom;
 import forge.util.storage.IStorage;
 import forge.util.storage.StorageImmediatelySerialized;
@@ -51,6 +57,13 @@ import forge.util.storage.StorageImmediatelySerialized;
  * ({@link LimitedAutoBuild}). Lo de mas va en {@code neo.properties}, como
  * {@code DraftSeason}: {@code series.<id>.*} y el indice en {@code series}.
  *
+ * <p><b>En Commander</b> (Justin, 28-12-2026): los mazos son de 60 con las reglas
+ * de nuestro draft de Commander ({@link CommanderDraft}) y no de 100, que con
+ * sobres de una sola expansion no se juntan en las primeras rondas. Como en los
+ * sobres casi no salen legendarias, cada ronda los dos se llevan una a elegir
+ * ({@link Step#LEADER}); la primera, {@link #FIRST_LEADERS}, por si son de un
+ * solo color, que hacen pareja.
+ *
  * <p>Se guardan DATOS y no frases: el historial se escribe al pintarlo, en el
  * idioma que toque.
  *
@@ -71,8 +84,10 @@ public final class SetSeries {
     /** Derrotas seguidas para poder quitarle una carta al rival. */
     public static final int BAN_AFTER = 3;
 
-    /** De cuantas cartas se monta un mazo solo: unos treinta sobres, de sobra para dos colores. */
-    private static final int BUILD_FROM = 400;
+    /** En Commander, los comandantes que se lleva cada uno en la primera ronda; en las demas, uno. */
+    public static final int FIRST_LEADERS = 2;
+    /** Entre cuantos se elige como poco: si la expansion no llega, con los de las de al lado. */
+    private static final int LEADER_CHOICE = 6;
 
     /** Que parte de tus sobres abre el rival. */
     public enum Rival {
@@ -94,6 +109,8 @@ public final class SetSeries {
     public enum Step {
         /** Abrir los sobres de la expansion de esta ronda. */
         OPEN,
+        /** Solo en Commander: elegir el comandante de la ronda. */
+        LEADER,
         /** Montar el mazo y jugar. */
         PLAY,
         /** Has ganado: elegir una carta de la expansion. */
@@ -142,9 +159,10 @@ public final class SetSeries {
      *
      * @param first la expansion de la primera ronda
      * @param rounds cuantas rondas, o 0 para llegar hasta la ultima
+     * @param commander con mazos de Commander de 60 en vez de los de 40
      */
     public static SetSeries create(final CardEdition first, final int rounds, final int packs, final Rival rival,
-                                   final boolean bestOfThree) {
+                                   final boolean bestOfThree, final boolean commander) {
         final List<String> order = new ArrayList<>();
         boolean in = false;
         for (final CardEdition e : chronology()) {
@@ -171,6 +189,9 @@ public final class SetSeries {
         NeoSettings.set(s.key("rival"), rival.name());
         s.put("games", bestOfThree ? 3 : 1);
         s.put("round", 0);
+        if (commander) {
+            s.put("commander", 1);
+        }
         NeoSettings.set(s.key("step"), Step.OPEN.name());
         final List<String> all = split(NeoSettings.get(INDEX, null));
         all.add(id);
@@ -184,8 +205,16 @@ public final class SetSeries {
         }
         NeoSettings.set(s.key("group"), group);
         final DeckGroup g = new DeckGroup(s.groupName());
-        g.setHumanDeck(new Deck(s.groupName()));
-        g.addAiDeck(new Deck("rival"));
+        final Deck mine = new Deck(s.groupName());
+        final Deck theirs = new Deck("rival");
+        if (commander) {
+            // Las mismas marcas que un sellado de Commander: de ahi salen el editor y sus reglas.
+            mine.getTags().add(CommanderDraft.TAG);
+            mine.getTags().add(CommanderDraft.PARTNERS_TAG);
+            theirs.getTags().add(CommanderDraft.PARTNERS_TAG);
+        }
+        g.setHumanDeck(mine);
+        g.addAiDeck(theirs);
         storage().add(g);
         NeoSettings.save();
         return s;
@@ -222,7 +251,7 @@ public final class SetSeries {
         left.remove(id);
         NeoSettings.set(INDEX, left.isEmpty() ? null : String.join(",", left));
         for (final String k : new String[] {"group", "number", "order", "packs", "rival", "games", "round", "step", "results",
-                "prizes", "streak", "bans"}) {
+                "prizes", "streak", "bans", "commander", "leaders"}) {
             NeoSettings.set(key(k), null);
         }
         NeoSettings.save();
@@ -295,6 +324,11 @@ public final class SetSeries {
         return NeoSettings.getInt(key("games"), 3);
     }
 
+    /** Si se juega con comandante. */
+    public boolean isCommander() {
+        return NeoSettings.getInt(key("commander"), 0) == 1;
+    }
+
     /** Una letra por ronda jugada: 'W' o 'L'. */
     public String results() {
         return NeoSettings.get(key("results"), "");
@@ -362,8 +396,26 @@ public final class SetSeries {
         if (d == null) {
             return null;
         }
-        final Deck out = new Deck(d.getName());
+        return played(d, d.getName());
+    }
+
+    /** Lo que se juega de un mazo: el principal y, si lo hay, el comandante. */
+    private static Deck played(final Deck d, final String name) {
+        final Deck out = new Deck(name);
         out.getMain().addAll(d.getMain());
+        if (d.has(DeckSection.Commander)) {
+            out.getOrCreate(DeckSection.Commander).addAll(d.get(DeckSection.Commander));
+        }
+        out.getTags().addAll(d.getTags());
+        return out;
+    }
+
+    /** Todas las cartas de un mazo de la serie, el comandante incluido y sin las basicas. */
+    private static List<PaperCard> cardsOf(final Deck d) {
+        final List<PaperCard> out = LimitedAutoBuild.poolOf(d);
+        if (d != null && d.has(DeckSection.Commander)) {
+            out.addAll(d.get(DeckSection.Commander).toFlatList());
+        }
         return out;
     }
 
@@ -375,12 +427,12 @@ public final class SetSeries {
     /** El tuyo para jugar: sin la coleccion en la banda, que al mejor de tres saldria entera como banquillo. */
     public Deck deckToPlay() {
         final Deck d = deck();
-        if (d == null) {
-            return null;
-        }
-        final Deck out = new Deck(label());
-        out.getMain().addAll(d.getMain());
-        return out;
+        return d == null ? null : played(d, label());
+    }
+
+    /** Quien monta los asientos de la partida, o null si basta con el formato: en Commander, sus reglas. */
+    public NeoGame.Seating seating() {
+        return isCommander() ? CommanderDraft.seating() : null;
     }
 
     /** El editor de tu mazo: solo lo que has abierto, y con las artes que te han tocado. */
@@ -396,8 +448,13 @@ public final class SetSeries {
 
     /** Cuantas cartas tienes, sin basicas. */
     public int collectionSize() {
+        return cardsOf(deck()).size();
+    }
+
+    /** Cuantas cartas lleva tu mazo ahora, contando el comandante. */
+    public int deckSize() {
         final Deck d = deck();
-        return d == null ? 0 : LimitedAutoBuild.poolOf(d).size();
+        return d == null ? 0 : d.getMain().countAll() + d.getCommanders().size();
     }
 
     // ------------------------------------------------------------------
@@ -420,9 +477,88 @@ public final class SetSeries {
             return mine;
         }
         addPacks(rivalPool(), e, rival().packs(packs()), bans());
+        if (isCommander()) {
+            final int leaders = round() == 0 ? FIRST_LEADERS : 1;
+            put("leaders", leaders);
+            rivalLeaders(leaders);
+        }
         rebuildRival();
-        step(Step.PLAY);
+        step(isCommander() ? Step.LEADER : Step.PLAY);
         return mine;
+    }
+
+    /** Cuantos comandantes te quedan por elegir en esta ronda. */
+    public int leadersLeft() {
+        return step() == Step.LEADER ? NeoSettings.getInt(key("leaders"), 1) : 0;
+    }
+
+    /**
+     * Los comandantes entre los que se elige: los de la expansion de la ronda y, si
+     * son pocos, los de las anteriores mas cercanas (o las siguientes, si aun no
+     * habia: en Alfa no existian las legendarias). Sin los que ya tienes.
+     */
+    public List<PaperCard> leaders() {
+        return leaders(cardsOf(deck()), List.of());
+    }
+
+    private List<PaperCard> leaders(final List<PaperCard> have, final List<String> banned) {
+        final Set<String> not = new HashSet<>(banned);
+        for (final PaperCard c : have) {
+            not.add(c.getName());
+        }
+        final List<CardEdition> all = chronology();
+        final CardEdition now = edition();
+        final int at = Math.max(0, all.indexOf(now));
+        final List<PaperCard> out = new ArrayList<>();
+        for (int i = 0; i < all.size() && out.size() < LEADER_CHOICE; i++) {
+            for (final PaperCard c : CommanderPacks.of(List.of(all.get(i <= at ? at - i : i)))) {
+                if (not.add(c.getName())) {
+                    out.add(c);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Te llevas ese comandante; null = uno al azar.
+     *
+     * @return el que te has llevado, o null si no tocaba
+     */
+    public PaperCard takeLeader(final PaperCard card) {
+        if (step() != Step.LEADER) {
+            return null;
+        }
+        final List<PaperCard> all = leaders();
+        final PaperCard got = card != null || all.isEmpty() ? card : all.get(MyRandom.getRandom().nextInt(all.size()));
+        if (got != null) {
+            deck().getOrCreate(DeckSection.Sideboard).add(got);
+            save();
+        }
+        final int left = got == null ? 0 : leadersLeft() - 1;
+        put("leaders", left);
+        step(left > 0 ? Step.LEADER : Step.PLAY);
+        return got;
+    }
+
+    /** Los del rival: ve unos cuantos y se queda con los que mejor van con lo que tiene. */
+    private void rivalLeaders(final int howMany) {
+        final List<PaperCard> pool = cardsOf(rivalPool());
+        final List<PaperCard> seen = new ArrayList<>(leaders(pool, bans()));
+        Collections.shuffle(seen, MyRandom.getRandom());
+        final List<PaperCard> look = seen.subList(0, Math.min(LEADER_CHOICE, seen.size()));
+        final List<PaperCard> all = LimitedAutoBuild.best(pool, isCommander());
+        all.addAll(look);
+        final Set<PaperCard> take = new LinkedHashSet<>(CommanderAutoBuild.best(all));
+        take.retainAll(look);
+        take.addAll(look);
+        final CardPool side = rivalPool().getOrCreate(DeckSection.Sideboard);
+        int n = 0;
+        for (final PaperCard c : take) {
+            if (n++ < howMany) {
+                side.add(c);
+            }
+        }
     }
 
     /**
@@ -493,7 +629,7 @@ public final class SetSeries {
     /** Los nombres de lo que tiene el rival, para quitarle una. */
     public List<PaperCard> rivalCards() {
         final Map<String, PaperCard> byName = new TreeMap<>();
-        for (final PaperCard c : LimitedAutoBuild.poolOf(rivalPool())) {
+        for (final PaperCard c : cardsOf(rivalPool())) {
             byName.putIfAbsent(c.getName(), c);
         }
         final List<PaperCard> out = new ArrayList<>(byName.values());
@@ -507,7 +643,7 @@ public final class SetSeries {
             return;
         }
         if (card != null) {
-            final List<PaperCard> left = LimitedAutoBuild.poolOf(rivalPool());
+            final List<PaperCard> left = cardsOf(rivalPool());
             left.removeIf(c -> c.getName().equals(card.getName()));
             setRival(left);
             final TreeSet<String> all = new TreeSet<>(split(NeoSettings.get(key("bans"), null)));
@@ -535,7 +671,7 @@ public final class SetSeries {
     /** Monta tu mazo solo, con todo lo que tienes. Falso si el motor no puede. */
     public boolean autoBuild() {
         final Deck d = deck();
-        final List<PaperCard> pool = LimitedAutoBuild.poolOf(d);
+        final List<PaperCard> pool = cardsOf(d);
         if (!build(d, pool, landSet())) {
             return false;
         }
@@ -564,7 +700,7 @@ public final class SetSeries {
     }
 
     private void rebuildRival() {
-        setRival(LimitedAutoBuild.poolOf(rivalPool()));
+        setRival(cardsOf(rivalPool()));
         save();
     }
 
@@ -583,46 +719,37 @@ public final class SetSeries {
         return null;
     }
 
-    /**
-     * Lo mejor de la coleccion, para el montador de Forge: esta hecho para seis
-     * sobres y mete <b>todos</b> los planeswalkers que haya (con cajas enteras
-     * salian mazos de 8 tierras), y con miles de cartas tarda segundos en un PC.
-     * Las notas son las suyas, las de draft.
-     */
-    private static List<PaperCard> best(final List<PaperCard> pool) {
-        final List<PaperCard> sorted = new ArrayList<>(pool);
-        sorted.sort(Comparator.comparingDouble((PaperCard c) -> -CardRanker.getRawScore(c)));
-        final Map<String, Integer> copies = new HashMap<>();
-        final List<PaperCard> out = new ArrayList<>();
-        int walkers = 0;
-        for (final PaperCard c : sorted) {
-            final boolean walker = c.getRules().getType().isPlaneswalker();
-            if (out.size() < BUILD_FROM && copies.merge(c.getName(), 1, Integer::sum) <= 4 && (!walker || walkers++ < 2)) {
-                out.add(c);
+    /** Reparte ese pozo entre lo que se juega (lo que monte el motor) y la banda. */
+    private boolean build(final Deck deck, final List<PaperCard> pool, final String lands) {
+        final List<PaperCard> left = new ArrayList<>(pool);
+        CardPool main = null;
+        CardPool leaders = null;
+        if (isCommander()) {
+            final Deck built = CommanderAutoBuild.build(LimitedAutoBuild.best(pool, isCommander()), null, lands);
+            if (built != null) {
+                leaders = LimitedAutoBuild.fromPool(built.get(DeckSection.Commander), left);
+                main = LimitedAutoBuild.fromPool(built.getMain(), left);
+            }
+        } else {
+            main = LimitedAutoBuild.build(LimitedAutoBuild.best(pool, isCommander()), lands);
+            if (main != null) {
+                main = LimitedAutoBuild.fromPool(main, left);
             }
         }
-        return out;
-    }
-
-    /** Reparte ese pozo entre el principal (lo que monte el motor) y la banda. */
-    private static boolean build(final Deck deck, final List<PaperCard> pool, final String lands) {
-        final CardPool main = LimitedAutoBuild.build(best(pool), lands);
-        final CardPool side = new CardPool();
-        side.add(pool);
-        if (main == null) {
-            deck.getMain().clear();
-            deck.getOrCreate(DeckSection.Sideboard).clear();
-            deck.getOrCreate(DeckSection.Sideboard).addAll(side);
-            return false;
-        }
-        for (final Map.Entry<PaperCard, Integer> e : main) {
-            side.remove(e.getKey(), e.getValue());
-        }
         deck.getMain().clear();
-        deck.getMain().addAll(main);
-        deck.getOrCreate(DeckSection.Sideboard).clear();
-        deck.getOrCreate(DeckSection.Sideboard).addAll(side);
-        return true;
+        if (main != null) {
+            deck.getMain().addAll(main);
+        }
+        if (deck.has(DeckSection.Commander)) {
+            deck.get(DeckSection.Commander).clear();
+        }
+        if (leaders != null) {
+            deck.getOrCreate(DeckSection.Commander).addAll(leaders);
+        }
+        final CardPool side = deck.getOrCreate(DeckSection.Sideboard);
+        side.clear();
+        side.add(left);
+        return main != null;
     }
 
     private void save() {

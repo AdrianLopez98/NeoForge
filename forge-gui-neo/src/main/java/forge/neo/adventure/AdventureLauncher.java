@@ -240,11 +240,12 @@ public final class AdventureLauncher {
         // libGDX y JavaFX escribirian en C: del ordenador donde se enchufe.
         // Y solo pruebas: las banderas de autoprueba.
         for (final String k : new String[] {"user.home", "java.io.tmpdir", "javafx.cachedir",
-                "neo.adventure.selftest", "neo.adventure.auto", "neo.adventure.snapshot",
+                "neo.adventure.selftest", "neo.adventure.closeAt", "neo.adventure.auto", "neo.adventure.snapshot",
                 "neo.adventure.snapshotMs", "neo.adventure.pressEsc",
                 "neo.adventure.spaceTest", "neo.adventure.spaceTestMs", "neo.adventure.duels",
                 "neo.adventure.ante", "neo.adventure.games", "neo.adventure.trace", "neo.adventure.enemy",
-                "neo.adventure.realClick", "neo.adventure.event", "neo.mock.landSets",
+                "neo.adventure.realClick", "neo.adventure.event", "neo.adventure.closeResume", "neo.adventure.cmdq",
+                "neo.mock.landSets",
                 "prism.maxvram", "neo.prism.guard", "neo.prism.breakTest"}) {
             if (System.getProperty(k) != null) {
                 l.props.add(k + "=" + System.getProperty(k));

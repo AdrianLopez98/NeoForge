@@ -10544,12 +10544,16 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                     handCardWidth(), already.isEmpty() ? null : already, true,
                     chosen -> {
                         keep.set(!self.isEmpty() && self.get(0).remember());
+                        if (keep.get() != forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.ALWAYS_THIS_ORDER, false)) {
+                            forge.neo.NeoSettings.setBool(forge.neo.NeoSettings.ALWAYS_THIS_ORDER, keep.get());
+                        }
                         reply.accept(chosen);
                     });
             self.add(dialog);
             // Desmarcada de fabrica (en Forge viene marcada): Discord,
             // 29-11-2026, "I prefer defaults to lean towards highest control".
-            dialog.offerRemember(false);
+            // Y luego, como la dejaste la ultima vez (Discord, 29-12-2026).
+            dialog.offerRemember(forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.ALWAYS_THIS_ORDER, false));
             // Que significa el 1 (Discord, 29-11-2026: con solo "Resolve
             // first" no se sabe si se ordena como se apilan o como se
             // resuelven). Es como se resuelven, que es lo que pide el motor.

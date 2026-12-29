@@ -9,6 +9,7 @@ import forge.item.PaperCard;
 import forge.neo.NeoSettings;
 import forge.neo.card.CardNode;
 import forge.neo.draft.PackSource;
+import forge.neo.draft.PickNote;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -47,6 +48,8 @@ public class DraftScreen extends BorderPane {
     private final Consumer<PackSource> onFinished;
 
     private final Label progress = new Label();
+    /** "Dos cartas por pick" ({@link PickNote}), en azul: en gris con lo demas no se veia. */
+    private final Label picks = new Label();
     private final GridPane pack = new GridPane();
     /**
      * Lo que llevas, en dos grupos: mazo y banquillo. Es la caja a la que
@@ -90,6 +93,8 @@ public class DraftScreen extends BorderPane {
                 : NeoText.get("draft.title") + "  ·  " + product);
         title.getStyleClass().add("home-title");
         progress.getStyleClass().add("home-subtitle");
+        picks.getStyleClass().add("home-subtitle");
+        picks.setStyle("-fx-text-fill: -neo-accent; -fx-font-weight: bold;");
 
         final Button quit = new Button(NeoText.get("draft.quit"));
         quit.getStyleClass().add("btn-secondary");
@@ -98,7 +103,7 @@ public class DraftScreen extends BorderPane {
 
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        final VBox titles = new VBox(2, title, progress);
+        final VBox titles = new VBox(2, title, new HBox(12, progress, picks));
 
         // El reloj solo existe en el draft en red, y solo si el anfitrion le
         // puso plazo. Se crea siempre y se ensenya cuando hay algo que contar:
@@ -350,7 +355,7 @@ public class DraftScreen extends BorderPane {
                 l.getStyleClass().add("mode-tile-note");
                 seats.getChildren().add(l);
             }
-            progress.setText(progressText());
+            showProgress();
             if (draft.picked().size() != shownPicked) {
                 refreshPicked();
             }
@@ -372,7 +377,7 @@ public class DraftScreen extends BorderPane {
         // sobre lo que acaba de pasar.
         final boolean opening = draft.pickNumber() == 1;
 
-        progress.setText(progressText());
+        showProgress();
 
         // EL MISMO SOBRE NO SE VUELVE A REPARTIR (Discord, 23-11-2026: en red
         // "the cards are flashing in and out all the time"). En red esto se
@@ -473,6 +478,14 @@ public class DraftScreen extends BorderPane {
             draft.pick(card);
             refresh();
         });
+    }
+
+    private void showProgress() {
+        progress.setText(progressText());
+        final String note = draft.pickNote();
+        picks.setText(note == null ? "" : note.substring(0, 1).toUpperCase() + note.substring(1));
+        picks.setVisible(note != null);
+        picks.setManaged(note != null);
     }
 
     /**

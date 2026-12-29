@@ -5551,3 +5551,21 @@
 .lg-verdict { -fx-text-fill: -neo-text; -fx-font-weight: 700; -fx-font-size: 2em; }
 .lg-verdict.up, .lg-verdict.champion { -fx-text-fill: #E3B954; }
 .lg-verdict.down { -fx-text-fill: #E08A82; }
+
+/* El creador de cartas (1.0.85) */
+.custom-item { -fx-padding: 7 10; -fx-background-radius: 5; -fx-cursor: hand; }
+.custom-item:hover { -fx-background-color: -neo-panel; }
+.custom-item:selected { -fx-background-color: -neo-panel-hi; -fx-border-color: -neo-accent; -fx-border-width: 0 0 0 3; }
+.custom-item-name { -fx-text-fill: -neo-text; -fx-font-weight: bold; }
+.custom-item-type { -fx-text-fill: -neo-text-dim; -fx-font-size: 0.82em; }
+.custom-item:broken .custom-item-name { -fx-text-fill: -neo-warn; }
+.custom-label { -fx-text-fill: -neo-text-dim; }
+.custom-power { -fx-background-color: -neo-panel; -fx-background-radius: 6; -fx-border-color: -neo-line; -fx-border-radius: 6; -fx-padding: 10; }
+.custom-mana { -fx-background-color: transparent; -fx-padding: 3; -fx-cursor: hand; -fx-background-radius: 20; }
+.custom-mana:hover { -fx-background-color: -neo-panel-hi; }
+.custom-script { -fx-font-family: "Consolas", "Menlo", "monospace"; -fx-control-inner-background: #10141a; -fx-text-fill: -neo-text; -fx-background-color: -neo-line, #10141a; -fx-highlight-fill: -neo-accent; }
+.custom-ok { -fx-text-fill: -neo-valid; -fx-font-weight: bold; }
+.custom-error { -fx-text-fill: -neo-danger; -fx-font-weight: bold; }
+.custom-problem { -fx-text-fill: -neo-text; }
+.custom-warning { -fx-text-fill: -neo-warn; }
+.custom-saved { -fx-text-fill: -neo-valid; }

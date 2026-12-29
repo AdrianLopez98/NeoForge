@@ -32,7 +32,7 @@ public final class ChosenValues {
     }
 
     /** Que clase de eleccion: el rotulo lo pone la interfaz. */
-    public enum Kind { TYPE, COLOR, CARD, PLAYER, NUMBER, DIRECTION, PARITY }
+    public enum Kind { TYPE, NOTED, COLOR, CARD, PLAYER, NUMBER, DIRECTION, PARITY }
 
     /** Una eleccion y su valor, ya escrito para ensenyarlo. */
     public static final class Entry {
@@ -52,12 +52,14 @@ public final class ChosenValues {
         }
         final List<Entry> out = new ArrayList<>();
         try {
-            if (!expiredType(card, card.getChosenType())) {
+            final List<String> noted = noted(card);
+            if (!noted.contains(card.getChosenType()) && !expiredType(card, card.getChosenType())) {
                 add(out, Kind.TYPE, card.getChosenType());
             }
-            if (!expiredType(card, card.getChosenType2())) {
+            if (!noted.contains(card.getChosenType2()) && !expiredType(card, card.getChosenType2())) {
                 add(out, Kind.TYPE, card.getChosenType2());
             }
+            add(out, Kind.NOTED, String.join(", ", noted));
             final List<String> colors = card.getChosenColors();
             if (colors != null && !colors.isEmpty()) {
                 final StringBuilder sb = new StringBuilder();
@@ -109,9 +111,38 @@ public final class ChosenValues {
             if (sb.length() > 0) {
                 sb.append(" · ");
             }
-            sb.append(e.value);
+            sb.append(e.kind == Kind.NOTED ? shortNoted(noted(card)) : e.value);
         }
         return sb.toString();
+    }
+
+    /**
+     * Los tipos APUNTADOS ("note a creature type": Banescale Serpent, Favored
+     * Enemy, Volo's Journal), en orden y sin repetir. Van aparte del elegido y
+     * el motor los publica en otra propiedad.
+     *
+     * <p>Discord, 29-12-2026: <i>"This buddy doesn't show what it got protection
+     * from"</i>.
+     */
+    public static List<String> noted(final CardView card) {
+        final List<String> all = card == null ? null : card.getNotedTypes();
+        if (all == null) {
+            return Collections.emptyList();
+        }
+        final java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (final String t : new ArrayList<>(all)) {
+            if (t != null && !t.trim().isEmpty()) {
+                out.add(t.trim());
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** En la mesa caben tres; Volo's Journal puede apuntar veinte. */
+    private static String shortNoted(final List<String> noted) {
+        final int max = 3;
+        return noted.size() <= max ? String.join(", ", noted)
+                : String.join(", ", noted.subList(0, max)) + " +" + (noted.size() - max);
     }
 
     /**

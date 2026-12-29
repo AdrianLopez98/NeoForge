@@ -789,6 +789,15 @@ public final class AscentSeedCheck {
                 } else if (k == AscentNode.Kind.EVENT && !evented) {
                     evented = true;
                     sb.append("event ").append(AscentEvent.of(run, n).getId()).append('\n');
+                    // La horda que saldria en ese nodo, con su mazo: tambien es igual para todos.
+                    final forge.neo.horde.HordeBattle horde = AscentHorde.battle(run, n);
+                    final List<String> theirs = new ArrayList<>();
+                    for (final Map.Entry<PaperCard, Integer> e : horde.getDeck().getMain()) {
+                        theirs.add(e.getKey().getName() + " x" + e.getValue());
+                    }
+                    java.util.Collections.sort(theirs);
+                    sb.append("horde ").append(horde.getHorde().getId()).append(' ')
+                            .append(String.join("; ", theirs)).append('\n');
                 }
             }
         }

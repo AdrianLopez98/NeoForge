@@ -386,6 +386,52 @@ public final class LeagueCheck {
             career &= l.rival(id).career().size() == l.career().size();
         }
         check(career, "los rivales llevan su propia carrera");
+        newSet(l);
+    }
+
+    /** Sumar una expansion entre temporadas: solo entonces, una, y con ella mazos nuevos. */
+    private static void newSet(final League l) {
+        final CardEdition ktk = FModel.getMagicDb().getEditions().get("KTK");
+        final CardEdition isd = FModel.getMagicDb().getEditions().get("ISD");
+        l.setNextSet(ktk);
+        check(l.nextSet() == null && l.newSets().contains(ktk) && !l.newSets().contains(isd),
+                "a mitad de temporada no se suma nada, y las que ya tienes no se ofrecen (" + l.newSets().size() + ")");
+        while (l.step() != League.Step.SEASON_OVER) {
+            if (l.step() == League.Step.MATCH) {
+                l.finish(LeagueMatch.lost(0, l.bestOfThree(l.myMatch())), l.deck());
+            }
+            l.closeDay();
+        }
+        l.setNextSet(isd);
+        final boolean refused = l.nextSet() == null;
+        l.setNextSet(ktk);
+        final int before = l.boosterSets().size();
+        check(refused && ktk.equals(l.nextSet()) && ktk.equals(League.byId(l.id()).nextSet()) && before == 2,
+                "elegida, y se guarda, pero aun no ha entrado");
+        for (final int id : l.season().members(0)) {
+            if (id != LeagueSeason.YOU) {
+                l.deckOf(l.rival(id));
+            }
+        }
+        l.nextSeason();
+        final League again = League.byId(l.id());
+        int with = 0;
+        int without = 0;
+        for (int id = 1; id < 48; id++) {
+            final Deck d = again.deckOf(again.rival(id));
+            if (LeagueDecks.cardsOf(d).stream().anyMatch(c -> c.getEdition().equals("KTK"))) {
+                with++;
+            } else {
+                without++;
+            }
+        }
+        check(l.nextSet() == null && l.boosterSets().contains(ktk) && again.boosterSets().size() == before + 1
+                && again.pool().allows(FModel.getMagicDb().getCommonCards().getCard("Siege Rhino")),
+                "con la temporada nueva entra, y sigue al volver");
+        check(with > 5, with + " rivales ya juegan con ella y " + without + " no");
+        final int had = l.packs();
+        l.buyPacks(1);
+        check(l.packs() == 0 || !l.open(ktk, 1).cards().isEmpty(), "y sus sobres se abren (tenias " + had + ")");
     }
 
     /** Los sobres que han dado las misiones cumplidas al abrir. */

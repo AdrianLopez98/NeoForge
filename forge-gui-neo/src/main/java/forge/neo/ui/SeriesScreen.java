@@ -33,6 +33,9 @@ public class SeriesScreen extends BorderPane {
         /** Abrir los sobres de la ronda. */
         void open();
 
+        /** Elegir el comandante de la ronda. */
+        void leader();
+
         void editDeck();
 
         void play();
@@ -58,7 +61,8 @@ public class SeriesScreen extends BorderPane {
         final SetSeries.Step step = s.step();
         final CardEdition edition = s.edition();
 
-        final Label title = new Label(s.label());
+        final Label title = new Label(s.label()
+                + (s.isCommander() ? "  \u00b7  " + forge.neo.match.NeoFormat.COMMANDER.getLabel() : ""));
         title.getStyleClass().add("home-title");
         final Label sub = new Label(step == SetSeries.Step.OVER ? NeoText.get("series.record", s.wins(), s.losses())
                 : NeoText.get("series.round", s.round() + 1, s.total(), edition == null ? "" : edition.getName()
@@ -80,8 +84,7 @@ public class SeriesScreen extends BorderPane {
         what.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
         what.setAlignment(Pos.CENTER);
         what.setMaxWidth(UiScale.px(760));
-        final Label mine = new Label(NeoText.get("series.collection", s.collectionSize(),
-                s.deck() == null ? 0 : s.deck().getMain().countAll()));
+        final Label mine = new Label(NeoText.get("series.collection", s.collectionSize(), s.deckSize()));
         mine.getStyleClass().add("home-subtitle");
         final VBox now = new VBox(8, what, mine);
         now.setAlignment(Pos.CENTER);
@@ -89,7 +92,7 @@ public class SeriesScreen extends BorderPane {
         now.setPadding(new Insets(18));
         now.setMaxWidth(UiScale.px(820));
         if (problem != null) {
-            final Label warn = new Label(NeoText.get("series.buildFirst"));
+            final Label warn = new Label(NeoText.get(s.isCommander() ? "series.buildFirst.commander" : "series.buildFirst"));
             warn.getStyleClass().add("quest-problem");
             now.getChildren().add(warn);
         }
@@ -131,6 +134,7 @@ public class SeriesScreen extends BorderPane {
         }
         final Runnable action = switch (step) {
             case OPEN -> actions::open;
+            case LEADER -> actions::leader;
             case PLAY -> actions::play;
             case PRIZE -> actions::prize;
             case BAN -> actions::ban;
@@ -208,6 +212,7 @@ public class SeriesScreen extends BorderPane {
         final List<PaperCard> cards = new java.util.ArrayList<>(rival.getMain().toFlatList());
         cards.sort(java.util.Comparator.comparing((PaperCard c) -> c.getRules().getType().isLand())
                 .thenComparing(c -> c.getRules().getManaCost().getCMC()).thenComparing(PaperCard::getName));
+        cards.addAll(0, rival.getCommanders());
         showCards(NeoText.get("series.rival.deck"), cards);
     }
 

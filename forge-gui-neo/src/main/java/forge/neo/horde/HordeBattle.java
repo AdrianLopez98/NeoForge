@@ -122,7 +122,7 @@ public final class HordeBattle implements NeoGame.Seating {
      */
     public HordeBattle(final Horde horde, final Level level, final Size size, final Life life, final NeoFormat format,
                        final String name, final Random random, final List<Deck> allies) {
-        this(horde, level, level.setupTurns, cards(size, allies.size() + 1), life.points, format, name, random, allies,
+        this(horde, level, level.setupTurns, false, cards(size, allies.size() + 1), life.points, format, name, random, allies,
                 Collections.<PaperCard>emptyList());
     }
 
@@ -130,19 +130,28 @@ public final class HordeBattle implements NeoGame.Seating {
      * Una horda a medida, para un combate suelto dentro de otro modo: el evento
      * de Ascenso ({@code forge.neo.ascent.AscentHorde}). Juegas solo.
      *
-     * @param setupTurns cuantos turnos tienes antes de que llegue
+     * <p>Con tan pocas cartas, los turnos de preparacion bastaban para vaciarle
+     * la biblioteca sin que llegara a moverse (Discord, justincasen1,
+     * 29-12-2026: <i>"it was turn 5 and the hoard didnt do anything and i just
+     * beated it down from 20 hp to 0"</i>). Por eso a esta no se le puede hacer
+     * danyo hasta que llega: siempre juega al menos un turno. Medido ese dia con
+     * la IA en el acto 2: antes no se movia en 14 de 28 partidas. Se probo que el
+     * primer golpe la despertara, y dejaba de ser tranquila (la IA ganaba 10 de
+     * 28, y asi 17).
+     *
+     * @param setupTurns cuantos turnos tienes, como mucho, antes de que llegue
      * @param cards      cuantas cartas trae
      * @param relics     lo que llevas tu en la zona de mando
      */
     public static HordeBattle raid(final Horde horde, final int setupTurns, final int cards, final int life,
                                    final NeoFormat format, final String name, final Random random,
                                    final List<PaperCard> relics) {
-        return new HordeBattle(horde, Level.NORMAL, setupTurns, cards, life, format, name, random,
+        return new HordeBattle(horde, Level.NORMAL, setupTurns, true, cards, life, format, name, random,
                 Collections.<Deck>emptyList(), relics);
     }
 
-    private HordeBattle(final Horde horde, final Level level, final int setupTurns, final int cards, final int life,
-                        final NeoFormat format, final String name, final Random random, final List<Deck> allies,
+    private HordeBattle(final Horde horde, final Level level, final int setupTurns, final boolean untouchable,
+                        final int cards, final int life, final NeoFormat format, final String name, final Random random, final List<Deck> allies,
                         final List<PaperCard> relics) {
         if (allies.size() > MAX_ALLIES) {
             throw new IllegalArgumentException("como mucho " + MAX_ALLIES + " aliados: " + allies.size());
@@ -156,7 +165,7 @@ public final class HordeBattle implements NeoGame.Seating {
         this.allies = new ArrayList<>(allies);
         this.relics = new ArrayList<>(relics);
         this.tokens = HordeCards.tokenNames(this.horde);
-        this.controller = HordeCards.controller(name, setupTurns, survivors(), tokens,
+        this.controller = HordeCards.controller(name, setupTurns, untouchable, survivors(), tokens,
                 HordeFace.rulesKey(this.horde));
         this.deck = buildDeck(cards, random);
     }
@@ -225,7 +234,7 @@ public final class HordeBattle implements NeoGame.Seating {
     public static List<PaperCard> rulesCards() {
         final List<PaperCard> out = new ArrayList<>();
         for (final Horde h : Horde.everything()) {
-            out.add(HordeCards.controller(forge.neo.NeoText.get("horde.name." + h.getId()), Level.NORMAL.setupTurns, 1,
+            out.add(HordeCards.controller(forge.neo.NeoText.get("horde.name." + h.getId()), Level.NORMAL.setupTurns, false, 1,
                     HordeCards.tokenNames(h), HordeFace.rulesKey(h)));
         }
         out.add(HordeCards.firstTurn(HordeFace.firstTurnKey(Horde.all().get(0))));

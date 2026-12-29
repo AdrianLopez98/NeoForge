@@ -1352,6 +1352,10 @@ public final class NeoLobby {
         final List<Deck> any = new ArrayList<>();
         // Sin los que has marcado para que no le toquen a la IA (RivalDecks).
         for (final Deck d : forge.neo.deck.RivalDecks.allowedOrAll(format, format.decks())) {
+            // Ni uno tuyo con cartas creadas por ti: los invitados no las tienen.
+            if (forge.neo.custom.CustomCards.inDeck(d)) {
+                continue;
+            }
             any.add(d);
             if (!format.isMine(d)) {
                 stock.add(d);

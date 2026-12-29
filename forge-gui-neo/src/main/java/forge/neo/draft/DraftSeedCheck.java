@@ -191,6 +191,19 @@ public final class DraftSeedCheck {
             CommanderPacks.anywhere().forEach(c -> all.append(c.getName()).append(" @").append(c.getEdition()).append('\n'));
             return all.toString();
         }
+        if (code.startsWith("dia:")) {
+            // El draft de ese dia (DailyDraft), para compararlo tambien con el movil.
+            final java.time.LocalDate day = java.time.LocalDate.ofEpochDay(Long.parseLong(code.substring(4)));
+            final NeoDraft daily = DailyDraft.start(day);
+            if (daily == null) {
+                return "no se abre";
+            }
+            final StringBuilder who = new StringBuilder("rivales");
+            for (final DraftSeats.Seat s : daily.seats()) {
+                who.append(' ').append(s.name);
+            }
+            return daily.code() + "\n" + who + "\n" + play(daily, how);
+        }
         final DraftSeed.Parsed p = DraftSeed.parse(code);
         if (!p.ok()) {
             return "no se lee: " + p.error;

@@ -79,17 +79,18 @@ public final class HordeCards {
      * La carta que lleva las reglas.
      *
      * @param setupTurns cuantos turnos tiene CADA superviviente antes de que se mueva
+     * @param untouchable si el danyo no le hace nada hasta que llega: ver {@link HordeBattle#raid}
      * @param survivors  cuantos supervivientes hay: tu y tus aliados
      * @param tokens     nombre de carta-ficha -> guion de la ficha
      * @param imageKey   la de {@link HordeFace}: se dibuja, no es una imagen
      */
-    static PaperCard controller(final String name, final int setupTurns, final int survivors,
-                                final Map<String, String> tokens, final String imageKey) {
-        return paper(controllerScript(name, setupTurns, survivors, tokens), imageKey);
+    static PaperCard controller(final String name, final int setupTurns, final boolean untouchable,
+                                final int survivors, final Map<String, String> tokens, final String imageKey) {
+        return paper(controllerScript(name, setupTurns, untouchable, survivors, tokens), imageKey);
     }
 
-    static List<String> controllerScript(final String name, final int setupTurns, final int survivors,
-                                         final Map<String, String> tokens) {
+    static List<String> controllerScript(final String name, final int setupTurns, final boolean untouchable,
+                                         final int survivors, final Map<String, String> tokens) {
         // El contador suma un turno por superviviente, asi que con aliados la
         // espera son setupTurns RONDAS: cada uno juega sus turnos, no los repartis.
         final int waitTurns = setupTurns * Math.max(1, survivors);
@@ -118,6 +119,15 @@ public final class HordeCards {
         s.add("R:Event$ BeginTurn | ActiveZones$ Command | ValidPlayer$ You | CheckSVar$ SurvivorTurns"
                 + " | SVarCompare$ LT" + waitTurns + " | Skip$ True | Description$ The Horde waits while"
                 + " each survivor takes their first " + setupTurns + " turns.");
+        String hurts = "";
+        if (untouchable) {
+            // Llega en su primer mantenimiento: los turnos que se salta no lo tienen.
+            s.add("T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Command | Static$ True"
+                    + " | Execute$ Arrive");
+            s.add("SVar:Arrive:DB$ StoreSVar | SVar$ HordeArrived | Type$ Number | Expression$ 1");
+            s.add("SVar:HordeArrived:Number$0");
+            hurts = " | CheckSVar$ HordeArrived | SVarCompare$ GE1";
+        }
 
         // ---- no roba, no pierde por vida y no gana vida ----
         s.add("R:Event$ BeginPhase | ActiveZones$ Command | ValidPlayer$ You | Phase$ Draw | Skip$ True"
@@ -132,12 +142,14 @@ public final class HordeCards {
                 + " gain life.");
 
         // ---- el danyo se come la biblioteca ----
-        s.add("T:Mode$ LifeLost | ValidPlayer$ You | TriggerZones$ Command | Static$ True | Execute$ MillLife"
+        s.add("T:Mode$ LifeLost | ValidPlayer$ You | TriggerZones$ Command | Static$ True" + hurts
+                + " | Execute$ MillLife"
                 + " | TriggerDescription$ Whenever the Horde loses life, it mills that many cards.");
         s.add("SVar:MillLife:DB$ Mill | Defined$ You | NumCards$ LifeLost");
         s.add("SVar:LifeLost:TriggerCount$LifeAmount");
         s.add("T:Mode$ CounterAddedOnce | ValidPlayer$ You | CounterType$ POISON | TriggerZones$ Command"
-                + " | Static$ True | Execute$ MillPoison | TriggerDescription$ Whenever the Horde gets poison"
+                + " | Static$ True" + hurts
+                + " | Execute$ MillPoison | TriggerDescription$ Whenever the Horde gets poison"
                 + " counters, it mills that many cards.");
         s.add("SVar:MillPoison:DB$ Mill | Defined$ You | NumCards$ PoisonAmount");
         s.add("SVar:PoisonAmount:TriggerCount$Amount");
@@ -221,7 +233,8 @@ public final class HordeCards {
         // En el idioma del juego, como el disparo: no son cartas de Magic con su
         // traduccion aparte, y lo que sale en la pila tiene que poder leerse.
         s.add("Oracle:" + String.join("\\n", text("horde.rules.card"),
-                text(survivors > 1 ? "horde.card.setup.team" : "horde.card.setup", setupTurns),
+                text(untouchable ? "horde.card.setup.raid" : survivors > 1 ? "horde.card.setup.team"
+                        : "horde.card.setup", setupTurns),
                 text(survivors > 1 ? "horde.card.turn.team" : "horde.card.turn"), text("horde.card.creatures"),
                 text("horde.card.mill"),
                 text("horde.card.immune"), text("horde.card.lose")));

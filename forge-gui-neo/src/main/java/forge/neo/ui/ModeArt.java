@@ -78,7 +78,8 @@ public final class ModeArt {
         ROGUE(U, new Color[] {U, B, R}),
         HORDE(B, new Color[] {B, G}),
         CONQUEST(GOLD, new Color[] {W, U, G}),
-        LEAGUE(GOLD, new Color[] {W, U, R});
+        LEAGUE(GOLD, new Color[] {W, U, R}),
+        CUSTOM_CARDS(W, new Color[] {W, U, G});
 
         private final Color ink;
         private final Color[] colors;
@@ -140,6 +141,7 @@ public final class ModeArt {
             case HORDE -> crowd(t);
             case CONQUEST -> planet(t);
             case LEAGUE -> podium(t);
+            case CUSTOM_CARDS -> quill(t);
             default -> {
             }
         }
@@ -418,6 +420,28 @@ public final class ModeArt {
                 }
             }
         }
+    }
+
+    /** El creador de cartas: una carta a medio escribir y un lapiz. */
+    private static void quill(final Pen t) {
+        poly(t, -0.32, -0.42, 0.20, -0.42, 0.20, 0.42, -0.32, 0.42);
+        shape(t);
+        poly(t, -0.24, -0.33, 0.12, -0.33, 0.12, -0.04, -0.24, -0.04);
+        t.g.setFill(t.hole(0.55));
+        t.g.fill();
+        t.g.setStroke(t.outline(0.7));
+        t.g.setLineWidth(t.thin);
+        t.g.stroke();
+        for (final double[] l : new double[][] {{0.09, 0.10}, {0.20, 0.02}}) {
+            t.g.strokeLine(-0.24 * t.s, l[0] * t.s, l[1] * t.s, l[0] * t.s);
+        }
+        // El lapiz, en diagonal sobre la esquina.
+        poly(t, 0.03, 0.30, 0.31, -0.10, 0.42, -0.02, 0.14, 0.38, 0.00, 0.44);
+        t.g.setFill(t.hole(1));
+        t.g.fill();
+        shape(t);
+        t.g.setLineWidth(t.thin);
+        t.g.strokeLine(0.03 * t.s, 0.30 * t.s, 0.14 * t.s, 0.38 * t.s);
     }
 
     /**

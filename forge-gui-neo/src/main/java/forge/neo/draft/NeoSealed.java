@@ -85,7 +85,10 @@ public final class NeoSealed {
             try {
                 final BoosterPack pack = BoosterPack.fromSet(edition);
                 if (pack != null) {
-                    out.addAll(pack.getCards());
+                    final List<PaperCard> cards = new ArrayList<>(pack.getCards());
+                    // Las cartas creadas, si el jugador ha pedido que salgan (apagado de fabrica).
+                    forge.neo.custom.CustomEverywhere.intoPack(cards);
+                    out.addAll(cards);
                 }
             } catch (final RuntimeException e) {
                 System.err.println("[sellado] no se ha podido abrir un sobre de "

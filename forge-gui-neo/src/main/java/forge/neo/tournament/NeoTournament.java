@@ -220,6 +220,10 @@ public final class NeoTournament {
     }
 
     private static Deck generateOpponent(final NeoFormat format) {
+        return forge.neo.custom.CustomEverywhere.intoDeck(generated(format), format.getGameType().getDeckFormat());
+    }
+
+    private static Deck generated(final NeoFormat format) {
         try {
             if (format.isCommanderStyle()) {
                 // Sin Gleemox: ver GeneratedDecks. En un torneo el rival

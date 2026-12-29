@@ -37,7 +37,8 @@ public class SeriesSetupScreen extends BorderPane {
 
     /** Que puede hacer el jugador aqui. */
     public interface Actions {
-        void start(CardEdition first, int rounds, int packs, SetSeries.Rival rival, boolean bestOfThree);
+        void start(CardEdition first, int rounds, int packs, SetSeries.Rival rival, boolean bestOfThree,
+                   boolean commander);
 
         void back();
     }
@@ -49,6 +50,7 @@ public class SeriesSetupScreen extends BorderPane {
     private int packs = SetSeries.DEFAULT_PACKS;
     private SetSeries.Rival rival = SetSeries.Rival.NORMAL;
     private boolean bestOfThree = true;
+    private boolean commander;
 
     private final FlowPane grid = new FlowPane(10, 10);
     private final Pager pager = new Pager(24, this::paint);
@@ -92,6 +94,8 @@ public class SeriesSetupScreen extends BorderPane {
         }
         final FlowPane options = new FlowPane(UiScale.px(28), UiScale.px(10));
         options.getChildren().addAll(
+                option("series.format", segments(List.of(NeoText.get("series.format.limited"),
+                        NeoText.get("series.format.commander")), 0, i -> commander = i == 1)),
                 option("series.length", segments(lengths, indexOf(SetSeries.LENGTHS, rounds), i -> {
                     rounds = SetSeries.LENGTHS[i];
                     refresh();
@@ -114,7 +118,7 @@ public class SeriesSetupScreen extends BorderPane {
         go.getStyleClass().addAll("btn-primary", "btn-play");
         go.setId("series-start");
         go.setMinWidth(Region.USE_PREF_SIZE);
-        go.setOnAction(e -> actions.start(first, rounds, packs, rival, bestOfThree));
+        go.setOnAction(e -> actions.start(first, rounds, packs, rival, bestOfThree, commander));
         final Button back = new Button(NeoText.get("common.back"));
         back.getStyleClass().add("btn-secondary");
         back.setMinWidth(Region.USE_PREF_SIZE);

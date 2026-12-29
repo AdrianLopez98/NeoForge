@@ -95,6 +95,14 @@ public class DraftRunScreen extends BorderPane {
     private static final int MAX_RANDOM = 5;
 
     private final DraftRun run;
+    /** Encima de toda la pantalla, tambien del pie: la de compartir. */
+    private final Overlay overlay = new Overlay();
+
+    /** Esta pantalla con su capa encima: lo que va de raiz de la escena. */
+    public javafx.scene.layout.StackPane withOverlay() {
+        return new javafx.scene.layout.StackPane(this, overlay);
+    }
+
     private final double cardWidth;
     private final List<Deck> rivals;
 
@@ -180,6 +188,9 @@ public class DraftRunScreen extends BorderPane {
             showRival();
         }
         setCenter(centre);
+        if (Boolean.getBoolean("neo.draft.shareTest")) {
+            javafx.application.Platform.runLater(() -> DraftShareView.open(overlay, run, getScene()));
+        }
 
         final VBox bottom = new VBox(8);
         bottom.setAlignment(Pos.CENTER);
@@ -218,7 +229,7 @@ public class DraftRunScreen extends BorderPane {
             });
             options.getChildren().add(pods);
         }
-        if (!eliminated) {
+        if (!eliminated && run.dailyDay() == null) {
             // Bo3 es un ajuste del PROXIMO partido, no del evento entero — se
             // lee al pulsar "jugar", asi que cambiarlo aqui nunca afecta a un
             // partido que ya este en curso (la auditoría del motor, apartado C5).
@@ -249,6 +260,18 @@ public class DraftRunScreen extends BorderPane {
             final Region codeGap = new Region();
             HBox.setHgrow(codeGap, javafx.scene.layout.Priority.ALWAYS);
             buttons.getChildren().addAll(code, codeGap);
+        }
+
+        // La imagen con el mazo y como te ha ido, en cuanto hay algo que contar.
+        final boolean canShare = !eliminated && forge.neo.draft.DraftShare.ready(run);
+        final Button share = new Button(NeoText.get("draft.share"));
+        share.setId("draft-share");
+        share.getStyleClass().add("btn-secondary");
+        share.setMinWidth(Region.USE_PREF_SIZE);
+        share.setOnAction(e -> DraftShareView.open(overlay, run, getScene()));
+        final boolean shareNow = run.dailyDay() != null && over;
+        if (canShare && !shareNow) {
+            buttons.getChildren().add(code == null ? 0 : 1, share);
         }
 
         final Button back = new Button(NeoText.get("common.back"));
@@ -306,13 +329,20 @@ public class DraftRunScreen extends BorderPane {
             buttons.getChildren().add(next);
         } else if (over) {
             final Button restart = new Button(NeoText.get("draft.restart"));
-            restart.getStyleClass().add(mustBuild ? "btn-secondary" : "btn-primary");
+            // En el reto del dia, acabado, lo que toca es compartirlo: repetir no cuenta.
+            restart.getStyleClass().add(mustBuild || run.dailyDay() != null ? "btn-secondary" : "btn-primary");
             restart.setMinWidth(Region.USE_PREF_SIZE);
             restart.setOnAction(e -> {
                 run.restart();
                 actions.reopen(run);
             });
-            buttons.getChildren().add(restart);
+            if (canShare && shareNow) {
+                buttons.getChildren().add(code == null ? 0 : 1, restart);
+                share.getStyleClass().setAll("button", "btn-primary");
+                buttons.getChildren().add(share);
+            } else {
+                buttons.getChildren().add(restart);
+            }
         } else {
             final Button play = new Button(NeoText.get("draft.playGame",
                     run.getWins() + run.getLosses() + 1));
@@ -325,7 +355,8 @@ public class DraftRunScreen extends BorderPane {
         bottom.getChildren().add(buttons);
 
         // ---- partida libre: no cuenta para la tanda, como en Forge ----
-        if (!eliminated && !rivals.isEmpty()) {
+        // En el reto del dia, solo al acabar: antes seria ensayar contra el rival que cuenta.
+        if (!eliminated && !rivals.isEmpty() && (over || run.dailyDay() == null)) {
             bottom.getChildren().add(freePlay(actions, mustBuild));
         }
         setBottom(bottom);

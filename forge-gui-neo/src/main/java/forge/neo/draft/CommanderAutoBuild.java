@@ -24,7 +24,7 @@ import forge.item.PaperCard;
  * que no sabe elegir comandante sin reventar (ver {@link DraftDeckContext}): se
  * le da elegido, o los dos si son de un solo color ({@link CommanderDraft#monoPartners}).
  */
-final class CommanderAutoBuild {
+public final class CommanderAutoBuild {
 
     private CommanderAutoBuild() {
     }
@@ -34,7 +34,7 @@ final class CommanderAutoBuild {
      * @param chosen   los que ya ha elegido el jugador, o vacio
      * @return null si en el pool no hay ningun comandante o Forge no sabe montarlo
      */
-    static Deck build(final List<PaperCard> drafted, final List<PaperCard> chosen, final String landCode) {
+    public static Deck build(final List<PaperCard> drafted, final List<PaperCard> chosen, final String landCode) {
         final List<PaperCard> cmds = chosen == null || chosen.isEmpty() ? best(drafted) : chosen;
         if (cmds.isEmpty()) {
             return null;
@@ -65,7 +65,7 @@ final class CommanderAutoBuild {
      * <b>De dos o tres colores si los hay</b>: con uno no salen cartas para 60 y
      * con cuatro no sale la mana.
      */
-    static List<PaperCard> best(final List<PaperCard> drafted) {
+    public static List<PaperCard> best(final List<PaperCard> drafted) {
         final List<PaperCard> able = new ArrayList<>();
         for (final PaperCard c : drafted) {
             if (c.getRules().canBeCommander() && !c.getRules().canBeBackground()

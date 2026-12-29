@@ -148,7 +148,9 @@ public interface DeckContext {
             return base;
         }
         final GameFormat pool = poolFormat();
-        return pool == null ? null : pool.getDeckConformanceProblem(deck);
+        // Una carta creada por el jugador no es de ningun set: el pozo del formato la
+        // vetaria siempre. Se mira el resto del mazo.
+        return pool == null ? null : pool.getDeckConformanceProblem(forge.neo.custom.CustomCards.without(deck));
     }
 
     /**

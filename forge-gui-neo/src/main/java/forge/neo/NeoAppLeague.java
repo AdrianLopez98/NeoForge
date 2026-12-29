@@ -203,6 +203,9 @@ final class NeoAppLeague {
 
     private void showSeasonEnd() {
         root(new LeagueSeasonScreen(league, () -> {
+            // Sus sobres, ya elegidos: es lo que se va a mirar.
+            final CardEdition fresh = league.nextSet();
+            lastSet = fresh == null ? lastSet : fresh;
             league.nextSeason();
             show(league);
         }, () -> show(league)));
@@ -422,6 +425,13 @@ final class NeoAppLeague {
     //  Capturas
     // ------------------------------------------------------------------
 
+    /** Con la ventana ya a su tamano: un dialogo mide la escena al abrirse. */
+    private static void soon(final Runnable then) {
+        final javafx.animation.PauseTransition wait = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(3));
+        wait.setOnFinished(e -> then.run());
+        wait.play();
+    }
+
     /**
      * Solo capturas y pruebas: {@code --league} con
      * {@code -Dneo.league=start|setup|commander|home|dayover|packs|open|craft|decks|rival|end|play|watch}
@@ -446,6 +456,10 @@ final class NeoAppLeague {
             case "packs":
                 showPacks();
                 break;
+            case "peek":
+                showPacks();
+                soon(() -> ((LeaguePacksScreen) app.scene.getRoot()).peek());
+                break;
             case "open":
                 final League.Opened got = league.open(lastSet, 1);
                 showPacks();
@@ -467,6 +481,14 @@ final class NeoAppLeague {
                         league.opponent() == null ? league.rival(1) : league.opponent(), () -> { }));
                 break;
             case "end":
+                showSeasonEnd();
+                break;
+            case "newset":
+                showSeasonEnd();
+                soon(() -> ((LeagueSeasonScreen) app.scene.getRoot()).pickNewSet(league));
+                break;
+            case "newset-chosen":
+                league.setNextSet(league.newSets().get(2));
                 showSeasonEnd();
                 break;
             case "play":

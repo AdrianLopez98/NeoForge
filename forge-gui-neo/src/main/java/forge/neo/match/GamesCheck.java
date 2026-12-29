@@ -143,6 +143,14 @@ public final class GamesCheck {
                 System.out.printf(Locale.ROOT, "  Pozo %s: %d de %d cartas de los cuatro mazos son de Un-sets%n",
                         poolSpec, un, all);
             }
+            // -Dneo.games.custom=true: los cuatro mazos llenos de cartas creadas
+            // (forge.neo.custom), para ver que una partida con ellas se juega entera.
+            if (Boolean.getBoolean("neo.games.custom")) {
+                yours = forge.neo.custom.CustomCardMock.fill(yours, random);
+                rivals = List.of(forge.neo.custom.CustomCardMock.fill(rivals.get(0), random),
+                        forge.neo.custom.CustomCardMock.fill(rivals.get(1), random),
+                        forge.neo.custom.CustomCardMock.fill(rivals.get(2), random));
+            }
             System.out.printf(Locale.ROOT, "  Partida %d: %s contra %s, %s y %s%n", i + 1, yours.getName(),
                     rivals.get(0).getName(), rivals.get(1).getName(), rivals.get(2).getName());
 

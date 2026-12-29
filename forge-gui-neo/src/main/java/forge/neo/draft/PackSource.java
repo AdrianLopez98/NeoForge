@@ -99,6 +99,11 @@ public interface PackSource {
         return null;
     }
 
+    /** "Dos cartas por pick", o null si se coge una cada vez ({@link PickNote}). En red lo dice la sala. */
+    default String pickNote() {
+        return null;
+    }
+
     /** El codigo para repetir estos sobres ({@link DraftSeed}), o null si no lleva. */
     default String code() {
         return null;

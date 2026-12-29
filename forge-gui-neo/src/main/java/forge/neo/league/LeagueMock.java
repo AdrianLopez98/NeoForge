@@ -35,7 +35,7 @@ public final class LeagueMock {
         }
         final Random rnd = new Random(7);
         final int seasons = Integer.getInteger("neo.league.seasons", 1);
-        final int days = "end".equals(what) ? LeagueSeason.ROUNDS : Integer.getInteger("neo.league.day", 4);
+        final int days = "end".equals(what) ? LeagueSeason.ROUNDS : what.startsWith("newset") ? 99 : Integer.getInteger("neo.league.day", 4);
         for (int s = 0; s < seasons; s++) {
             while (l.step() != League.Step.SEASON_OVER && (s < seasons - 1 || l.day() < days)) {
                 play(l, rnd.nextInt(100) < Integer.getInteger("neo.league.wins", 70));

@@ -137,6 +137,35 @@ public final class DraftRun {
         NeoSettings.save();
     }
 
+    static void saveDaily(final String eventName, final String value) {
+        NeoSettings.set(Kind.DRAFT.prefix() + "." + eventName + ".daily", value);
+        NeoSettings.save();
+    }
+
+    /** De que dia es, si es un draft del dia ({@link DailyDraft}); null si no. */
+    public java.time.LocalDate dailyDay() {
+        final String v = kind == Kind.DRAFT ? NeoSettings.get(key("daily"), null) : null;
+        try {
+            return v == null ? null : java.time.LocalDate.ofEpochDay(Long.parseLong(v.split("\\|")[0]));
+        } catch (final NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Si es el primer intento de ese dia, el que cuenta. */
+    public boolean isDailyFirst() {
+        return dailyDay() != null && NeoSettings.get(key("daily"), "").endsWith("|1");
+    }
+
+    /**
+     * "5-2": como va la tanda. En el draft del dia, el de la primera tanda aunque la
+     * repitas.
+     */
+    public String shownRecord() {
+        final String kept = dailyDay() == null ? null : NeoSettings.get(key("dailyResult"), null);
+        return kept != null ? kept : wins + "-" + losses;
+    }
+
     /** Null en los de antes del 28-12-2026, los sellados y los de la red. */
     public String code() {
         return NeoSettings.get(key("code"), null);
@@ -440,6 +469,10 @@ public final class DraftRun {
         if (label != null) {
             return label;
         }
+        final java.time.LocalDate day = dailyDay();
+        if (day != null) {
+            return DailyDraft.title(day, isDailyFirst());
+        }
         final String themes = themes();
         return themes != null ? themes : name;
     }
@@ -477,8 +510,9 @@ public final class DraftRun {
     /** El modo solo se elige antes de jugar la primera partida de la tanda. */
     public boolean canChangeArena() {
         // En una temporada no: Arena borraria el draft a la segunda derrota y
-        // las partidas de cuatro no son un todos contra todos (DraftSeason).
-        return wins + losses == 0 && season() == null;
+        // las partidas de cuatro no son un todos contra todos (DraftSeason). Ni en el
+        // draft del dia: sin evento no quedaria nada que compartir.
+        return wins + losses == 0 && season() == null && dailyDay() == null;
     }
 
     /** La temporada de este draft ({@link DraftSeason}), o null si va suelto. */
@@ -668,6 +702,17 @@ public final class DraftRun {
     }
 
     /**
+     * A cuantas partidas va el siguiente partido: una, o tres si el jugador lo tiene
+     * puesto y es contra un rival. En Commander no hay banquillo con el que jugarlo, y el
+     * reto del dia va <b>siempre a una</b>: tiene que ser el mismo para todos (Ana,
+     * 28-12-2026).
+     */
+    public int gamesPerMatch(final int rivals) {
+        return rivals == 1 && dailyDay() == null && !CommanderDraft.is(getDeck())
+                && forge.neo.NeoSettings.bo3() ? 3 : 1;
+    }
+
+    /**
      * Contra quien toca ahora.
      *
      * <p>En el orden en que se sentaron a draftear. Es el mismo orden en que
@@ -703,6 +748,11 @@ public final class DraftRun {
         if (kind == Kind.DRAFT) {
             DraftSeason.onGame(name, won);
         }
+        if (dailyDay() != null && isCompleted() && NeoSettings.get(key("dailyResult"), null) == null) {
+            NeoSettings.set(key("dailyResult"), wins + "-" + losses);
+            NeoSettings.save();
+            DailyDraft.finished(this);
+        }
         if (isEliminated()) {
             discard();
             return false;
@@ -731,6 +781,8 @@ public final class DraftRun {
         NeoSettings.set(key("season"), null);
         NeoSettings.set(key("product"), null);
         NeoSettings.set(key("code"), null);
+        NeoSettings.set(key("daily"), null);
+        NeoSettings.set(key("dailyResult"), null);
         NeoSettings.set(key("results"), null);
         NeoSettings.set(key("power"), null);
         if (name.equals(NeoSettings.get(currentKey(kind), null))) {

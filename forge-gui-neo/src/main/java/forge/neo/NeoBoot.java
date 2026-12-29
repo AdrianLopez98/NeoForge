@@ -111,6 +111,10 @@ public final class NeoBoot {
         // primer sobre (AltArtsInPacks). De fondo: monta las hojas de TODAS
         // las ediciones y eso alargaba el arranque (sobre todo en Android).
         forge.neo.card.AltArtsInPacks.installInBackground();
+        // Las cartas creadas por el jugador (CustomCards), tambien antes de los
+        // mazos: si no estan cuando se lee uno, sale como "carta que no existe".
+        forge.neo.custom.CustomCards.setOnChange(forge.neo.deck.CardLibrary::invalidate);
+        forge.neo.custom.CustomCards.atStartup();
         // Antes de que nadie lea los mazos: uno roto, Forge lo borra o tumba la
         // carpeta entera (BrokenDecks).
         forge.neo.deck.BrokenDecks.atStartup();

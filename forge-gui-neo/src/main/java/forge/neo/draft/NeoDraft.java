@@ -97,6 +97,17 @@ public final class NeoDraft implements PackSource {
         return code;
     }
 
+    /** De que dia es, si es el draft del dia ({@link DailyDraft}); null si no. */
+    private java.time.LocalDate daily;
+
+    void setDaily(final java.time.LocalDate day) {
+        daily = day;
+    }
+
+    public java.time.LocalDate daily() {
+        return daily;
+    }
+
     /** Quien se sienta en cada asiento, uno por rival; vacio en un torneo de la Quest. */
     private List<DraftSeats.Seat> seats;
 
@@ -128,6 +139,12 @@ public final class NeoDraft implements PackSource {
                 : DraftSeats.passNote(seats, round());
     }
 
+    /** "Dos cartas por turno", o null en un draft normal ({@link PickNote}). */
+    @Override
+    public String pickNote() {
+        return PickNote.of(draft, pickNumber());
+    }
+
     /**
      * Empieza un draft.
      *
@@ -152,7 +169,7 @@ public final class NeoDraft implements PackSource {
     }
 
     public static NeoDraft start(final LimitedPoolType type) {
-        return start(type, DraftSeed.fresh());
+        return mixMine(start(type, DraftSeed.fresh()));
     }
 
     static NeoDraft start(final LimitedPoolType type, final long seed) {
@@ -181,7 +198,7 @@ public final class NeoDraft implements PackSource {
      * @return null si esa expansion no tiene sobre
      */
     public static NeoDraft start(final CardEdition edition) {
-        return start(edition, DraftSeed.fresh());
+        return mixMine(start(edition, DraftSeed.fresh()));
     }
 
     static NeoDraft start(final CardEdition edition, final long seed) {
@@ -209,7 +226,7 @@ public final class NeoDraft implements PackSource {
      * @return null si la mezcla esta vacia o el motor no ha podido abrirla
      */
     public static NeoDraft start(final PackMix mix) {
-        return start(mix, DraftSeed.fresh());
+        return mixMine(start(mix, DraftSeed.fresh()));
     }
 
     static NeoDraft start(final PackMix mix, final long seed) {
@@ -230,13 +247,13 @@ public final class NeoDraft implements PackSource {
 
     /** Un Commander Draft de esa expansion, o de todas las cartas con null ({@link CommanderSetDraft}). */
     public static NeoDraft startCommander(final CardEdition edition) {
-        return DraftSeason.startDraft(DraftSeason.commander(DraftSeason.specOf(edition)));
+        return mixMine(DraftSeason.startDraft(DraftSeason.commander(DraftSeason.specOf(edition))));
     }
 
     /** Lo mismo con una mezcla. */
     public static NeoDraft startCommander(final PackMix mix) {
         return mix == null || mix.isEmpty() ? null
-                : DraftSeason.startDraft(DraftSeason.commander(DraftSeason.specOf(mix)));
+                : mixMine(DraftSeason.startDraft(DraftSeason.commander(DraftSeason.specOf(mix))));
     }
 
     /** El de un producto apuntado ({@link DraftSeason#startDraft}): "all", "set:DOM" o "mix:...". */
@@ -572,10 +589,48 @@ public final class NeoDraft implements PackSource {
         // los quince picks. Dentro de un sobre el numero de cartas solo puede
         // BAJAR (te lo pasa el de al lado con una menos); si sube, es otro sobre.
         final int size = next.countAll();
-        if (pack == null || size > pack.countAll()) {
+        final boolean opened = pack == null || size > pack.countAll();
+        if (opened) {
             packSize = size;
         }
         pack = next;
+        if (opened && mine) {
+            mixPacks();
+        }
+    }
+
+    /** Con "que salgan en todos lados": tus cartas creadas, tambien en estos sobres. */
+    private boolean mine;
+
+    /**
+     * Mete las cartas creadas en un draft que empiezas tu. Entonces no lleva codigo: quien
+     * lo recibiera no tiene tus cartas. Con el ajuste apagado (de fabrica) no hace nada.
+     */
+    private static NeoDraft mixMine(final NeoDraft d) {
+        if (d != null && d.pack != null && forge.neo.custom.CustomEverywhere.active()) {
+            d.mine = true;
+            d.code = null;
+            d.mixPacks();
+        }
+        return d;
+    }
+
+    /** El sobre que cada uno tiene delante, recien abierto. */
+    private void mixPacks() {
+        if (!(draft instanceof BoosterDraft d)) {
+            return;
+        }
+        for (final forge.gamemodes.limited.LimitedPlayer p : d.getAllPlayers()) {
+            final DraftPack open = p.nextChoice();
+            if (open != null) {
+                forge.neo.custom.CustomEverywhere.intoPack(open);
+            }
+        }
+        final DraftPack own = d.getHumanPlayer().nextChoice();
+        if (own != null) {
+            pack = new CardPool();
+            pack.addAllFlat(own);
+        }
     }
 
     /**
@@ -704,6 +759,9 @@ public final class NeoDraft implements PackSource {
         DraftRun.saveProduct(name, DraftRun.Kind.DRAFT, productName());
         DraftRun.saveCode(name, DraftRun.Kind.DRAFT, code());
         FModel.getDecks().getDraft().add(group);
+        if (daily != null) {
+            DailyDraft.saved(name, daily);
+        }
         return group;
     }
 

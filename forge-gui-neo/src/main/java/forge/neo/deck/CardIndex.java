@@ -126,6 +126,8 @@ final class CardIndex {
                     all.add(c);
                 }
             }
+            // Y las que ha creado el jugador, que estan con esas (CustomCards).
+            all.addAll(forge.neo.custom.CustomCards.cards());
             instance = new CardIndex(all);
         }
         return instance;

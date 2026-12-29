@@ -286,6 +286,14 @@ et}) y no se tocan.
                 java.util.List.of(NeoText.get("common.accept")), 0, choice -> overlay.hide()));
     }
 
+    /** Alguna de tus cartas creadas no se ha podido cargar ({@code CustomCards}). */
+    public void showBrokenCards(final java.util.List<String> names) {
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(new ConfirmDialog(NeoText.get("custom.pending.title"),
+                NeoText.get("custom.pending.text", String.join("\n", names), NeoText.get("menu.custom")),
+                java.util.List.of(NeoText.get("common.accept")), 0, choice -> overlay.hide()));
+    }
+
     private Deck selected;
 
     /**
@@ -3119,7 +3127,9 @@ et}) y no se tocan.
      */
     private forge.deck.Deck generateOpponentDeck() {
         try {
-            return forge.neo.deck.GeneratedDecks.commanderDeck(true, format.getGameType());
+            return forge.neo.custom.CustomEverywhere.intoDeck(
+                    forge.neo.deck.GeneratedDecks.commanderDeck(true, format.getGameType()),
+                    format.getGameType().getDeckFormat());
         } catch (final RuntimeException e) {
             return null;
         }

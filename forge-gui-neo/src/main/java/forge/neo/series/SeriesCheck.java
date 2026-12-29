@@ -8,7 +8,9 @@ import forge.deck.Deck;
 import forge.item.PaperCard;
 import forge.model.FModel;
 import forge.neo.NeoSettings;
+import forge.neo.draft.CommanderDraft;
 import forge.neo.draft.LimitedAutoBuild;
+import forge.neo.match.NeoGame;
 
 /**
  * <b>La serie expansion a expansion, sin ventana</b> ({@link SetSeries}): una
@@ -47,6 +49,9 @@ public final class SeriesCheck {
             mine.add(whole());
             mine.add(losing());
             mine.add(big());
+            leadersEverywhere();
+            mine.add(commander());
+            mine.add(bigCommander());
         } finally {
             for (final SetSeries s : mine) {
                 if (s != null) {
@@ -94,7 +99,7 @@ public final class SeriesCheck {
 
     /** Tres rondas ganadas: la coleccion crece, el premio llega y todo sigue ahi al releerlo. */
     private static SetSeries whole() {
-        final SetSeries s = SetSeries.create(SetSeries.chronology().get(0), 3, 12, SetSeries.Rival.NORMAL, true);
+        final SetSeries s = SetSeries.create(SetSeries.chronology().get(0), 3, 12, SetSeries.Rival.NORMAL, true, false);
         check(s != null && s.total() == 3 && s.step() == SetSeries.Step.OPEN, "una serie de tres: " + s);
         int had = 0;
         for (int r = 0; r < 3; r++) {
@@ -127,7 +132,7 @@ public final class SeriesCheck {
     /** Tres derrotas seguidas: sobres de consuelo, y se le quita una carta al rival. */
     private static SetSeries losing() {
         final CardEdition dom = FModel.getMagicDb().getEditions().get("DOM");
-        final SetSeries s = SetSeries.create(dom, 4, 6, SetSeries.Rival.HARD, false);
+        final SetSeries s = SetSeries.create(dom, 4, 6, SetSeries.Rival.HARD, false, false);
         for (int r = 0; r < 3; r++) {
             s.open();
             final int before = s.collectionSize();
@@ -154,7 +159,7 @@ public final class SeriesCheck {
 
     /** Diez rondas de caja entera: el rival no puede tardar en montar su mazo. */
     private static SetSeries big() {
-        final SetSeries s = SetSeries.create(FModel.getMagicDb().getEditions().get("RAV"), 10, 36, SetSeries.Rival.NORMAL, false);
+        final SetSeries s = SetSeries.create(FModel.getMagicDb().getEditions().get("RAV"), 10, 36, SetSeries.Rival.NORMAL, false, false);
         long worst = 0;
         long mine = 0;
         long editor = 0;
@@ -173,8 +178,158 @@ public final class SeriesCheck {
             s.ban(null);
             s.next();
         }
+        final List<PaperCard> all = LimitedAutoBuild.poolOf(s.deck());
+        final forge.deck.CardPool raw = LimitedAutoBuild.build(all, null);
+        long t0 = System.currentTimeMillis();
+        final forge.deck.CardPool button = s.editor().autoBuild(all);
+        t0 = System.currentTimeMillis() - t0;
+        final int lands = button == null ? 0 : button.countAll(c -> c.getRules().getType().isLand());
+        check(lands >= 15 && lands <= 20 && t0 < 6000, "el boton del editor, con todas: " + lands + " tierras, " + t0
+                + " ms (al montador de Forge a pelo le salen " + (raw == null ? null : raw.countAll(c -> c.getRules().getType().isLand())) + ")");
         check(worst < 6000 && mine < 6000 && editor < 2000, s.collectionSize() + " cartas: abrir y montar el rival, "
                 + worst + " ms; montar el tuyo, " + mine + " ms; el editor, " + editor + " ms");
+        return s;
+    }
+
+    /**
+     * En Commander, la primera ronda de cada expansion con lo de fabrica (12
+     * sobres): hay entre quien elegir y los dos salen con un mazo legal.
+     */
+    private static void leadersEverywhere() {
+        final List<String> bad = new ArrayList<>();
+        final List<String> thin = new ArrayList<>();
+        int fewest = Integer.MAX_VALUE;
+        final int packs = Integer.getInteger("neo.series.packs", SetSeries.DEFAULT_PACKS);
+        final List<CardEdition> all = SetSeries.chronology();
+        for (final CardEdition e : all) {
+            final SetSeries s = SetSeries.create(e, 1, packs, SetSeries.Rival.NORMAL, false, true);
+            try {
+                s.open();
+                fewest = Math.min(fewest, s.leaders().size());
+                takeLeaders(s, true);
+                final String mine = s.autoBuild() ? s.deckProblem() : "no se monta";
+                final String theirs = CommanderDraft.problem(s.rivalDeck());
+                if (mine != null || theirs != null || s.step() != SetSeries.Step.PLAY) {
+                    bad.add(e.getCode() + ": " + mine + " / " + theirs);
+                }
+                for (final Deck d : List.of(s.deck(), s.rivalDeck())) {
+                    final int lands = lands(d);
+                    if (lands > 27) {
+                        thin.add(e.getCode() + ":" + lands);
+                    }
+                }
+            } finally {
+                s.delete();
+            }
+        }
+        check(fewest >= 6, "Commander: empezando por cualquiera hay entre quien elegir (como poco, " + fewest + ")");
+        check(bad.isEmpty(), "Commander: con " + packs + " sobres de cualquiera los dos llevan mazo legal"
+                + (bad.isEmpty() ? "" : ", y no con " + bad));
+        check(thin.size() <= all.size() / 10, "Commander: mazos cortos de cartas, con mas de 27 tierras: "
+                + thin.size() + " de " + all.size() * 2 + " " + thin);
+    }
+
+    private static int lands(final Deck d) {
+        return d.getMain().countAll(c -> c.getRules().getType().isLand());
+    }
+
+    /** Se queda con los que tocan: a dedo, los que mejor van con lo suyo; o al azar. */
+    private static void takeLeaders(final SetSeries s, final boolean pick) {
+        while (s.step() == SetSeries.Step.LEADER) {
+            final List<PaperCard> all = new ArrayList<>(forge.neo.draft.LimitedAutoBuild.poolOf(s.deck()));
+            final List<PaperCard> choice = s.leaders();
+            all.addAll(choice);
+            PaperCard take = null;
+            for (final PaperCard c : forge.neo.draft.CommanderAutoBuild.best(all)) {
+                take = pick && choice.contains(c) ? c : take;
+            }
+            s.takeLeader(take);
+        }
+    }
+
+    /** Una serie de Commander entera, releida del disco, y con una partida de verdad. */
+    private static SetSeries commander() {
+        final SetSeries s = SetSeries.create(FModel.getMagicDb().getEditions().get("LEA"), 3, 12, SetSeries.Rival.NORMAL, true, true);
+        for (int r = 0; r < 3; r++) {
+            final int had = s.collectionSize();
+            final int got = s.open().size();
+            check(s.step() == SetSeries.Step.LEADER && s.leadersLeft() == (r == 0 ? 2 : 1),
+                    "Commander, ronda " + (r + 1) + ": tocan " + s.leadersLeft() + " comandantes, de " + s.leaders().size());
+            final int leaders = s.leadersLeft();
+            final PaperCard first = s.leaders().get(0);
+            check(s.takeLeader(first) == first && s.leaders().stream().noneMatch(c -> c.getName().equals(first.getName())),
+                    "te llevas a " + first + ", y ya no se ofrece");
+            SetSeries.forgetStorage();
+            check(SetSeries.byId(s.id()).leadersLeft() == leaders - 1, "si se cierra a medias, faltan " + (leaders - 1));
+            takeLeaders(s, r == 0);
+            check(s.takeLeader(null) == null && s.collectionSize() == had + got + leaders, "ni uno mas");
+            check(s.autoBuild() && s.deckProblem() == null && s.collectionSize() == had + got + leaders,
+                    "montar solo no pierde ni inventa cartas: " + s.deck().getCommanders() + " y " + s.deckSize() + " cartas");
+            check(CommanderDraft.problem(s.rivalDeck()) == null && !s.rivalDeck().getCommanders().isEmpty(),
+                    "el rival lleva a " + s.rivalDeck().getCommanders() + " y " + lands(s.rivalDeck()) + " tierras");
+            SetSeries.forgetStorage();
+            final SetSeries again = SetSeries.byId(s.id());
+            check(again.isCommander() && again.deckProblem() == null
+                    && again.deck().getCommanders().equals(s.deck().getCommanders())
+                    && !again.rivalDeck().getCommanders().isEmpty(), "releida del disco esta igual");
+            if (r == 0) {
+                game(s);
+            }
+            if (r < 2) {
+                s.record(true);
+                s.takePrize(s.prizes().get(0));
+                s.next();
+            } else {
+                final PaperCard gone = s.rivalDeck().getCommanders().get(0);
+                s.record(false);
+                check(s.rivalCards().contains(gone), "su comandante tambien se le puede quitar");
+            }
+        }
+        return s;
+    }
+
+    /** Se juega sola: 40 vidas, el comandante en su zona y alguien gana. */
+    private static void game(final SetSeries s) {
+        final NeoGame.Result r = NeoGame.play(s.deckToPlay(), 1, forge.neo.match.NeoMatchUI.Mode.AUTO_PLAY, 240, false, null,
+                "Default", true, forge.neo.match.NeoFormat.SELLADO, List.of(s.rivalDeck()), 1, s.seating());
+        check(r != null && r.matchWinner != null, "la partida de la ronda se juega hasta el final: gana "
+                + (r == null ? null : r.matchWinner));
+    }
+
+    /** Diez rondas de caja entera en Commander, y el boton del editor con todas las cartas. */
+    private static SetSeries bigCommander() {
+        final SetSeries s = SetSeries.create(FModel.getMagicDb().getEditions().get("DOM"), 10, 36, SetSeries.Rival.NORMAL, false, true);
+        long worst = 0;
+        long mine = 0;
+        String bad = "";
+        for (int r = 0; r < 10; r++) {
+            long t = System.currentTimeMillis();
+            s.open();
+            worst = Math.max(worst, System.currentTimeMillis() - t);
+            takeLeaders(s, false);
+            t = System.currentTimeMillis();
+            s.autoBuild();
+            mine = Math.max(mine, System.currentTimeMillis() - t);
+            for (final Deck d : List.of(s.deck(), s.rivalDeck())) {
+                final String problem = CommanderDraft.problem(d);
+                if (problem != null || lands(d) < 20 || lands(d) > 28) {
+                    bad += " " + s.edition().getCode() + " " + d.getCommanders() + " " + lands(d) + " tierras " + problem;
+                }
+            }
+            s.record(false);
+            s.ban(null);
+            s.next();
+        }
+        check(bad.isEmpty(), "Commander, diez cajas: todos los mazos valen" + bad);
+        final List<PaperCard> all = new ArrayList<>(forge.neo.draft.LimitedAutoBuild.poolOf(s.deck()));
+        all.addAll(s.deck().getCommanders());
+        final long t = System.currentTimeMillis();
+        final Deck built = s.editor().autoBuildDeck(all, List.of());
+        final long editor = System.currentTimeMillis() - t;
+        check(built != null && lands(built) >= 20, "el boton del editor, con " + all.size() + " cartas: "
+                + (built == null ? "nada" : built.getCommanders() + ", " + lands(built) + " tierras"));
+        check(worst < 6000 && mine < 6000 && editor < 6000, "abrir y montar el rival, " + worst + " ms; montar el tuyo, "
+                + mine + " ms; el boton del editor, " + editor + " ms");
         return s;
     }
 

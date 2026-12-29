@@ -83,12 +83,28 @@ public final class CardKeywords {
      * siempre lo hace en su texto de reglas, y aqui nadie lo hacia.
      */
     public static String title(final KeywordView k, final CardView card) {
-        return k == null ? "" : named(k.title(), card);
+        return k == null ? "" : named(noted(k, k.title(), card), card);
     }
 
     /** La explicacion de la palabra clave, con el nombre puesto. Ver {@link #title}. */
     public static String text(final KeywordView k, final CardView card) {
-        return k == null ? "" : named(k.reminderText(), card);
+        return k == null ? "" : named(noted(k, k.reminderText(), card), card);
+    }
+
+    /**
+     * "Protection from creature" -> "Protection from Goblin, Elf". La de los
+     * tipos APUNTADOS (Banescale Serpent) el motor la titula con la mitad que
+     * sabe leer, y parece que protege de todas las criaturas (Discord,
+     * 29-12-2026). Solo la que dice {@code NotedType}: las demas, igual.
+     */
+    private static String noted(final KeywordView k, final String s, final CardView card) {
+        final String original = k.original();
+        if (s == null || original == null || !original.contains("Creature.NotedType")) {
+            return s;
+        }
+        final List<String> types = ChosenValues.noted(card);
+        return types.isEmpty() ? s : s.replaceFirst("(from|by) creature\\b",
+                "$1 " + java.util.regex.Matcher.quoteReplacement(String.join(", ", types)));
     }
 
     private static String named(final String s, final CardView card) {

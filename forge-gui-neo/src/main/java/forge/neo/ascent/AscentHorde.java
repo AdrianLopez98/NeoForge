@@ -47,10 +47,14 @@ public final class AscentHorde {
     /** Cuantos turnos tienes antes de que llegue: los del nivel facil de la Horda. */
     private static final int SETUP_TURNS = 6;
 
-    /** Cuantas cartas trae. */
+    /**
+     * Cuantas cartas trae. Eran 20 y 25 cuando se le podia pegar antes de que
+     * llegara; desde que no (29-12-2026, {@link HordeBattle#raid}), con 20 en el
+     * acto 2 la IA ganaba 4 de 14 en Estandar. Con 15 gana 20 de 32.
+     */
     private static int cards(final AscentRun run) {
         // -Dneo.ascent.hordeCards=0: se rinde en su primer turno (para ver la victoria).
-        return Integer.getInteger("neo.ascent.hordeCards", run.getAct() <= FIRST_ACT ? 20 : 25);
+        return Integer.getInteger("neo.ascent.hordeCards", run.getAct() <= FIRST_ACT ? 15 : 20);
     }
 
     /** La horda de ese nodo, siempre la misma, con tu mazo de la run enfrente y tus reliquias. */

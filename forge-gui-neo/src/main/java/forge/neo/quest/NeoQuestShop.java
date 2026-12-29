@@ -761,7 +761,7 @@ public final class NeoQuestShop {
         // cobra ninguno.
         try {
             for (final BoosterPack pack : packs) {
-                pack.getCards();
+                forge.neo.custom.CustomEverywhere.intoPack(pack.getCards());
             }
         } catch (final RuntimeException e) {
             System.err.println("[tienda] no se han podido abrir los sobres de " + edition.getCode()
@@ -798,7 +798,7 @@ public final class NeoQuestShop {
         // DMR, DMU, DOM y WAR (ver collectorTemplate, 09-10-2026). getCards()
         // memoriza, asi que buyPack mete exactamente estas.
         try {
-            pack.getCards();
+            forge.neo.custom.CustomEverywhere.intoPack(pack.getCards());
         } catch (final RuntimeException e) {
             System.err.println("[tienda] no se ha podido abrir " + pack.getName() + ", no se cobra: " + e);
             return null;

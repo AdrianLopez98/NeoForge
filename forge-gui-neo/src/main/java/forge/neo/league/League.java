@@ -113,6 +113,8 @@ public final class League {
     private int number;
     private NeoFormat format;
     private AscentPool pool;
+    /** La expansion que entra con la proxima temporada, o vacio ({@link #newSets}). */
+    private String nextSet = "";
     private boolean bestOfThree;
     private long seed;
 
@@ -460,6 +462,52 @@ public final class League {
         return boosterSets(pool);
     }
 
+    /**
+     * Las que se pueden sumar al acabar una temporada, la mas nueva primero (Discord,
+     * 29-12-2026: <i>"I find the slowly changing meta fun"</i>). Una por temporada, y si
+     * se quiere. Vacia si la liga ya es con todas.
+     */
+    public List<CardEdition> newSets() {
+        final List<CardEdition> out = new ArrayList<>(boosterSets(AscentPool.ALL));
+        out.removeAll(boosterSets());
+        return out;
+    }
+
+    /** La que entra con la proxima temporada, o null. */
+    public CardEdition nextSet() {
+        for (final CardEdition e : nextSet.isEmpty() ? List.<CardEdition>of() : newSets()) {
+            if (e.getCode().equals(nextSet)) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    /** Null para dejarlo como esta. Solo con la temporada acabada: hasta entonces, nada cambia. */
+    public synchronized void setNextSet(final CardEdition e) {
+        if (step() == Step.SEASON_OVER && (e == null || newSets().contains(e))) {
+            nextSet = e == null ? "" : e.getCode();
+            save();
+        }
+    }
+
+    /** Entra la expansion elegida. De los rivales que ya tenian mazo, la mitad se hace otro; los demas, cuando mejoren. */
+    private void addNextSet(final Random rnd) {
+        final CardEdition e = nextSet();
+        nextSet = "";
+        if (e == null) {
+            return;
+        }
+        final Set<String> codes = new TreeSet<>(pool.codes());
+        codes.add(e.getCode());
+        pool = AscentPool.sets(codes);
+        for (final LeagueRival r : rivals.values()) {
+            if (rnd.nextBoolean()) {
+                r.deckPower = -1;
+            }
+        }
+    }
+
     public LeagueSeason season() {
         return season;
     }
@@ -757,6 +805,7 @@ public final class League {
             }
         }
         season = new LeagueSeason(seats, rnd.nextLong());
+        addNextSet(rnd);
         seasonNumber++;
         day = 0;
         swapped = false;
@@ -1158,6 +1207,7 @@ public final class League {
         m.put("number", String.valueOf(number));
         m.put("format", format.name());
         m.put("pool", pool.serialize());
+        m.put("nextSet", nextSet);
         m.put("bestOfThree", String.valueOf(bestOfThree));
         m.put("seed", String.valueOf(seed));
         m.put("season", String.valueOf(seasonNumber));
@@ -1239,6 +1289,7 @@ public final class League {
         number = Integer.parseInt(m.get("number"));
         format = NeoFormat.valueOf(m.get("format"));
         pool = AscentPool.parse(m.get("pool"));
+        nextSet = m.getOrDefault("nextSet", "");
         bestOfThree = Boolean.parseBoolean(m.get("bestOfThree"));
         seed = Long.parseLong(m.get("seed"));
         seasonNumber = Integer.parseInt(m.get("season"));

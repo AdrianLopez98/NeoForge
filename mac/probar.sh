@@ -8,6 +8,7 @@
 #   2. la pantalla de inicio, capturada: que JavaFX abre ventana en un Mac.
 #   3. una partida de verdad contra la IA, capturada a mitad.
 #   4. la Aventura, abierta desde el menu, con un duelo que se juega solo.
+#   5. solo en CI: la Aventura, con su ventana redimensionada (selftest=resize).
 #
 # Las capturas y los registros quedan en $OUT para mirarlos.
 set -uo pipefail
@@ -104,6 +105,7 @@ fi
 # mapa el hijo escribe "VUELTA AL ADVENTURE". El juego no se cierra solo: se
 # vigila el registro y se cierra al volver o si el hijo revienta. Tope, 8 minutos.
 DATOS="$HOME/Library/Application Support/Forge"
+sin_opengl=0
 rm -f "$DATOS/neo/adventure.log"
 env JAVA_TOOL_OPTIONS="-Dneo.adventure.autoLaunch=true -Dneo.adventure.selftest=duel -Dneo.adventure.auto=true" \
     "$BIN" ui > "$OUT/aventura.log" 2>&1 &
@@ -134,8 +136,96 @@ if grep -qs -e "Could not find or load main class" -e '"plane" is null' "$OUT/ad
     fallos=$((fallos + 1))
 elif grep -qs -e "GLFW_FORMAT_UNAVAILABLE" -e "suitable pixel format" "$OUT/adventure.log" "$OUT/aventura.log"; then
     echo "::warning::esta maquina no tiene OpenGL: la Aventura arranca pero no puede abrir su ventana (ver adventure.log)"
+    sin_opengl=1
 elif ! grep -qs "VUELTA AL ADVENTURE" "$OUT/adventure.log"; then
     echo "::warning::la Aventura no ha llegado a terminar el duelo de prueba (ver adventure.log)"
+fi
+
+echo "== 5. La Aventura sigue a su ventana (selftest=resize)"
+# Que tras redimensionar la ventana el dialogo del mapa se vea y se pulse (la
+# cueva del 28-12-2026, ver forge.neo.adventure.WindowFollow). Solo en CI:
+# empieza una partida nueva y la autoguarda, y en un Mac de verdad pisaria la
+# del jugador. Igual que el paso 4: se vigila el registro hasta "FIN", con el
+# mismo tope, 8 minutos (generar el mundo nuevo va lento en GitHub).
+# Si el paso 4 ya vio que no hay OpenGL, aqui tampoco habra ventana.
+if [ "${CI:-}" = "true" ] && [ "$sin_opengl" = 1 ]; then
+    echo "::notice::sin OpenGL (ver el paso 4): no se prueba la ventana de la Aventura"
+elif [ "${CI:-}" = "true" ]; then
+    rm -f "$DATOS/neo/adventure.log"
+    # Los hs_err de un cierre nativo de Java van a la carpeta del hijo (los
+    # recursos, dentro del .app) o a la temporal: los de despues de esta marca.
+    marca="$OUT/.resize-marca"
+    touch "$marca"
+    # El hijo es el proceso de la Aventura: el java con AdventureNeoMain, o el
+    # propio lanzador con "adventure" (ver AdventureLauncher.command).
+    hijo='AdventureNeoMain|MacOS/NeoForge adventure'
+    hijo_visto=0
+    hijo_muerto=0
+    env JAVA_TOOL_OPTIONS="-Dneo.adventure.autoLaunch=true -Dneo.adventure.selftest=resize" \
+        "$BIN" ui > "$OUT/aventura-resize.log" 2>&1 &
+    aventura=$!
+    for _ in $(seq 1 96); do
+        sleep 5
+        if ! kill -0 "$aventura" 2>/dev/null; then
+            hijo_muerto=1
+            break
+        fi
+        if grep -qs -e "autoprueba resize: FIN" -e "Could not find or load main class" -e "se ha cerrado por un error" \
+                -e "GLFW_FORMAT_UNAVAILABLE" -e "suitable pixel format" -e "A fatal error has been detected" \
+                "$OUT/aventura-resize.log" "$DATOS/neo/adventure.log"; then
+            sleep 2
+            break
+        fi
+        # La Aventura (o NeoForge entero, arriba) se ha ido sin decir nada,
+        # sin FIN: no hay a quien esperar.
+        if pgrep -f "$hijo" > /dev/null 2>&1; then
+            hijo_visto=1
+        elif [ "$hijo_visto" = 1 ]; then
+            hijo_muerto=1
+            break
+        fi
+    done
+    # Si se ha cerrado, se mira ANTES de cerrarla nosotros: lo que pase al
+    # matarla no es de la prueba.
+    cerrada=0
+    hs_err="$( { grep -hos '/[^ ]*hs_err_pid[0-9]*\.log' "$OUT/aventura-resize.log" "$DATOS/neo/adventure.log"
+        find "$APP" "${TMPDIR:-/tmp}" /tmp -name 'hs_err_pid*.log' -newer "$marca" 2>/dev/null; } | sort -u)"
+    if [ -n "$hs_err" ] || grep -qs -e "se ha cerrado por un error" -e "A fatal error has been detected" \
+            "$OUT/aventura-resize.log" "$DATOS/neo/adventure.log"; then
+        cerrada=1
+    elif [ "$hijo_muerto" = 1 ] && ! grep -qs "autoprueba resize: FIN" \
+            "$OUT/aventura-resize.log" "$DATOS/neo/adventure.log"; then
+        cerrada=1
+    fi
+    kill "$aventura" 2>/dev/null
+    pkill -f "$APP/" 2>/dev/null || true
+    sleep 10
+    pkill -9 -f "$APP/" 2>/dev/null || true
+    wait "$aventura" 2>/dev/null
+    cp "$DATOS/neo/adventure.log" "$OUT/adventure-resize.log" 2>/dev/null || true
+    grep -hs "autoprueba resize" "$OUT/adventure-resize.log" "$OUT/aventura-resize.log" | tail -20
+    if [ -n "$hs_err" ]; then
+        printf '%s\n' "$hs_err" | while IFS= read -r f; do
+            cp "$f" "$OUT/" 2>/dev/null || true
+        done
+    fi
+    # Sin OpenGL (las Intel de GitHub) no hay ventana que redimensionar: aviso, como en el paso 4.
+    if grep -qs -e "GLFW_FORMAT_UNAVAILABLE" -e "suitable pixel format" \
+            "$OUT/adventure-resize.log" "$OUT/aventura-resize.log"; then
+        echo "::warning::esta maquina no tiene OpenGL: no se ha podido probar la ventana de la Aventura (ver adventure-resize.log)"
+    elif [ "$cerrada" = 1 ]; then
+        echo "::error::la Aventura se ha cerrado sola en la prueba de su ventana (ver adventure-resize.log${hs_err:+ y hs_err_pid*.log})"
+        fallos=$((fallos + 1))
+    elif grep -Eqs "autoprueba resize: [0-9]+ bien, [1-9][0-9]* mal" \
+            "$OUT/adventure-resize.log" "$OUT/aventura-resize.log"; then
+        echo "::error::la Aventura no sigue a su ventana: dialogo que no se ve o no se pulsa (ver adventure-resize.log)"
+        fallos=$((fallos + 1))
+    elif ! grep -qs "autoprueba resize: FIN" "$OUT/adventure-resize.log" "$OUT/aventura-resize.log"; then
+        echo "::warning::la prueba de la ventana de la Aventura no ha llegado al final (ver adventure-resize.log)"
+    fi
+    rm -f "$marca"
+else
+    echo "(solo en CI: crea una partida y pisaria la del jugador)"
 fi
 
 # El registro propio del juego, por si hay que mirar mas.

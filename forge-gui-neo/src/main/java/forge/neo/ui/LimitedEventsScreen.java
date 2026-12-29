@@ -41,6 +41,10 @@ public class LimitedEventsScreen extends BorderPane {
         /** Montar uno nuevo. */
         void create();
 
+        /** El draft del dia ({@link forge.neo.draft.DailyDraft}). */
+        default void daily() {
+        }
+
         void back();
     }
 
@@ -90,6 +94,14 @@ public class LimitedEventsScreen extends BorderPane {
         // Volver, abajo a la derecha y junto a la accion principal: el mismo
         // sitio en todas las pantallas (las notas de diseño, principio 12).
         final HBox footer = new HBox(12, gap, back, create);
+        if (!sealed) {
+            final Button daily = new Button(NeoText.get("draft.daily"));
+            daily.setId("events-daily");
+            daily.getStyleClass().add("btn-secondary");
+            daily.setMinWidth(Region.USE_PREF_SIZE);
+            daily.setOnAction(e -> actions.daily());
+            footer.getChildren().add(0, daily);
+        }
         footer.setAlignment(Pos.CENTER_LEFT);
         footer.getStyleClass().add("home-footer");
         footer.setPadding(new Insets(14, 30, 22, 30));

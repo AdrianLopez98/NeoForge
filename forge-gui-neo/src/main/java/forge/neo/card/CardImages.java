@@ -539,6 +539,24 @@ public final class CardImages {
         // Mirar el disco es I/O: fuera del hilo de interfaz.
         final Runnable job = () -> {
             try {
+                // Las creadas por el jugador: su cara dibujada, que esta con ellas.
+                final forge.neo.custom.CustomCards.Entry created = forge.neo.custom.CustomCards.byImageKey(imageKey);
+                if (created != null) {
+                    final File face = forge.neo.custom.CustomCards.faceFile(created);
+                    if (face.isFile()) {
+                        decode(imageKey, face);
+                    } else {
+                        CustomFace.later(created, f -> {
+                            if (f == null) {
+                                PENDING.remove(imageKey);
+                                NO_IMAGE.add(imageKey);
+                            } else {
+                                LOADERS.submit(() -> decode(imageKey, f));
+                            }
+                        });
+                    }
+                    return;
+                }
                 // Las tuyas primero (pics/own): ganan a todo. Ver OfflineArt.own.
                 final File own = OfflineArt.own(imageKey, false);
                 if (own != null && own.exists()) {
@@ -1223,6 +1241,13 @@ public final class CardImages {
         }
         forgetAndReload(imageKey, back);
         return true;
+    }
+
+    /** Una carta creada por el jugador se acaba de guardar: su cara es otra. */
+    public static void customChanged(final forge.neo.custom.CustomCards.Entry e) {
+        if (e.paper() != null) {
+            forgetAndReload(e.paper().getImageKey(false), CustomFace.save(e));
+        }
     }
 
     /** Olvida lo que se sabia de esa imagen y, si hay fichero, lo vuelve a leer. */
