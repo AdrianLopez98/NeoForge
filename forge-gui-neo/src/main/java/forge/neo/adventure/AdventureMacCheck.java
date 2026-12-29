@@ -23,8 +23,8 @@ import forge.neo.data.DataPlaces;
  * ({@link WindowFit}). Y la quinta, del cierre nativo en {@code glClear} al
  * volver de un duelo (28-12-2026): cuando se da por asentada la ventana del
  * Adventure para volver a dibujar ({@link RenderGuard}), y que sin instalarlo
- * (Windows y Linux) pausar y reanudar en el acto al cerrar desde la mesa
- * (29-12-2026) no hacen nada. Sin motor y sin ventanas.
+ * (Windows y Linux) pausar y reanudar para salir desde la mesa (29-12-2026) no
+ * hacen nada. 37 comprobaciones, sin motor y sin ventanas.
  */
 public final class AdventureMacCheck {
 
@@ -186,16 +186,19 @@ public final class AdventureMacCheck {
         check(!RenderGuard.install(false) && !RenderGuard.installed(), "fuera del Mac no se instala");
         RenderGuard.pause();
         check(!RenderGuard.isPaused(), "sin instalar, pausar no hace nada");
-        check(resumeNowIsQuiet(), "sin instalar, reanudar ya (cerrar desde la mesa) no hace nada");
+        check(resumeForExitIsQuiet(), "sin instalar, reanudar para salir (cerrar desde la mesa) no hace nada");
     }
 
     /**
      * 29-12-2026: la X de nuestra mesa lo llama en todos los sistemas; fuera del
-     * Mac no hay pausa y no puede tocar libGDX (aqui ni siquiera existe).
+     * Mac no hay pausa y no puede tocar libGDX (aqui ni siquiera existe). La
+     * rama del Mac (reanudar solo con la ventana del mapa oculta, y no volver a
+     * pausar despues) necesita ventanas de verdad: solo la cubre la autoprueba
+     * {@code -Dneo.adventure.selftest=closeduel}, lanzada a mano.
      */
-    private static boolean resumeNowIsQuiet() {
+    private static boolean resumeForExitIsQuiet() {
         try {
-            RenderGuard.resumeNow();
+            RenderGuard.resumeForExit();
             return !RenderGuard.isPaused() && RenderGuard.resumes == 0;
         } catch (final RuntimeException e) {
             return false;

@@ -77,6 +77,15 @@ final class RenderGuard {
     static volatile long resumes;
 
     private static volatile boolean paused;
+    /**
+     * Ya se pidio salir desde nuestra ventana ({@link #resumeForExit}): no se
+     * vuelve a pausar nunca (29-12-2026). La despedida de Forge
+     * ({@code ClosingScreen}) solo avanza dibujando; si despues de pedir el
+     * cierre llegaba otro {@link NeoWindow#show} (otra pantalla nuestra), su
+     * pausa la congelaba otra vez y el Adventure no se cerraba. No se quita:
+     * {@code Forge.exit(true)} no pregunta, y tras el el proceso se acaba.
+     */
+    private static volatile boolean closing;
     private static volatile Wrapper guard;
     private static Field field;
     private static Lwjgl3Window window;
@@ -130,13 +139,24 @@ final class RenderGuard {
         return paused;
     }
 
-    /** Desde cualquier hilo: deja de dibujar. Sin instalar, nada. */
+    /**
+     * Desde el hilo de JavaFX ({@link NeoWindow#show}) o el de libGDX: deja de
+     * dibujar. Sin instalar, o tras pedir salir ({@link #closing}), nada. El
+     * cerrojo es con {@link #resumeForExit}: sin el, una pausa que ya habia
+     * mirado {@code closing} podia poner {@code paused} despues de la
+     * reanudacion para salir y congelar la despedida.
+     */
     static void pause() {
         if (guard == null) {
             return;
         }
-        GENERATION.incrementAndGet();
-        paused = true;
+        synchronized (RenderGuard.class) {
+            if (closing) {
+                return;
+            }
+            GENERATION.incrementAndGet();
+            paused = true;
+        }
         if (Thread.currentThread() == gdxThread) {
             swap(true);
         } else {
@@ -162,35 +182,66 @@ final class RenderGuard {
     }
 
     /**
-     * Desde cualquier hilo: vuelve a dibujar YA, sin esperar a que la ventana
-     * se asiente. Sin instalar o sin pausa, nada. Un vigilante de
-     * {@link #resumeWhenSettled} que estuviera mirando se retira.
+     * En el hilo de libGDX, desde la tarea de cierre de nuestra ventana
+     * ({@link NeoWindow#show}), justo antes de {@code Forge.exit}: deja de
+     * pausar para siempre ({@link #closing}) y, si la ventana del mapa esta
+     * oculta, vuelve a dibujar YA. Sin instalar (Windows, Linux), nada.
      *
      * <p>Para cerrar el Adventure desde nuestra mesa o el editor (29-12-2026):
      * {@code Forge.exit} no sale en el acto, pone su {@code ClosingScreen} y el
      * proceso acaba cuando termina su animacion, que solo avanza dentro de
      * {@code Forge.render}. Con la pausa puesta no avanzaba nunca, y el Adventure
-     * seguia abierto hasta volver al mapa. Ver {@link NeoWindow#show}.
+     * seguia abierto hasta volver al mapa.
      *
-     * <p>Forge vuelve a su sitio antes de cualquier fotograma que dibuje: en el
-     * hilo de libGDX, aqui mismo; desde otro hilo, con una tarea, y si antes
-     * llega un fotograma, el envoltorio lo devuelve al empezarlo, como siempre.
-     * No cuenta en {@link #resumes} (que es "primer fotograma tras la pausa,
-     * pasado por el envoltorio"), salvo en ese ultimo caso, que lo cuenta el
-     * envoltorio.
+     * <p>Solo con la ventana del mapa OCULTA: dibujar en ella asi es lo que Forge
+     * hizo siempre. Si ya se ve, el cierre ha coincidido con la vuelta del duelo
+     * ({@link NeoWindow#giveBack} la acaba de ensenyar y quiza redimensionar), y
+     * eso es justo lo que la pausa cubre (el cierre en {@code glClear}): se deja
+     * al vigilante de {@link #resumeWhenSettled}, que ya esta mirando (giveBack
+     * lo arranca en la misma tarea que la ensenya) y la reanuda en 5 s como
+     * mucho. La visibilidad se mira FUERA del cerrojo: con {@code useGlfwAsync}
+     * GLFW puede esperar al hilo principal (el de JavaFX), que puede estar
+     * esperando el cerrojo en {@link #pause}.
+     *
+     * <p>Apunta "cierre pedido desde nuestra ventana" (solo instalado, o sea en
+     * Mac): la autoprueba closeduel lo busca. No cuenta en {@link #resumes}.
+     * {@code -Dneo.adventure.closeResume=false} lo apaga (solo pruebas: closeduel
+     * tiene que fallar sin el).
      */
-    static void resumeNow() {
-        if (guard == null || !paused) {
+    static void resumeForExit() {
+        if (guard == null) {
             return;
         }
-        GENERATION.incrementAndGet();
-        paused = false;
-        if (Thread.currentThread() == gdxThread) {
+        NeoDuelBridge.log("cierre pedido desde nuestra ventana");
+        if ("false".equals(System.getProperty("neo.adventure.closeResume"))) {
+            NeoDuelBridge.log("sin reanudar el dibujo para salir (neo.adventure.closeResume=false)");
+            return;
+        }
+        final boolean visible = mapVisible();
+        synchronized (RenderGuard.class) {
+            closing = true;
+            if (!paused) {
+                return;
+            }
+            if (visible) {
+                NeoDuelBridge.log("la ventana del mapa ya se ve: el dibujo lo reanuda el vigilante");
+                return;
+            }
+            GENERATION.incrementAndGet();
+            paused = false;
             swap(false);
-        } else {
-            Gdx.app.postRunnable(() -> swap(false));
         }
         Gdx.graphics.requestRendering();
+    }
+
+    /** En el hilo de libGDX. Si no se puede mirar, oculta: mejor salir que quedarse abierto. */
+    private static boolean mapVisible() {
+        try {
+            return GLFW.glfwGetWindowAttrib(window.getWindowHandle(), GLFW.GLFW_VISIBLE) == GLFW.GLFW_TRUE;
+        } catch (final Throwable e) {
+            NeoDuelBridge.log("no se pudo mirar si se ve la ventana del mapa: " + e);
+            return false;
+        }
     }
 
     private static void watch(final int gen, final Settle settle) {

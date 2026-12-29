@@ -199,27 +199,33 @@ final class NeoWindow {
             // La X cierra el Adventure entero, igual que la X de su propia ventana
             // (Forge.exit). La partida del Adventure se guarda sola antes de cada
             // duelo; lo que se pierde es el duelo o el mazo a medio editar.
-            // Cmd+Q durante el duelo tambien llega aqui (JavaFX lo convierte en
-            // una peticion de cierre de cada ventana).
+            // Cmd+Q durante el duelo tambien deberia llegar aqui: JavaFX lo
+            // convierte en una peticion de cierre de cada ventana visible
+            // (GlassStage.requestClosingAllWindows); sin probar en este proceso,
+            // 29-12-2026.
             //
-            // Mac, 29-12-2026: primero se vuelve a dibujar (RenderGuard.resumeNow),
-            // y en la misma tarea, para que Forge ya este en su sitio cuando entra
-            // Forge.exit. Forge.exit no sale en el acto: pone su ClosingScreen y el
-            // proceso acaba cuando termina su animacion (medio segundo), que solo
-            // avanza dentro de Forge.render. Con el dibujo en pausa no terminaba
-            // nunca y el Adventure seguia abierto hasta volver al mapa. Dibujar en
-            // la ventana oculta durante esa despedida es lo que Forge hizo
-            // siempre; el riesgo que cubre la pausa es ensenyarla o
-            // redimensionarla al volver (el cierre en glClear), y eso aqui no
-            // pasa: el proceso se acaba. En Windows y Linux resumeNow no hace nada.
-            // -Dneo.adventure.closeResume=false lo apaga (solo pruebas: la
-            // autoprueba closeduel tiene que fallar sin el).
+            // Mac, 29-12-2026: antes de Forge.exit, y en la misma tarea,
+            // RenderGuard.resumeForExit. Forge.exit no sale en el acto: pone su
+            // ClosingScreen y el proceso acaba cuando termina su animacion (medio
+            // segundo), que solo avanza dentro de Forge.render. Con el dibujo en
+            // pausa no terminaba nunca y el Adventure seguia abierto hasta volver
+            // al mapa. Se reanuda en el acto solo con la ventana del mapa oculta
+            // (dibujar en ella asi es lo que Forge hizo siempre); si ya se ve
+            // porque el cierre coincide con la vuelta del duelo, la reanuda el
+            // vigilante de siempre (5 s como mucho). Queda un caso raro: que la
+            // vuelta llegue justo DETRAS del cierre y la ensenye ya dibujando;
+            // dura lo que tarda en acabarse el proceso. En Windows y Linux
+            // resumeForExit no hace nada.
+            //
+            // Con un duelo de verdad hace falta ademas que la transicion "VS" de
+            // Forge no se quede puesta: si lo esta, Forge.exitAnimation se vuelve
+            // sin hacer nada, Forge.exit ya ha marcado exited y los cierres
+            // siguientes se ignoran. Lo arregla el mantenedor aparte; ver la
+            // autoprueba closeduel (SelfTest).
             stage.setOnCloseRequest(ev -> {
                 ev.consume();
                 Gdx.app.postRunnable(() -> {
-                    if (!"false".equals(System.getProperty("neo.adventure.closeResume"))) {
-                        RenderGuard.resumeNow();
-                    }
+                    RenderGuard.resumeForExit();
                     forge.Forge.exit(true);
                 });
             });

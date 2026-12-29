@@ -453,10 +453,15 @@ final class SelfTest {
      * la mesa (o Cmd+Q) la Aventura no se cerraba hasta volver al mapa, porque
      * {@code Forge.exit} espera a la animacion de su {@code ClosingScreen}, que
      * solo avanza dibujando, y durante el duelo el dibujo esta en pausa
-     * ({@link RenderGuard}). Ver {@link RenderGuard#resumeNow}.
+     * ({@link RenderGuard}). Ver {@link RenderGuard#resumeForExit}.
      *
      * <p>Empieza un duelo como {@code duel} pero SIN jugar solo (quita
      * {@code neo.adventure.auto}): espera al jugador y no acaba por su cuenta.
+     * La bandera vuelve a como estaba en cuanto sale la mesa (si no sale, no se
+     * repone): el modo de la mesa
+     * ({@code NeoMatchUI.Mode}) se lee en la misma tarea de JavaFX que la
+     * ensenya ({@code NeoDuelBridge}), asi que ya esta leido. Solo se vuelve a
+     * leer al acabar una partida (seguir un Bo3), y aqui no acaba ninguna.
      * Con la mesa a la vista y el dibujo en pausa, pide el cierre de nuestra
      * ventana como lo pide macOS con la X o Cmd+Q (un
      * {@code WINDOW_CLOSE_REQUEST} en el hilo de JavaFX).
@@ -465,35 +470,52 @@ final class SelfTest {
      * simula el arreglo que prepara el mantenedor para el otro fallo (la
      * pantalla de transicion "VS" de Forge sigue puesta durante nuestro duelo y
      * {@code Forge.exitAnimation} se vuelve sin hacer nada). Cuando ese arreglo
-     * este dentro, esta linea sobra y no hace nada.
+     * este dentro, esta linea sobra y no hace nada. Justo despues se vuelve a
+     * mirar que el dibujo siga en pausa: si no, la prueba no probaria nada.
      *
-     * <p><b>Se pasa si el proceso se acaba</b>: con el cierre bien, despues de
-     * "cierre pedido desde la mesa" no se apunta nada mas, sale el
-     * "ventanas cerradas antes de salir" de {@code MacQuit} y el proceso termina.
-     * Lo mira quien la lanza (que acabo y que no hay ningun [MAL]). Si a los 15 s
-     * sigue vivo: "[MAL] la Aventura sigue abierta". Con el arreglo apagado
+     * <p><b>Se pasa si el proceso se acaba bien</b>, y lo mira quien la lanza:
+     * en el registro, ademas de "cierre pedido desde la mesa" (en cualquier
+     * orden), el
+     * "cierre pedido desde nuestra ventana" de {@link RenderGuard#resumeForExit}
+     * (la tarea de cierre llego al hilo de libGDX) y el
+     * "[neo] ventanas cerradas antes de salir" de {@code MacQuit}; ningun
+     * [MAL]; y ningun {@code hs_err_pid*.log} ni informe de cierre de macOS
+     * (~/Library/Logs/DiagnosticReports) nuevos, porque un cierre nativo
+     * tambien acaba el proceso. Si a los 15 s sigue vivo: "[MAL] la Aventura
+     * sigue abierta". Con el arreglo apagado
      * ({@code -Dneo.adventure.closeResume=false}) eso es lo que tiene que salir.
+     * Tras un [MAL] y el FIN el proceso SIGUE VIVO (la mesa espera al jugador):
+     * quien la lanza tiene que matarlo.
      */
     private static void closeDuel() {
         if (!forge.neo.platform.NeoOs.MAC) {
             NeoDuelBridge.log("autoprueba closeduel: solo en Mac; FIN");
             return;
         }
+        final String auto = System.getProperty("neo.adventure.auto");
         System.clearProperty("neo.adventure.auto");
-        duel(() -> NeoDuelBridge.log("autoprueba closeduel: [MAL] el duelo ha terminado sin pedir el cierre"));
-        final Thread t = new Thread(SelfTest::closeFromTable, "neo-adventure-selftest-closeduel");
+        duel(() -> NeoDuelBridge.log(
+                "autoprueba closeduel: [MAL] el duelo ha terminado (sin auto deberia esperar al jugador)"));
+        final Thread t = new Thread(() -> closeFromTable(auto), "neo-adventure-selftest-closeduel");
         t.setDaemon(true);
         t.start();
     }
 
-    /** Fuera de los hilos de libGDX y JavaFX: la parte de closeduel que espera. */
-    private static void closeFromTable() {
+    /**
+     * Fuera de los hilos de libGDX y JavaFX: la parte de closeduel que espera.
+     * {@code auto}: lo que valia {@code neo.adventure.auto} (null si no estaba).
+     */
+    private static void closeFromTable(final String auto) {
         try {
-            if (!waitForFx(() -> {
+            final boolean table = waitForFx(() -> {
                 final javafx.stage.Stage s = NeoWindow.stage();
                 return s != null && s.isShowing() && NeoWindow.scene() != null
                         && NeoWindow.scene().getRoot() instanceof forge.neo.ui.TableScreen;
-            }, 120000) || !RenderGuard.isPaused()) {
+            }, 120000);
+            if (table && auto != null) {
+                System.setProperty("neo.adventure.auto", auto);
+            }
+            if (!table || !RenderGuard.isPaused()) {
                 NeoDuelBridge.log("autoprueba closeduel: [MAL] la mesa no sale con el dibujo en pausa (pausa "
                         + RenderGuard.isPaused() + ", RenderGuard " + (RenderGuard.installed() ? "puesto" : "SIN INSTALAR")
                         + ")");
@@ -503,6 +525,11 @@ final class SelfTest {
             // Que el motor llegue a esperar al jugador (la mano inicial).
             Thread.sleep(3000);
             onGdx(() -> forge.Forge.clearTransitionScreen(true));
+            if (!RenderGuard.isPaused()) {
+                NeoDuelBridge.log("autoprueba closeduel: [MAL] el dibujo ya no estaba en pausa al pedir el cierre");
+                NeoDuelBridge.log("autoprueba closeduel: FIN");
+                return;
+            }
             javafx.application.Platform.runLater(() -> {
                 final javafx.stage.Stage s = NeoWindow.stage();
                 s.fireEvent(new javafx.stage.WindowEvent(s, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST));
