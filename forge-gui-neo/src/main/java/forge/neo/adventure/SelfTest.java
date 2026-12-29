@@ -423,12 +423,14 @@ final class SelfTest {
     /**
      * {@code -Dneo.adventure.selftest=cmdq}, solo en Mac: el Cmd+Q del mapa
      * ({@link MacQuitMenu}, 29-12-2026). Crea un mundo, entra en el mapa (sin
-     * ninguna ventana de JavaFX a la vista) y hace lo que hace el "Salir" del
-     * menu: el {@code handleQuitAction} de Glass, en el hilo de JavaFX. Bien es
-     * que el proceso se cierre solo ("ventanas cerradas antes de salir"); si a
-     * los 15 s sigue vivo, {@code [MAL]}. Control negativo: lo mismo con
-     * {@code -Dneo.adventure.cmdq=false} (el arreglo sin armar) tiene que dar
-     * {@code [MAL]}, que es lo que pasaba antes.
+     * ninguna ventana de JavaFX a la vista) y pulsa el "Salir" DE VERDAD del menu
+     * de JavaFX: busca el menu de la aplicacion de Glass y llama al
+     * {@code action()} de su "Salir", en el hilo de JavaFX, como hace macOS al
+     * pulsar Cmd+Q. Si no hay menu, {@code [MAL]} (Cmd+Q no haria nada; es lo
+     * que pasaba con un mapa recien abierto). Bien es que el proceso se cierre
+     * solo ("ventanas cerradas antes de salir"); si a los 15 s sigue vivo,
+     * {@code [MAL]}. Control negativo: con {@code -Dneo.adventure.cmdq=false} no
+     * se arma nada (ni menu ni envoltorio) y tiene que dar {@code [MAL]}.
      */
     private static void cmdq() {
         if (!forge.neo.platform.NeoOs.MAC) {
@@ -441,6 +443,11 @@ final class SelfTest {
                 for (int i = 0; i < 120 && (forge.Forge.getCurrentScene() == null || !forge.Forge.safeToClose); i++) {
                     Thread.sleep(1000);
                 }
+                if (forge.Forge.getCurrentScene() == null || !forge.Forge.safeToClose) {
+                    NeoDuelBridge.log("autoprueba cmdq: [MAL] el Adventure no ha terminado de arrancar en 120 s");
+                    NeoDuelBridge.log("autoprueba cmdq: FIN");
+                    return;
+                }
                 Gdx.app.postRunnable(() -> {
                     forge.adventure.world.WorldSave.generateNewWorld("Prueba Cmd+Q", true, 0, 0,
                             forge.card.ColorSet.fromNames("R".toCharArray()),
@@ -450,20 +457,35 @@ final class SelfTest {
                     NeoDuelBridge.log("autoprueba cmdq: en el mapa");
                 });
                 Thread.sleep(5000);
+                final java.util.concurrent.CompletableFuture<Boolean> pressed =
+                        new java.util.concurrent.CompletableFuture<>();
                 javafx.application.Platform.runLater(() -> {
-                    int showing = 0;
-                    for (final javafx.stage.Window w : javafx.stage.Window.getWindows()) {
-                        showing += w.isShowing() ? 1 : 0;
-                    }
-                    NeoDuelBridge.log("autoprueba cmdq: ventanas de JavaFX a la vista: " + showing
-                            + "; escena " + (forge.Forge.getCurrentScene() == null ? "null"
-                            : forge.Forge.getCurrentScene().getClass().getSimpleName()));
-                    if (MacQuitMenu.pressQuitForTest()) {
-                        NeoDuelBridge.log("autoprueba cmdq: Cmd+Q pedido en el mapa");
-                    } else {
-                        NeoDuelBridge.log("autoprueba cmdq: [MAL] no se ha podido pedir el Salir");
+                    try {
+                        int showing = 0;
+                        for (final javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+                            showing += w.isShowing() ? 1 : 0;
+                        }
+                        NeoDuelBridge.log("autoprueba cmdq: ventanas de JavaFX a la vista: " + showing
+                                + "; escena " + (forge.Forge.getCurrentScene() == null ? "null"
+                                : forge.Forge.getCurrentScene().getClass().getSimpleName()));
+                        final String title = MacQuitMenu.quitItemTitleForTest();
+                        if (title == null) {
+                            NeoDuelBridge.log("autoprueba cmdq: [MAL] no hay menu de JavaFX (Cmd+Q no haria nada)");
+                            NeoDuelBridge.log("autoprueba cmdq: FIN");
+                            pressed.complete(false);
+                            return;
+                        }
+                        NeoDuelBridge.log("autoprueba cmdq: pulsando '" + title + "' del menu de JavaFX");
+                        MacQuitMenu.pressQuitForTest();
+                        NeoDuelBridge.log("autoprueba cmdq: Cmd+Q pulsado en el mapa");
+                        pressed.complete(true);
+                    } catch (final Throwable e) {
+                        pressed.completeExceptionally(e);
                     }
                 });
+                if (!pressed.get(15, java.util.concurrent.TimeUnit.SECONDS)) {
+                    return;
+                }
                 Thread.sleep(15000);
                 NeoDuelBridge.log("autoprueba cmdq: [MAL] la Aventura sigue abierta 15 s despues de Cmd+Q");
                 NeoDuelBridge.log("autoprueba cmdq: FIN");

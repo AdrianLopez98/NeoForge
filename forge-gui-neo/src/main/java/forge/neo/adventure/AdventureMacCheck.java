@@ -67,7 +67,10 @@ public final class AdventureMacCheck {
         check(DataPlaces.adventure(root, true, true).equals(shared), "en Mac con perfil: tambien");
     }
 
-    /** El Cmd+Q: en el mapa cierra como el boton rojo; con nuestra ventana, se lo deja a JavaFX. */
+    /**
+     * El Cmd+Q: en el mapa cierra como el boton rojo; con nuestra ventana, se lo
+     * deja a JavaFX; y el "Salir" que pulsa la autoprueba es el de Cmd+Q.
+     */
     private static void quit() {
         System.out.println("  Cmd+Q en la Aventura");
         check(!MacQuitMenu.wanted(false, null), "en Windows y Linux no se arma");
@@ -75,6 +78,9 @@ public final class AdventureMacCheck {
         check(!MacQuitMenu.wanted(true, "false"), "en Mac con " + MacQuitMenu.PROPERTY + "=false, no (el control negativo)");
         check(MacQuitMenu.closesForge(false), "en el mapa (ninguna ventana de JavaFX a la vista): cierra como el boton rojo");
         check(!MacQuitMenu.closesForge(true), "con un duelo o el editor delante: solo lo de JavaFX, para no salir dos veces");
+        check(MacQuitMenu.isQuitShortcut('q', 16), "el Salir del menu de JavaFX se reconoce por Cmd+Q");
+        check(!MacQuitMenu.isQuitShortcut('h', 16) && !MacQuitMenu.isQuitShortcut('q', 0),
+                "y no Cmd+H (Ocultar) ni una Q sin Cmd");
         String missing;
         try {
             missing = MacQuitMenu.missingForTest();
