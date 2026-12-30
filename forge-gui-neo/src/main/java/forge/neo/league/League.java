@@ -32,6 +32,7 @@ import forge.neo.ascent.AscentSeedDeck;
 import forge.neo.ascent.AscentSynergy;
 import forge.neo.deck.AcquiredBook;
 import forge.neo.deck.DeckEditor;
+import forge.neo.deck.SetRotation;
 import forge.neo.draft.NeoSealed;
 import forge.neo.league.LeagueSeason.Fixture;
 import forge.neo.look.NeoLook;
@@ -115,6 +116,8 @@ public final class League {
     private AscentPool pool;
     /** La expansion que entra con la proxima temporada, o vacio ({@link #newSets}). */
     private String nextSet = "";
+    /** Las que has retirado: ni se abren ni se juegan, pero tus cartas suyas siguen aqui ({@link #rotation}). */
+    private final Set<String> retired = new TreeSet<>();
     private boolean bestOfThree;
     private long seed;
 
@@ -463,6 +466,26 @@ public final class League {
     }
 
     /**
+     * De donde se fabrica: las de los sobres y, detras, las de tu liga que no venden
+     * sobres (Discord, 29-12-2026: <i>"I can't seem to craft cards from sets with no
+     * packs, like Final Fantasy Commander"</i>). Se podian elegir y sus cartas no habia
+     * forma de conseguirlas. Las de los sobres van delante: con ellas ya se fabricaba, y
+     * asi cada carta conserva su impresion y lo que costaba.
+     */
+    public List<CardEdition> craftSets() {
+        final Set<CardEdition> out = new java.util.LinkedHashSet<>(boosterSets());
+        final Set<String> codes = pool.isAll() ? null : pool.codes();
+        final List<CardEdition> rest = AscentPool.editions(true, true);
+        java.util.Collections.reverse(rest);
+        for (final CardEdition e : rest) {
+            if (codes == null ? AscentPool.COUNTED.contains(e.getType()) : codes.contains(e.getCode())) {
+                out.add(e);
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    /**
      * Las que se pueden sumar al acabar una temporada, la mas nueva primero (Discord,
      * 29-12-2026: <i>"I find the slowly changing meta fun"</i>). Una por temporada, y si
      * se quiere. Vacia si la liga ya es con todas.
@@ -501,11 +524,109 @@ public final class League {
         final Set<String> codes = new TreeSet<>(pool.codes());
         codes.add(e.getCode());
         pool = AscentPool.sets(codes);
+        // Volver a meter una retirada es esto mismo.
+        retired.remove(e.getCode());
         for (final LeagueRival r : rivals.values()) {
             if (rnd.nextBoolean()) {
                 r.deckPower = -1;
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    //  Retirar expansiones
+    // ------------------------------------------------------------------
+
+    /**
+     * Las que se pueden retirar al acabar la temporada, la que mas cartas tuyas tiene primero. Vacia con todas las
+     * expansiones, o si solo quedaria una: algo hay que abrir.
+     */
+    public List<SetRotation.Option> rotation() {
+        final Set<String> codes = nextCodes(Set.of());
+        return pool.isAll() || step() != Step.SEASON_OVER || codes.size() < 2 ? List.of()
+                : SetRotation.options(craftSets(), cards);
+    }
+
+    /** Las que propone el juego de entre {@link #rotation}. Solo una propuesta: nada sale si no lo dice el jugador. */
+    public Set<String> suggestedRotation() {
+        return SetRotation.suggest(rotation(), r -> rotationProblem(r) == null);
+    }
+
+    /** Por que no se puede empezar la temporada sin esas: la clave del texto, o null si se puede. */
+    public String rotationProblem(final Set<String> retire) {
+        if (retire.isEmpty()) {
+            return null;
+        }
+        final Set<String> codes = nextCodes(retire);
+        if (codes.isEmpty()) {
+            return "rotation.problem.none";
+        }
+        final String p = problem(AscentPool.sets(codes), isCommander());
+        if (p != null) {
+            return p;
+        }
+        final Set<String> all = new TreeSet<>(retired);
+        all.addAll(retire);
+        final List<PaperCard> commanders = new ArrayList<>();
+        final List<PaperCard> spells = new ArrayList<>();
+        for (final Map.Entry<PaperCard, Integer> e : cards) {
+            if (e.getKey().getRules().getType().isLand() || SetRotation.isOut(e.getKey(), codes, all)) {
+                continue;
+            }
+            if (e.getKey().getRules().canBeCommander()) {
+                commanders.add(e.getKey());
+            }
+            for (int i = 0; i < (isCommander() ? 1 : Math.min(4, e.getValue())); i++) {
+                spells.add(e.getKey());
+            }
+        }
+        if (isCommander() && commanders.isEmpty()) {
+            return "rotation.problem.commander";
+        }
+        // Las basicas son gratis y siempre sale un mazo legal, pero uno de tierras no se puede jugar, y hasta que
+        // acabe la temporada no vuelve nada: con lo que quede tiene que haber para uno de verdad.
+        return LeagueDecks.enough(spells, isCommander() ? commanders : null) ? null : "rotation.problem.deck";
+    }
+
+    /** Cuantas cartas de tu mazo se quedarian fuera. */
+    public int rotationLoss(final Set<String> retire) {
+        final Set<String> all = new TreeSet<>(retired);
+        all.addAll(retire);
+        return SetRotation.lost(deck(), nextCodes(retire), all);
+    }
+
+    /** Las de la temporada que viene, con la que entra y sin {@code retire}. */
+    private Set<String> nextCodes(final Set<String> retire) {
+        final Set<String> out = new TreeSet<>(pool.codes());
+        final CardEdition add = nextSet();
+        if (add != null) {
+            out.add(add.getCode());
+        }
+        out.removeAll(retire);
+        return out;
+    }
+
+    /** Las retiradas, por codigo. */
+    public Set<String> retired() {
+        return java.util.Collections.unmodifiableSet(retired);
+    }
+
+    /** Si esa carta es de una retirada y ya no se puede jugar. */
+    public boolean isOut(final PaperCard card) {
+        return !retired.isEmpty() && SetRotation.isOut(card, pool.codes(), retired);
+    }
+
+    private void retire(final Set<String> codes) {
+        codes.retainAll(pool.codes());
+        if (codes.isEmpty()) {
+            return;
+        }
+        final Set<String> left = new TreeSet<>(pool.codes());
+        left.removeAll(codes);
+        pool = AscentPool.sets(left);
+        retired.addAll(codes);
+        // Aqui si, todos: lo retirado no lo juega nadie.
+        rivals.values().forEach(r -> r.deckPower = -1);
     }
 
     public LeagueSeason season() {
@@ -791,9 +912,15 @@ public final class League {
 
     /** Empieza la siguiente temporada: cada uno en su liga nueva, y las IAs con el mazo mejorado. */
     public synchronized void nextSeason() {
+        nextSeason(Set.of());
+    }
+
+    /** Lo mismo, y con ella se retiran esas expansiones ({@link #rotation}); si no se puede, no sale ninguna. */
+    public synchronized void nextSeason(final Set<String> retire) {
         if (step() != Step.SEASON_OVER) {
             return;
         }
+        final Set<String> out = rotationProblem(retire) == null ? new TreeSet<>(retire) : new TreeSet<>();
         final Random rnd = new Random(seed * 31 + seasonNumber);
         final int[][] seats = season.nextSeats();
         final List<LeagueNews> fresh = seasonNews(seats);
@@ -806,6 +933,7 @@ public final class League {
         }
         season = new LeagueSeason(seats, rnd.nextLong());
         addNextSet(rnd);
+        retire(out);
         seasonNumber++;
         day = 0;
         swapped = false;
@@ -1000,7 +1128,7 @@ public final class League {
     String missionSet() {
         final Map<String, Integer> have = new HashMap<>();
         for (final Map.Entry<PaperCard, Integer> e : cards) {
-            if (!e.getKey().getRules().getType().isLand()) {
+            if (!e.getKey().getRules().getType().isLand() && !retired.contains(e.getKey().getEdition())) {
                 have.merge(e.getKey().getEdition(), e.getValue(), Integer::sum);
             }
         }
@@ -1172,16 +1300,27 @@ public final class League {
      */
     public synchronized boolean autoDeck() {
         final Deck now = deck();
-        final List<PaperCard> commanders = now == null ? List.of() : now.getCommanders();
+        final List<PaperCard> can = new ArrayList<>(cards.toFlatList());
+        can.removeIf(this::isOut);
+        List<PaperCard> commanders = now == null ? List.of() : now.getCommanders();
+        if (isCommander() && !commanders.isEmpty() && commanders.stream().anyMatch(this::isOut)) {
+            // Tu comandante se ha ido con su expansion: el que mejor vaya con lo que te queda.
+            final PaperCard other = LeagueDecks.commanderFor(can);
+            commanders = other == null ? List.of() : List.of(other);
+        }
         if (isCommander() && commanders.isEmpty()) {
             return false;
         }
-        final CardPool main = LeagueDecks.build(cards.toFlatList(), LeagueRival.Style.BALANCED,
+        final CardPool main = LeagueDecks.build(can, LeagueRival.Style.BALANCED,
                 isCommander() ? commanders : null, new Random(1));
         if (main == null) {
             return false;
         }
         final Deck d = now == null ? new Deck(forge.neo.NeoText.get("league.deck.first")) : new Deck(now, now.getName());
+        if (isCommander()) {
+            d.getOrCreate(DeckSection.Commander).clear();
+            commanders.forEach(c -> d.get(DeckSection.Commander).add(c));
+        }
         d.getMain().clear();
         d.getMain().addAll(main);
         if (d.has(DeckSection.Sideboard)) {
@@ -1208,6 +1347,7 @@ public final class League {
         m.put("format", format.name());
         m.put("pool", pool.serialize());
         m.put("nextSet", nextSet);
+        m.put("retired", String.join(",", retired));
         m.put("bestOfThree", String.valueOf(bestOfThree));
         m.put("seed", String.valueOf(seed));
         m.put("season", String.valueOf(seasonNumber));
@@ -1290,6 +1430,11 @@ public final class League {
         format = NeoFormat.valueOf(m.get("format"));
         pool = AscentPool.parse(m.get("pool"));
         nextSet = m.getOrDefault("nextSet", "");
+        for (final String c : m.getOrDefault("retired", "").split(",")) {
+            if (!c.isEmpty()) {
+                retired.add(c);
+            }
+        }
         bestOfThree = Boolean.parseBoolean(m.get("bestOfThree"));
         seed = Long.parseLong(m.get("seed"));
         seasonNumber = Integer.parseInt(m.get("season"));

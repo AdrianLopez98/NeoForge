@@ -1276,6 +1276,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
         } else if (args.contains("--quest")) {
             // El cuartel general de la aventura, sin pasar por el menu.
             questApp.showQuest();
+            // -Dneo.quest.rotation: la ventana de retirar expansiones, como cuando los rivales suben de nivel.
+            // Con -Dneo.quest.rotation=new monta antes una Quest de tres expansiones (y -Dneo.dataDir: la crea).
+            if (System.getProperty("neo.quest.rotation") != null) {
+                questApp.mockRotation();
+            }
         } else if (args.contains("--online")) {
             // Crear o unirse, sin pasar por el menu.
             net.showOnline();
@@ -1932,6 +1937,19 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                             break;
                         }
                     }
+                }
+                // -Dneo.zoneTest.rival=N: la del rival, tras ensenyarte N cartas de su mano.
+                final int seen = Integer.getInteger("neo.zoneTest.rival", -1);
+                if (seen >= 0 && ui != null) {
+                    owner = table.getOpponentBar().getPlayer();
+                    final List<CardView> first = new ArrayList<>();
+                    for (final CardView c : owner.getCards(forge.game.zone.ZoneType.Hand)) {
+                        if (first.size() < seen) {
+                            first.add(c);
+                        }
+                    }
+                    ui.showRevealedCards(first);
+                    ui.hideRevealedCards();
                 }
                 table.showZone(owner, forge.game.zone.ZoneType.smartValueOf(zoneName));
             });
@@ -3862,6 +3880,13 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 final forge.neo.match.NeoMatchUI ui = binder.getMatchUi();
                 final forge.interfaces.IGameController c = ui == null ? null : ui.getGameController();
                 return c == null ? null : c.cheat();
+            }
+
+            @Override
+            public void showRemaining() {
+                if (binder != null && binder == casualBinder) {
+                    forge.neo.match.RemainingCards.show(binder.getMatchUi());
+                }
             }
 
             @Override

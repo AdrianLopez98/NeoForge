@@ -66,6 +66,11 @@ public final class StackGroups {
 
     /** El stack en tramos, de arriba abajo. Vacio si no hay nada. */
     public static List<Run> runs(final Iterable<StackItemView> stack) {
+        return runs(stack, java.util.Collections.emptyMap());
+    }
+
+    /** @param amounts la cantidad de cada disparo ({@link StackAmounts}): con otra, no son iguales */
+    public static List<Run> runs(final Iterable<StackItemView> stack, final java.util.Map<Integer, Integer> amounts) {
         final List<Run> out = new ArrayList<>();
         if (stack == null) {
             return out;
@@ -79,7 +84,7 @@ public final class StackGroups {
                 i++;
                 continue;
             }
-            if (first != null && same(first, item)) {
+            if (first != null && same(first, item) && sameAmount(first, item, amounts)) {
                 count++;
             } else {
                 if (first != null) {
@@ -99,6 +104,11 @@ public final class StackGroups {
 
     /** Cuantas iguales hay arriba del todo: 0 con el stack vacio. */
     public static int topRun(final Iterable<StackItemView> stack) {
+        return topRun(stack, java.util.Collections.emptyMap());
+    }
+
+    /** Lo mismo, separando los de otra cantidad ({@link StackAmounts}). */
+    public static int topRun(final Iterable<StackItemView> stack, final java.util.Map<Integer, Integer> amounts) {
         if (stack == null) {
             return 0;
         }
@@ -113,12 +123,17 @@ public final class StackGroups {
         int n = 1;
         while (it.hasNext()) {
             final StackItemView next = it.next();
-            if (next == null || !same(top, next)) {
+            if (next == null || !same(top, next) || !sameAmount(top, next, amounts)) {
                 break;
             }
             n++;
         }
         return n;
+    }
+
+    private static boolean sameAmount(final StackItemView a, final StackItemView b,
+                                      final java.util.Map<Integer, Integer> amounts) {
+        return Objects.equals(amounts.get(a.getId()), amounts.get(b.getId()));
     }
 
     /** Si dos entradas no se distinguen en nada que se vea. */

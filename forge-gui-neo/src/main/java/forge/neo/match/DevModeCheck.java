@@ -36,14 +36,14 @@ public final class DevModeCheck {
                 "turn=3", "activeplayer=human", "activephase=MAIN1",
                 "humanlife=20", "ailife=20",
                 "humanbattlefield=Plains|Set:M21|Tapped;Plains|Set:M21|Tapped;Grizzly Bears|Set:8ED|Tapped",
-                "humanhand=", "humanlibrary=Plains|Set:M21;Plains|Set:M21;Plains|Set:M21",
-                "humangraveyard=", "humanexile=", "humancommand=",
+                "humanhand=", "humanlibrary=Plains|Set:M21;Shock|Set:M21;Air Elemental|Set:M20;Plains|Set:M21;Shock|Set:M21",
+                "humangraveyard=", "humanexile=Grizzly Bears|Set:8ED;Raging Goblin|Set:M10", "humancommand=",
                 "aibattlefield=Mountain|Set:M21",
                 "aihand=", "ailibrary=Island|Set:M21;Island|Set:M21;Island|Set:M21",
                 "aigraveyard=", "aiexile=", "aicommand="), List.of());
         NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()), NeoMatchUI.Mode.AUTO_PLAY, 60, null,
                 false, gui -> {
-                    gui.setAutoPlayHold(() -> results.size() < 3 && notes.isEmpty());
+                    gui.setAutoPlayHold(() -> results.size() < 5 && notes.isEmpty());
                     final Thread t = new Thread(() -> {
                         try {
                             Game game = null;
@@ -83,6 +83,29 @@ public final class DevModeCheck {
                                 tapped += c.isTapped() ? 1 : 0;
                             }
                             results.add(ok(untapBack, "Enderezar permanentes: vuelve (giradas ahora: " + tapped + ")"));
+
+                            // 4. Lo que queda por ver: por tipo y nombre, no en el orden de
+                            // la biblioteca. La exiliada boca abajo que no puedes mirar,
+                            // mezclada; la que esta boca arriba, no.
+                            for (final Card c : me.getCardsIn(ZoneType.Exile)) {
+                                if (c.getName().equals("Grizzly Bears")) {
+                                    c.turnFaceDown(true);
+                                }
+                            }
+                            final List<String> real = new ArrayList<>();
+                            me.getCardsIn(ZoneType.Library).forEach(c -> real.add(c.getName()));
+                            final List<String> left = new ArrayList<>();
+                            RemainingCards.of(me.getView()).forEach(c -> left.add(c.getCurrentState().getName()));
+                            // Se espera lo que hay de verdad (al empezar se roba alguna).
+                            final List<String> want = new ArrayList<>(real);
+                            want.removeIf("Plains"::equals);
+                            want.add("Grizzly Bears");
+                            Collections.sort(want);
+                            real.stream().filter("Plains"::equals).forEach(want::add);
+                            results.add(ok(real.size() >= 3 && left.equals(want), "Cartas por ver: " + left + " (biblioteca: " + real + ")"));
+
+                            // 5. Y la lista en pantalla vuelve.
+                            results.add(ok(runOff(() -> RemainingCards.show(gui)), "Cartas por ver: vuelve"));
                         } catch (final InterruptedException e) {
                             Thread.currentThread().interrupt();
                         } catch (final RuntimeException e) {
@@ -103,9 +126,9 @@ public final class DevModeCheck {
         }
         notes.forEach(n -> System.out.println("  - " + n));
         bad += notes.size();
-        if (results.size() < 3) {
+        if (results.size() < 5) {
             bad++;
-            System.out.println("  - solo " + results.size() + " de 3 pasos");
+            System.out.println("  - solo " + results.size() + " de 5 pasos");
         }
         System.out.println();
         System.out.println("  " + (results.size() - Math.min(bad, results.size())) + " bien, " + bad + " mal");

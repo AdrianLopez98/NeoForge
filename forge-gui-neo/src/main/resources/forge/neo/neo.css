@@ -4854,7 +4854,7 @@
 
 /* La casilla de "Incluir la musica importada" (Ajustes -> Tus datos): el
    check-box de fabrica pinta su texto casi negro sobre el panel oscuro. */
-.settings .check-box { -fx-text-fill: -neo-text; }
+.settings .check-box, #my-horde-editor .check-box, #set-rotation .check-box { -fx-text-fill: -neo-text; }
 .settings .check-box:disabled { -fx-opacity: 0.5; }
 
 /* ---- Hot seat: la cortina al pasar el aparato (TableScreen.showCurtain) ---- */
@@ -5564,6 +5564,8 @@
 .custom-mana { -fx-background-color: transparent; -fx-padding: 3; -fx-cursor: hand; -fx-background-radius: 20; }
 .custom-mana:hover { -fx-background-color: -neo-panel-hi; }
 .custom-script { -fx-font-family: "Consolas", "Menlo", "monospace"; -fx-control-inner-background: #10141a; -fx-text-fill: -neo-text; -fx-background-color: -neo-line, #10141a; -fx-highlight-fill: -neo-accent; }
+.custom-code { -fx-font-family: "Consolas", "Menlo", "monospace"; -fx-text-fill: -neo-accent; -fx-font-size: 0.92em; }
+.custom-guide-title { -fx-text-fill: -neo-text; -fx-font-weight: bold; -fx-font-size: 1.1em; }
 .custom-ok { -fx-text-fill: -neo-valid; -fx-font-weight: bold; }
 .custom-error { -fx-text-fill: -neo-danger; -fx-font-weight: bold; }
 .custom-problem { -fx-text-fill: -neo-text; }

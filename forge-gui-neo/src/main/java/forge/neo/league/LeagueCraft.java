@@ -114,8 +114,8 @@ public final class LeagueCraft {
     }
 
     /**
-     * Las cartas que se pueden fabricar: una por nombre, de las expansiones de tu
-     * liga, con la impresion mas nueva de ellas.
+     * Las cartas que se pueden fabricar: una por nombre, de las expansiones de tu liga
+     * tengan sobres o no ({@link League#craftSets}), con la impresion mas nueva de ellas.
      */
     public static List<PaperCard> craftable(final League l, final String text, final Predicate<PaperCard> filter) {
         final String q = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
@@ -162,12 +162,17 @@ public final class LeagueCraft {
         }
         final Set<String> seen = new HashSet<>();
         final List<PaperCard> out = new ArrayList<>();
-        for (final CardEdition e : l.boosterSets()) {
+        for (final CardEdition e : l.craftSets()) {
             for (final CardEdition.EditionEntry in : e.getObtainableCards()) {
                 if (!seen.add(in.name())) {
                     continue;
                 }
-                final PaperCard c = FModel.getMagicDb().getCommonCards().getCard(in.name(), e.getCode());
+                // La primera del fichero, que es la normal. Sin pedirla, el motor da la primera
+                // CON LA IMAGEN YA BAJADA, y salian sin marco o de ficha de coleccion.
+                PaperCard c = FModel.getMagicDb().getCommonCards().getCard(in.name(), e.getCode(), 1);
+                if (c == null) {
+                    c = FModel.getMagicDb().getCommonCards().getCard(in.name(), e.getCode());
+                }
                 if (c != null && c.getEdition().equals(e.getCode()) && !DeckEditor.isFreeBasic(c)
                         && !c.getName().startsWith("A-") && !AscentPool.isAnte(c)) {
                     out.add(c);
@@ -180,6 +185,43 @@ public final class LeagueCraft {
         cached = out;
         cachedFor = key;
         return out;
+    }
+
+    /**
+     * Las impresiones entre las que se elige al fabricar (Discord, 30-12-2026): las de las
+     * expansiones de tu liga, en el orden de {@link League#craftSets}, y dentro de cada una
+     * la normal delante. La primera es la que sale en {@link #craftable}. El precio es el de
+     * la rareza de la que elijas: cobrar la de otra daria polvo al deshacerla.
+     */
+    public static List<PaperCard> printings(final League l, final PaperCard card) {
+        final List<PaperCard> out = new ArrayList<>();
+        final List<PaperCard> known = FModel.getMagicDb().getCommonCards().getAllCards(card.getName(),
+                c -> c.getName().equals(card.getName()));
+        for (final CardEdition e : l.craftSets()) {
+            final Set<String> numbers = new HashSet<>();
+            known.stream().filter(c -> c.getEdition().equals(e.getCode()))
+                    .sorted(java.util.Comparator.comparingInt(PaperCard::getArtIndex)).forEach(c -> {
+                        if (numbers.isEmpty()) {
+                            // Las conjuradas de Arena estan en la expansion, pero no se consiguen.
+                            e.getObtainableCards().stream().filter(in -> in.name().equals(c.getName()))
+                                    .forEach(in -> numbers.add(String.valueOf(in.collectorNumber())));
+                        }
+                        if (numbers.contains(String.valueOf(c.getCollectorNumber()))) {
+                            out.add(c);
+                        }
+                    });
+        }
+        if (!out.contains(card)) {
+            out.add(0, card);
+        }
+        return out;
+    }
+
+    /** Cual es, en corto: {@code FDN #123 (2 / 5)}. */
+    public static String printingLabel(final List<PaperCard> all, final PaperCard c) {
+        final String n = c.getCollectorNumber();
+        return c.getEdition() + (n == null || n.isEmpty() || PaperCard.NO_COLLECTOR_NUMBER.equals(n) ? "" : " #" + n)
+                + "  (" + (all.indexOf(c) + 1) + " / " + all.size() + ")";
     }
 
     /** Fabrica una. Devuelve las misiones que se completan, o null si no te llega el polvo. */

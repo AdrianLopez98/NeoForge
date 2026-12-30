@@ -267,6 +267,7 @@ public final class LibraryCheck {
                 !SearchTerms.allInTyped(SearchTerms.parse("t:shrine"), new String[] {"artifact"},
                         "shrine of burning rage", "artifact"));
 
+        artists(lib);
         artPolicy();
 
         System.out.println();
@@ -283,6 +284,46 @@ public final class LibraryCheck {
      * Va la ULTIMA: recalcula el indice entero, y con las reliquias ya
      * registradas las mete en el (lo aguantan los filtros, ver AscentRelics).
      */
+    /** a: busca por ilustrador, en cualquier impresion, y ensenya la suya (Discord, 30-12-2026). */
+    private static void artists(final CardLibrary lib) {
+        final CardLibrary.Query q = new CardLibrary.Query();
+        q.text = "a:guay";
+        final long t0 = System.nanoTime();
+        final List<PaperCard> guay = lib.find(q);
+        final long ms = (System.nanoTime() - t0) / 1_000_000;
+        check("a:guay encuentra " + guay.size() + " cartas, y todas con un arte suyo",
+                guay.size() > 100 && guay.stream().allMatch(c -> c.getArtist().toLowerCase(java.util.Locale.ROOT).contains("guay")));
+        check("en " + ms + " ms", ms < 1500);
+        q.text = "a:\"rebecca guay\" t:enchantment";
+        final List<PaperCard> both = lib.find(q);
+        check("con comillas y con t: (" + both.size() + ")", !both.isEmpty() && both.size() < guay.size()
+                && both.stream().allMatch(c -> c.getRules().getType().isEnchantment()));
+        q.text = "a:";
+        check("\"a:\" a medio escribir no vacia el catalogo", lib.find(q).size() == lib.size());
+        q.text = "a:loic";
+        check("sin acentos: loic encuentra a Loïc Canavaggia", lib.find(q).stream()
+                .anyMatch(c -> c.getArtist().startsWith("Loïc")));
+        q.text = "a:guay";
+        q.setCode = "MMQ";
+        final List<PaperCard> mmq = lib.find(q);
+        check("con expansion, solo sus artes de ahi (" + mmq.size() + ")", !mmq.isEmpty()
+                && mmq.stream().allMatch(c -> c.getEdition().equals("MMQ") && c.getArtist().contains("Guay")));
+
+        // En el editor: libre, ensenya el arte pedido; en una coleccion, solo lo que tienes.
+        final DeckEditor free = new DeckEditor(forge.neo.match.NeoFormat.COMMANDER, new forge.deck.Deck("prueba-artista"));
+        final PaperCard want = guay.get(0);
+        check("en el editor sale el mismo arte", free.find("a:guay", false, null, 5000, false).cards
+                .stream().anyMatch(c -> c.getName().equals(want.getName()) && c.getArtist().contains("Guay")));
+        final PaperCard notHers = FModel.getMagicDb().getCommonCards().getAllCards(want.getRules()).stream()
+                .filter(c -> !c.getArtist().contains("Guay")).findFirst().orElse(null);
+        final CardIndex mine = notHers == null ? null : CardIndex.of(List.of(notHers));
+        check("en una lista propia (Quest), la impresion que tienes manda",
+                CardLibrary.ofArtists(want, "a:guay") && (notHers == null || !CardLibrary.ofArtists(notHers, "a:guay"))
+                        && CardLibrary.ofArtists(want, "dragon"));
+        check("y con otra impresion en tu coleccion, no te ofrece la suya", mine == null
+                || mine.forArtists(notHers, CardIndex.artistsIn("a:guay"), false, null) == null);
+    }
+
     private static void artPolicy() {
         final forge.card.CardDb db = forge.model.FModel.getMagicDb().getCommonCards();
 

@@ -311,7 +311,15 @@ public class ZoneViewer extends VBox {
 
         // Lo que no puedes ver se cuenta, no se ensenya. Ocultarlo del todo
         // seria mentir sobre el tamano de la zona.
-        if (hidden > 0) {
+        if (hidden > 0 && zone == ZoneType.Hand) {
+            // Una mano se ensenya como una mano: una funda por carta, y siempre
+            // detras de las vistas, que su orden no diga cual robo despues.
+            for (int i = 0; i < hidden; i++) {
+                final Region back = cardBack(cardWidth);
+                backs.add(back);
+                grid.getChildren().add(back);
+            }
+        } else if (hidden > 0) {
             grid.getChildren().add(hiddenPile(hidden, cardWidth));
         }
 
@@ -386,6 +394,35 @@ public class ZoneViewer extends VBox {
             return NeoText.get("zoneViewer.allHidden", total);
         }
         return NeoText.get("zoneViewer.someHidden", total, hidden);
+    }
+
+    /** Las cartas tapadas de una mano, para {@link #withSleeve}. */
+    private final List<Region> backs = new java.util.ArrayList<>();
+
+    /** La funda de ese jugador en las cartas tapadas de su mano. Null = el dorso liso. */
+    public ZoneViewer withSleeve(final javafx.scene.image.Image sleeve) {
+        if (sleeve == null) {
+            return this;
+        }
+        for (final Region back : backs) {
+            final javafx.scene.shape.Rectangle r = new javafx.scene.shape.Rectangle(
+                    back.getPrefWidth(), back.getPrefHeight());
+            r.setArcWidth(back.getPrefWidth() * 0.09);
+            r.setArcHeight(back.getPrefWidth() * 0.09);
+            // Atada a la escena: la imagen es compartida (ver SceneFill).
+            SceneFill.set(r, new javafx.scene.paint.ImagePattern(sleeve, 0, 0, 1, 1, true));
+            ((javafx.scene.layout.StackPane) back).getChildren().setAll(r);
+        }
+        return this;
+    }
+
+    private static Region cardBack(final double cardWidth) {
+        final javafx.scene.layout.StackPane back = new javafx.scene.layout.StackPane();
+        back.getStyleClass().add("zone-hidden");
+        back.setPrefSize(cardWidth, cardWidth * CardNode.ASPECT);
+        back.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        back.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        return back;
     }
 
     /** El monton de cartas cuya cara no puedes ver. */

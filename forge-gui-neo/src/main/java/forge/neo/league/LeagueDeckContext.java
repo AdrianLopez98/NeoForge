@@ -33,6 +33,10 @@ public final class LeagueDeckContext implements DeckContext {
         this.league = league;
         final Map<String, PaperCard> unique = new HashMap<>();
         for (final Map.Entry<PaperCard, Integer> e : league.cards()) {
+            // Las de una expansion retirada siguen siendo tuyas, pero no se juegan: fuera del catalogo.
+            if (league.isOut(e.getKey())) {
+                continue;
+            }
             final String k = key(e.getKey());
             owned.merge(k, e.getValue(), Integer::sum);
             unique.putIfAbsent(k, e.getKey());
@@ -86,6 +90,9 @@ public final class LeagueDeckContext implements DeckContext {
         final Map<String, Integer> used = new HashMap<>();
         for (final Map.Entry<DeckSection, CardPool> s : deck) {
             for (final Map.Entry<PaperCard, Integer> e : s.getValue()) {
+                if (league.isOut(e.getKey())) {
+                    return NeoText.get("rotation.card", forge.util.CardTranslation.getTranslatedName(e.getKey().getName()));
+                }
                 final int n = used.merge(key(e.getKey()), e.getValue(), Integer::sum);
                 if (n > owned(e.getKey())) {
                     return NeoText.get("league.deck.missing", forge.util.CardTranslation.getTranslatedName(e.getKey().getName()));

@@ -109,6 +109,7 @@ public class QuestScreen extends StackPane {
      * encima de si misma.
      */
     private final Overlay overlay = new Overlay();
+    private final Actions actions;
     /**
      * La carta del comandante rival, como parte de la de la mesa. 0,88 y no
      * 0,95 desde que Volver bajo a su barra (principio 12): con 0,95 el boton
@@ -136,6 +137,7 @@ public class QuestScreen extends StackPane {
     private double shownWidth;
 
     public QuestScreen(final double cardWidth, final Actions actions) {
+        this.actions = actions;
         this.cardWidth = cardWidth;
         getStyleClass().addAll("table-root", "quest");
 
@@ -254,6 +256,9 @@ public class QuestScreen extends StackPane {
         }
         if (forge.neo.quest.NeoQuestUnlock.available()) {
             content.getChildren().add(unlock(actions));
+        }
+        if (forge.neo.quest.NeoQuestRotation.available()) {
+            content.getChildren().add(rotation(actions));
         }
         content.getChildren().addAll(
                 challenges(actions),
@@ -898,6 +903,71 @@ public class QuestScreen extends StackPane {
         row.getStyleClass().add("stat-tile");
         row.setPadding(new Insets(12, 18, 12, 18));
         return new VBox(6, caption, row);
+    }
+
+    /** RETIRAR EXPANSIONES (Discord, 30-12-2026), y devolverlas. Ver {@link forge.neo.quest.NeoQuestRotation}. */
+    private Region rotation(final Actions actions) {
+        final Label caption = new Label(NeoText.get("rotation.caption"));
+        caption.getStyleClass().add("caption");
+        final Label text = new Label(NeoText.get("rotation.now", forge.neo.quest.NeoQuestRotation.options().size(),
+                forge.neo.quest.NeoQuestRotation.retired().size()));
+        text.getStyleClass().add("home-subtitle");
+        text.setWrapText(true);
+        final Button go = new Button(NeoText.get("rotation.title"));
+        go.setId("quest-rotation");
+        go.getStyleClass().add("btn-secondary");
+        go.setMinWidth(Region.USE_PREF_SIZE);
+        go.setOnAction(e -> showRotation(actions, false));
+        final Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        final HBox row = new HBox(14, text, gap, go);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("stat-tile");
+        row.setPadding(new Insets(12, 18, 12, 18));
+        return new VBox(6, caption, row);
+    }
+
+    /** Para la captura. */
+    public Actions actions() {
+        return actions;
+    }
+
+    /** La propuesta de cuando los rivales suben de nivel, si toca y no hay otra cosa delante. */
+    public void suggestRotation() {
+        if (!overlay.isVisible() && forge.neo.quest.NeoQuestRotation.due()) {
+            showRotation(actions, true);
+        }
+    }
+
+    /**
+     * @param risen la propuesta de cuando los rivales suben de nivel, con unas ya marcadas; si no, la abre el
+     *              jugador y no trae nada marcado
+     */
+    public void showRotation(final Actions actions, final boolean risen) {
+        final Runnable done = () -> {
+            // Se haya dicho lo que se haya dicho: por esta subida ya no se vuelve a preguntar.
+            if (risen) {
+                forge.neo.quest.NeoQuestRotation.asked();
+            }
+            overlay.hide();
+            actions.refresh();
+        };
+        final Runnable keep = risen ? done : overlay::hide;
+        overlay.setOnBackgroundClick(keep);
+        final java.util.Set<String> marked = risen ? forge.neo.quest.NeoQuestRotation.suggested() : java.util.Set.of();
+        overlay.show(new SetRotationDialog(
+                risen ? NeoText.get("rotation.quest.up", forge.neo.quest.NeoQuest.tierLabel(),
+                        forge.neo.deck.SetRotation.markedNote(marked)) : NeoText.get("rotation.quest"),
+                forge.neo.quest.NeoQuestRotation.options(),
+                marked,
+                forge.neo.quest.NeoQuestRotation::problem, forge.neo.quest.NeoQuestRotation::lost,
+                forge.neo.quest.NeoQuestRotation.retiredSets(), code -> {
+                    forge.neo.quest.NeoQuestRotation.restore(code);
+                    done.run();
+                }, heightProperty(), out -> {
+                    forge.neo.quest.NeoQuestRotation.retire(out);
+                    done.run();
+                }, keep));
     }
 
     /** La vitrina: ver {@link QuestTrophyCase}. */

@@ -195,6 +195,8 @@ public class LobbyScreen extends BorderPane
     private final Label hordeSummary = new Label();
     private final Label hordeSeats = new Label();
     private final HBox hordeOptions = new HBox(10);
+    /** Las del desplegable, en su orden: sin la de "al azar", que es la primera. */
+    private final java.util.List<forge.neo.horde.Horde> hordeChoices = new ArrayList<>();
     private final javafx.scene.control.ComboBox<String> hordePick = new javafx.scene.control.ComboBox<>();
     private final javafx.scene.control.ComboBox<String> hordeLevel = new javafx.scene.control.ComboBox<>();
     private final javafx.scene.control.ComboBox<String> hordeSize = new javafx.scene.control.ComboBox<>();
@@ -678,8 +680,11 @@ public class LobbyScreen extends BorderPane
             picks.getChildren().add(b);
         }
         hordePick.getItems().add(NeoText.get("lobby.horde.random"));
-        for (final forge.neo.horde.Horde h : forge.neo.horde.Horde.everything()) {
-            hordePick.getItems().add(NeoText.get("horde.name." + h.getId()));
+        // Detras, las tuyas: la partida la monta el anfitrion, asi que tus amigos no las necesitan.
+        hordeChoices.addAll(forge.neo.horde.Horde.everything());
+        hordeChoices.addAll(forge.neo.horde.MyHordes.online());
+        for (final forge.neo.horde.Horde h : hordeChoices) {
+            hordePick.getItems().add(h.getName());
         }
         for (final forge.neo.horde.HordeBattle.Level v : forge.neo.horde.HordeBattle.Level.values()) {
             hordeLevel.getItems().add(NeoText.get("horde.level." + v.name(), v.setupTurns));
@@ -705,7 +710,7 @@ public class LobbyScreen extends BorderPane
                 final int pick = hordePick.getSelectionModel().getSelectedIndex();
                 final forge.neo.net.NetHorde next = now
                         .withHorde(pick <= 0 ? forge.neo.net.NetHorde.RANDOM
-                                : forge.neo.horde.Horde.everything().get(pick - 1).getId())
+                                : hordeChoices.get(pick - 1).getId())
                         .withLevel(forge.neo.horde.HordeBattle.Level.values()[
                                 Math.max(0, hordeLevel.getSelectionModel().getSelectedIndex())])
                         .withSize(forge.neo.horde.HordeBattle.Size.values()[
@@ -770,7 +775,7 @@ public class LobbyScreen extends BorderPane
                 final forge.neo.horde.Horde picked = forge.neo.net.NetHorde.RANDOM.equals(h.horde)
                         ? null : forge.neo.horde.Horde.byId(h.horde);
                 hordePick.getSelectionModel().select(picked == null ? 0
-                        : forge.neo.horde.Horde.everything().indexOf(picked) + 1);
+                        : hordeChoices.indexOf(picked) + 1);
                 hordeLevel.getSelectionModel().select(h.level.ordinal());
                 hordeSize.getSelectionModel().select(h.size.ordinal());
                 hordeLife.getSelectionModel().select(h.life.ordinal());

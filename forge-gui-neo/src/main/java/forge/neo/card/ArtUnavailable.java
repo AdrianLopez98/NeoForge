@@ -54,6 +54,14 @@ public final class ArtUnavailable {
     /** Cuanto vale un "no esta". */
     static final int DAYS = 30;
 
+    /**
+     * Mas apuntadas que estas no son huecos de Scryfall (unas 740 en los
+     * 95.000): es la lista que dejaba, hasta la 1.0.85, una descarga entera que
+     * no se pudo guardar. Se tira, o esas cartas no se vuelven a pedir en
+     * {@value #DAYS} dias.
+     */
+    private static final int TOO_MANY = 5000;
+
     private ArtUnavailable() {
     }
 
@@ -99,6 +107,10 @@ public final class ArtUnavailable {
         } catch (final IOException e) {
             System.err.println("[arte] no se pudo leer " + f + ": " + e);
         }
+        if (out.size() > TOO_MANY) {
+            System.out.println("[arte] " + out.size() + " apuntadas son demasiadas: se empieza la lista de nuevo");
+            out.clear();
+        }
         return out;
     }
 
@@ -126,10 +138,42 @@ public final class ArtUnavailable {
     public static final class Result {
         public final int noted;
         public final int unchecked;
+        /** No faltaba la imagen, faltaba donde guardarla: ver {@link #canSave}. */
+        public final boolean unsaved;
 
         Result(final int noted, final int unchecked) {
+            this(noted, unchecked, false);
+        }
+
+        Result(final int noted, final int unchecked, final boolean unsaved) {
             this.noted = noted;
             this.unchecked = unchecked;
+            this.unsaved = unsaved;
+        }
+    }
+
+    /**
+     * Si se puede escribir donde iba esta imagen: se guarda y se borra un
+     * fichero de 2 MB (lo que pesa una carta en maxima). Escribir de verdad y
+     * no {@code canWrite()} ni el hueco libre, que no saben de cuotas ni de un
+     * disco montado de solo lectura. Vale con su carpeta o la de encima: un
+     * nombre raro no es un disco lleno.
+     */
+    static boolean canSave(final File image) {
+        final File dir = image.getParentFile();
+        return dir == null || probe(dir) || dir.getParentFile() != null && probe(dir.getParentFile());
+    }
+
+    private static boolean probe(final File dir) {
+        final File f = new File(dir, "neoforge-test.tmp");
+        try {
+            Files.createDirectories(dir.toPath());
+            Files.write(f.toPath(), new byte[2 << 20]);
+            return true;
+        } catch (final IOException | RuntimeException e) {
+            return false;
+        } finally {
+            f.delete();
         }
     }
 
@@ -271,6 +315,16 @@ public final class ArtUnavailable {
         }
         if (added > 0) {
             write(all);
+        }
+        // Discord, 30-12-2026 (SteamOS, calidad maxima): "You have everything
+        // available to download" con la carpeta vacia. Sin sitio donde guardar
+        // fallan todas, el servidor contesta que estan, y se apuntaban como no
+        // disponibles. Antes de preguntar por ninguna: si no se puede escribir,
+        // no se apunta nada y la pantalla lo dice.
+        if (!tail.isEmpty() && !canSave(new File(tail.get(0).getKey()))) {
+            System.out.println("[arte] no se puede guardar en " + new File(tail.get(0).getKey()).getParent()
+                    + ": " + tail.size() + " sin bajar");
+            return new Result(added, tail.size(), true);
         }
         int unchecked = 0;
         Boolean online = null;

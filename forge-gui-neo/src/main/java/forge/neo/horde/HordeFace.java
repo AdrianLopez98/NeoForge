@@ -55,6 +55,14 @@ public final class HordeFace {
         this.first = first;
     }
 
+    /** El dibujo de las que se hace el jugador: una para todas. */
+    private static final String MINE = "mine";
+
+    /** Como se llama su dibujo en Android ({@code assets/horde/<esto>.webp}). */
+    public String art() {
+        return MyHordes.isId(id) ? MINE : id;
+    }
+
     /** Si esa clave de imagen es de una de estas cartas: no hay imagen que buscar. */
     public static boolean isKey(final String imageKey) {
         return imageKey != null && imageKey.startsWith(PREFIX);
@@ -113,6 +121,7 @@ public final class HordeFace {
         for (final Horde h : Horde.everything()) {
             out.add(make(h.getId(), false));
         }
+        out.add(make(MINE, false));
         return Collections.unmodifiableList(out);
     }
 
@@ -197,7 +206,7 @@ public final class HordeFace {
 
     /** El nombre que se pinta. */
     public String title() {
-        return NeoText.get(first ? "horde.card.first" : "horde.name." + id);
+        return first ? NeoText.get("horde.card.first") : Horde.name(id);
     }
 
     /** La linea de tipo. */

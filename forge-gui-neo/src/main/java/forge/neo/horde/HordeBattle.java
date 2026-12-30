@@ -234,7 +234,7 @@ public final class HordeBattle implements NeoGame.Seating {
     public static List<PaperCard> rulesCards() {
         final List<PaperCard> out = new ArrayList<>();
         for (final Horde h : Horde.everything()) {
-            out.add(HordeCards.controller(forge.neo.NeoText.get("horde.name." + h.getId()), Level.NORMAL.setupTurns, false, 1,
+            out.add(HordeCards.controller(h.getName(), Level.NORMAL.setupTurns, false, 1,
                     HordeCards.tokenNames(h), HordeFace.rulesKey(h)));
         }
         out.add(HordeCards.firstTurn(HordeFace.firstTurnKey(Horde.all().get(0))));

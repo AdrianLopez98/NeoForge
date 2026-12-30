@@ -162,9 +162,77 @@ final class CardIndex {
     boolean matches(final int i, final String lowerQuery) {
         // Cada palabra, en cualquier orden y en cualquiera de los campos
         // (SearchTerms): "elf warrior" encuentra el tipo entero.
-        return lowerQuery.isEmpty() || SearchTerms.matchesTyped(lowerQuery, typeLines[i],
+        return lowerQuery.isEmpty() || SearchTerms.matchesButArtists(lowerQuery, typeLines[i],
                 names[i], types[i], translated == null ? null : translated[i]);
     }
+
+    /**
+     * Lo que falta por mirar despues de {@link #matches}: los {@code a:} de
+     * la consulta. Devuelve la carta que hay que ENSENYAR, o null si no encaja.
+     *
+     * <p>El catalogo lleva una impresion por carta y el ilustrador es de cada
+     * impresion: mirando solo esa, "a:guay" encontraria las pocas cartas cuya
+     * impresion de fabrica es suya. Asi que se miran todas y se ensenya la SUYA,
+     * que es a lo que se viene.
+     *
+     * @param anyPrinting si se puede ensenyar otra impresion. Con {@code false}
+     *        solo cuenta la que hay: en una coleccion (Quest, draft) otro arte
+     *        es una carta que no tienes
+     * @param setCode solo las de esta expansion, o null
+     */
+    PaperCard forArtists(final PaperCard card, final String[] wanted, final boolean anyPrinting,
+            final String setCode) {
+        if (wanted.length == 0) {
+            return card;
+        }
+        if ((setCode == null || setCode.equals(card.getEdition())) && by(card, wanted)) {
+            return card;
+        }
+        if (!anyPrinting) {
+            return null;
+        }
+        PaperCard best = null;
+        java.util.Date when = null;
+        for (final PaperCard p : FModel.getMagicDb().getCommonCards().getAllCards(card.getRules())) {
+            if ((setCode != null && !setCode.equals(p.getEdition())) || !by(p, wanted)) {
+                continue;
+            }
+            final forge.card.CardEdition ed = FModel.getMagicDb().getEditions().get(p.getEdition());
+            final java.util.Date date = ed == null || ed.getDate() == null ? new java.util.Date(0) : ed.getDate();
+            // La mas nueva: la que mas facil es que tenga foto buena.
+            if (best == null || date.after(when)) {
+                best = p;
+                when = date;
+            }
+        }
+        return best;
+    }
+
+    static boolean by(final PaperCard card, final String[] wanted) {
+        final String artist = ARTISTS.computeIfAbsent(card.getArtist(), CardIndex::plain);
+        for (final String w : wanted) {
+            if (!artist.contains(w)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Los ilustradores buscados, sin acentos: "loic" encuentra a Loïc Canavaggia. */
+    static String[] artistsIn(final String lowerQuery) {
+        final String[] wanted = SearchTerms.artists(lowerQuery);
+        for (int i = 0; i < wanted.length; i++) {
+            wanted[i] = plain(wanted[i]);
+        }
+        return wanted;
+    }
+
+    private static String plain(final String s) {
+        return org.apache.commons.lang3.StringUtils.stripAccents(s).toLowerCase(Locale.ROOT);
+    }
+
+    /** Unos pocos miles de nombres para cien mil impresiones. */
+    private static final java.util.Map<String, String> ARTISTS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Si el nombre EMPIEZA por lo buscado, para poner esas primero. */
     boolean startsWith(final int i, final String lowerQuery) {
@@ -185,7 +253,7 @@ final class CardIndex {
         }
         // "flying, vigilance" encuentra lo que tenga las dos, en el orden que
         // sea y aunque haya mas cosas en medio (SearchTerms, 16-10-2026).
-        return SearchTerms.matchesTyped(lowerQuery, typeLines[i], names[i], types[i],
+        return SearchTerms.matchesButArtists(lowerQuery, typeLines[i], names[i], types[i],
                 translated == null ? null : translated[i], rulesText()[i]);
     }
 

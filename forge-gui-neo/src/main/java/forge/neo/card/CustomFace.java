@@ -13,6 +13,7 @@ import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.neo.NeoText;
 import forge.neo.custom.CardForm;
+import forge.neo.custom.CardPicture;
 import forge.neo.custom.CustomCard;
 import forge.neo.custom.CustomCards;
 import forge.neo.ui.ManaIcons;
@@ -60,6 +61,9 @@ public final class CustomFace {
     /** El tamanyo de una carta de Scryfall en calidad alta. */
     static final int W = 672;
     static final int H = 936;
+
+    /** Donde va el dibujo. */
+    private static final Rectangle2D ART = new Rectangle2D(46, 102, 580, 416);
 
     private static final Color INK = Color.web("#14171c");
     private static final Color[] WUBRG = {Color.web("#d9cfa9"), Color.web("#3f7fb8"), Color.web("#514a55"),
@@ -124,17 +128,23 @@ public final class CustomFace {
 
     /** La carta entera, a su tamanyo. */
     public static WritableImage render(final CustomCard card, final Image picture) {
-        final Node face = card.wholePicture && picture != null ? whole(picture) : framed(card, picture);
+        final Node face = card.wholePicture && picture != null ? whole(card, picture) : framed(card, picture);
         final SnapshotParameters p = new SnapshotParameters();
         p.setFill(Color.TRANSPARENT);
         p.setViewport(new Rectangle2D(0, 0, W, H));
         return face.snapshot(p, new WritableImage(W, H));
     }
 
+    /** Donde se ve la foto en la carta, en tanto por uno de la carta. */
+    public static Rectangle2D pictureArea(final CustomCard card) {
+        return card.wholePicture ? new Rectangle2D(0, 0, 1, 1)
+                : new Rectangle2D(ART.getMinX() / W, ART.getMinY() / H, ART.getWidth() / W, ART.getHeight() / H);
+    }
+
     /** Su imagen ya es la carta entera, con su marco y su texto. */
-    private static Node whole(final Image picture) {
+    private static Node whole(final CustomCard card, final Image picture) {
         final Pane root = sheet();
-        root.getChildren().add(cover(picture, 0, 0, W, H));
+        root.getChildren().add(cover(card, picture, W, H));
         root.setClip(round(0, 0, W, H, 34));
         return root;
     }
@@ -177,12 +187,12 @@ public final class CustomFace {
         top.getChildren().addAll(name, gap, cost);
 
         // El dibujo.
-        final double ax = 46;
-        final double ay = 102;
-        final double aw = W - 92;
-        final double ah = 416;
+        final double ax = ART.getMinX();
+        final double ay = ART.getMinY();
+        final double aw = ART.getWidth();
+        final double ah = ART.getHeight();
         final StackPane art = new StackPane(picture == null ? noPicture(rules, colours, aw, ah)
-                : cover(picture, 0, 0, aw, ah));
+                : cover(card, picture, aw, ah));
         art.setLayoutX(ax);
         art.setLayoutY(ay);
         art.setMinSize(aw, ah);
@@ -324,18 +334,13 @@ public final class CustomFace {
     }
 
     /** La foto, llenando el hueco y recortando lo que sobre. */
-    private static ImageView cover(final Image img, final double x, final double y, final double w, final double h) {
-        final double k = Math.max(w / img.getWidth(), h / img.getHeight());
-        final double vw = w / k;
-        final double vh = h / k;
+    private static ImageView cover(final CustomCard card, final Image img, final double w, final double h) {
+        final double[] r = CardPicture.region(card, img.getWidth(), img.getHeight());
         final ImageView v = new ImageView(img);
-        // Un retrato se recorta mas por abajo que por arriba: la cara suele estar arriba.
-        v.setViewport(new Rectangle2D((img.getWidth() - vw) / 2, (img.getHeight() - vh) * 0.3, vw, vh));
+        v.setViewport(new Rectangle2D(r[0], r[1], r[2], r[3]));
         v.setFitWidth(w);
         v.setFitHeight(h);
         v.setSmooth(true);
-        v.setLayoutX(x);
-        v.setLayoutY(y);
         return v;
     }
 

@@ -15,6 +15,7 @@ import forge.neo.NeoText;
 import forge.neo.card.CardNode;
 import forge.neo.horde.Horde;
 import forge.neo.horde.HordeBattle;
+import forge.neo.horde.MyHordes;
 import forge.neo.match.NeoFormat;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -298,7 +299,35 @@ public class HordeScreen extends StackPane {
         final Label note = new Label(NeoText.get("horde.more.tribes.note"));
         note.getStyleClass().add("home-summary");
         note.setWrapText(true);
-        final VBox lists = new VBox(UiScale.px(8), caption("horde.more.tribes"), note, tribes,
+        // Las tuyas, las primeras: vas a esta pantalla a por ellas (Ana, 29-12-2026).
+        final FlowPane own = new FlowPane(UiScale.px(8), UiScale.px(8));
+        for (final Horde h : MyHordes.list()) {
+            final VBox tile = pickable(tile(h, width), h, overlay::hide);
+            final Button edit = new Button(NeoText.get("horde.my.edit"));
+            edit.setId("my-horde-edit");
+            edit.getStyleClass().add("segment");
+            edit.setMinWidth(Region.USE_PREF_SIZE);
+            edit.setOnAction(e -> editMine(h));
+            // El boton no elige la horda, y su click no llega a la casilla.
+            edit.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, javafx.event.Event::consume);
+            tile.getChildren().add(edit);
+            own.getChildren().add(tile);
+        }
+        final Label plus = new Label("+");
+        plus.getStyleClass().add("horde-more-plus");
+        final StackPane newCover = new StackPane(plus);
+        newCover.getStyleClass().add("horde-more-cover");
+        newCover.setMinSize(width, width * 7 / 5);
+        newCover.setMaxSize(width, width * 7 / 5);
+        final VBox make = tileOf(newCover, NeoText.get("horde.my.new"), width);
+        make.setId("my-horde-new");
+        make.setOnMouseClicked(e -> {
+            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
+                editMine(null);
+            }
+        });
+        own.getChildren().add(make);
+        final VBox lists = new VBox(UiScale.px(8), caption("horde.my"), own, caption("horde.more.tribes"), note, tribes,
                 caption("horde.more.players"), community);
         lists.setPadding(new Insets(0, 14, 0, 0));
         final ScrollPane scroll = new ScrollPane(lists);
@@ -322,6 +351,64 @@ public class HordeScreen extends StackPane {
         box.setPadding(new Insets(UiScale.px(20)));
         overlay.setOnBackgroundClick(overlay::hide);
         overlay.show(box);
+    }
+
+    /** Hacer una horda o cambiar una tuya. Al guardar, se queda elegida. */
+    public void editMine(final Horde mine) {
+        final MyHordeEditor[] editor = new MyHordeEditor[1];
+        editor[0] = new MyHordeEditor(mine, new MyHordeEditor.Actions() {
+            @Override
+            public void saved(final Horde saved) {
+                pick(saved);
+                overlay.hide();
+            }
+
+            @Override
+            public void cancel() {
+                showMore();
+            }
+
+            @Override
+            public void delete(final Horde gone) {
+                overlay.setOnBackgroundClick(null);
+                overlay.show(new ConfirmDialog(NeoText.get("custom.delete.title", gone.getName()), "",
+                        List.of(NeoText.get("common.cancel"), NeoText.get("custom.delete")), 0, i -> {
+                            if (i != 1) {
+                                overlay.show(editor[0]);
+                                return;
+                            }
+                            MyHordes.delete(gone);
+                            if (gone.getId().equals(horde.getId())) {
+                                pick(Horde.all().get(0));
+                            }
+                            showMore();
+                        }));
+            }
+
+            @Override
+            public void pickDeck(final Consumer<Deck> onDeck) {
+                chooseDeck(NeoText.get("horde.my.fromDeck"), d -> {
+                    if (d != null) {
+                        onDeck.accept(d);
+                    }
+                    overlay.setOnBackgroundClick(null);
+                    overlay.show(editor[0]);
+                }, () -> {
+                    overlay.setOnBackgroundClick(null);
+                    overlay.show(editor[0]);
+                });
+            }
+        });
+        // Un click fuera no tira lo escrito.
+        overlay.setOnBackgroundClick(null);
+        overlay.show(editor[0]);
+    }
+
+    private void pick(final Horde h) {
+        horde = h;
+        NeoSettings.set(KEY_HORDE, h.getId());
+        NeoSettings.save();
+        fillHordes();
     }
 
     private static Label caption(final String key) {
@@ -368,7 +455,7 @@ public class HordeScreen extends StackPane {
 
     /** El nombre de la horda, en el idioma del juego. */
     public static String name(final Horde h) {
-        return NeoText.get("horde.name." + h.getId());
+        return h.getName();
     }
 
     // ------------------------------------------------------------------
@@ -498,25 +585,26 @@ public class HordeScreen extends StackPane {
     }
 
     private void pickDeck() {
+        chooseDeck(NeoText.get("horde.pickDeck"), d -> {
+            overlay.hide();
+            if (d != null) {
+                chosen = d;
+                NeoSettings.set(KEY_DECK + format.name(), d.getName());
+                refresh();
+            }
+        }, overlay::hide);
+    }
+
+    /** Un mazo de este formato. "Al azar" se tira ya: quien lo pide recibe uno. */
+    private void chooseDeck(final String title, final Consumer<Deck> onPick, final Runnable onCancel) {
         final List<Deck> mine = new ArrayList<>();
         final List<Deck> stock = new ArrayList<>();
         for (final Deck d : format.decks()) {
             (format.isMine(d) ? mine : stock).add(d);
         }
-        final DeckPickerDialog picker = new DeckPickerDialog(NeoText.get("horde.pickDeck"), mine, stock, 150,
-                picked -> {
-                    overlay.hide();
-                    // null es "Al azar": se tira ahora, para que el boton diga cual ha salido.
-                    final Deck d = picked != null ? picked : DeckPickerDialog.anyOf(mine, stock);
-                    if (d != null) {
-                        chosen = d;
-                        NeoSettings.set(KEY_DECK + format.name(), d.getName());
-                        refresh();
-                    }
-                },
-                overlay::hide);
-        overlay.setOnBackgroundClick(overlay::hide);
-        overlay.show(picker);
+        overlay.setOnBackgroundClick(onCancel);
+        overlay.show(new DeckPickerDialog(title, mine, stock, 150,
+                picked -> onPick.accept(picked != null ? picked : DeckPickerDialog.anyOf(mine, stock)), onCancel));
     }
 
     // ------------------------------------------------------------------

@@ -84,6 +84,12 @@ public final class ArtDownloadPanel extends VBox {
         note.setWrapText(true);
         note.setMaxWidth(UiScale.px(560));
 
+        // Donde se guardan (Discord, 30-12-2026: "can't seem to find the folder").
+        final Label where = new Label(NeoText.get("artdl.folder", folder(scope)));
+        where.getStyleClass().add("dialog-note");
+        where.setWrapText(true);
+        where.setMaxWidth(UiScale.px(560));
+
         status.getStyleClass().add("dialog-note");
         status.setWrapText(true);
         status.setMaxWidth(UiScale.px(560));
@@ -121,7 +127,7 @@ public final class ArtDownloadPanel extends VBox {
         final HBox buttons = new HBox(10, startButton, stopButton, gap, back);
         buttons.setAlignment(Pos.CENTER_LEFT);
 
-        getChildren().addAll(title, note, bar, status, buttons);
+        getChildren().addAll(title, note, where, bar, status, buttons);
 
         prepare();
     }
@@ -239,6 +245,12 @@ public final class ArtDownloadPanel extends VBox {
                         // el 26-09-2026: "que ponga que lo tienes todo").
                         // Solo se avisa si quedan por comprobar, porque
                         // esas SI hay que volver a pedirlas...
+                        if (r.unsaved) {
+                            lead = NeoText.get("artdl.unsaved", folder(scope));
+                            status.setText(lead);
+                            prepare();
+                            return;
+                        }
                         if (r.unchecked <= 0) {
                             status.setText(NeoText.get("artdl.none"));
                             return;
@@ -252,6 +264,16 @@ public final class ArtDownloadPanel extends VBox {
                 }
             }
         });
+    }
+
+    /** La carpeta donde acaban las imagenes de esta descarga, con la calidad elegida. */
+    private static String folder(final ArtDownload.Scope scope) {
+        if (scope == ArtDownload.Scope.TOKENS) {
+            return forge.localinstance.properties.ForgeConstants.CACHE_TOKEN_PICS_DIR;
+        }
+        final forge.neo.card.ImageQuality q = forge.neo.card.ImageQuality.current();
+        return (scope == ArtDownload.Scope.EVERY_PRINTING || scope == ArtDownload.Scope.SET
+                ? q.cardsDir() : q.artDir()).getPath();
     }
 
     /** "Bloomburrow (BLB)" o "Modern", para el titulo. */

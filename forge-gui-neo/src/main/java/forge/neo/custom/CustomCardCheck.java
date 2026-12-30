@@ -72,10 +72,13 @@ public final class CustomCardCheck {
             fromReal();
             rename();
             everywhere();
+            campaigns();
             inEditor();
             roomRivals();
             photos();
             handTypes();
+            picture();
+            guide();
         } finally {
             CustomEverywhere.set(false);
             System.clearProperty("neo.custom.dir");
@@ -559,6 +562,56 @@ public final class CustomCardCheck {
         return n;
     }
 
+    /** En la Liga y en la Quest salen en los sobres, y al volver a abrirlas siguen ahi (TheCleaner, Discord, 30-12-2026). */
+    private static void campaigns() throws java.io.IOException {
+        System.out.println("\n  En la Liga y en la Quest:");
+        CustomCards.save(make2("Prueba de campanya"), null);
+        CustomEverywhere.set(true);
+        final forge.neo.league.League l = forge.neo.league.League.create(
+                forge.neo.ascent.AscentPool.sets(List.of("DOM")), false, null);
+        try {
+            int opened = 0;
+            while (l.packs() > 0) {
+                opened += mineIn(l.open(l.boosterSets().get(0), 1).cards());
+            }
+            final forge.deck.CardPool before = l.cards();
+            final forge.neo.league.League again = forge.neo.league.League.byId(l.id());
+            check("en los sobres de la Liga salen " + opened + ", y al reabrirla estan",
+                    opened > 0 && mineIn(before.toFlatList()) == mineIn(again.cards().toFlatList()));
+            final PaperCard mine = again.cards().toFlatList().stream().filter(CustomCards::isMine).findFirst().orElse(null);
+            final Deck d = new Deck("Con una mia");
+            if (mine != null) {
+                d.getMain().add(mine, 1);
+            }
+            d.getMain().add("Mountain", "DOM", 59);
+            final String problem = new forge.neo.league.LeagueDeckContext(again).conformanceProblem(d);
+            check("y su mazo vale en la Liga (" + problem + ")", mine != null && problem == null);
+        } finally {
+            l.delete();
+        }
+        final String name = "NeoCartasMiasCheck";
+        forge.neo.quest.NeoQuest.start(name, forge.neo.quest.NeoQuest.Modalidad.ESTANDAR,
+                forge.neo.quest.NeoQuest.Dificultad.NORMAL,
+                forge.neo.quest.NeoQuest.starterDecks(forge.neo.quest.NeoQuest.Modalidad.ESTANDAR).get(0));
+        try {
+            int opened = 0;
+            for (int i = 0; i < 30; i++) {
+                opened += mineIn(forge.neo.quest.NeoQuestShop.grantFree(
+                        forge.item.BoosterPack.fromSet(StaticData.instance().getEditions().get("DOM"))).getCards());
+            }
+            forge.neo.quest.NeoQuest.save();
+            forge.neo.quest.NeoQuest.load(name);
+            int kept = 0;
+            for (final Map.Entry<PaperCard, Integer> e : forge.neo.quest.NeoQuest.engine().getCards().getCardpool()) {
+                kept += CustomCards.isMine(e.getKey()) ? e.getValue() : 0;
+            }
+            check("en treinta sobres de la Quest salen " + opened + ", y al reabrirla quedan " + kept, opened > 0 && kept == opened);
+        } finally {
+            forge.neo.quest.NeoQuest.delete(name);
+            CustomEverywhere.set(false);
+        }
+    }
+
     /** El ajuste de que salgan en todos lados: apagado, ni una; encendido, en lo que dice. */
     private static void everywhere() throws java.io.IOException {
         System.out.println("\n  Que salgan en todos lados:");
@@ -680,6 +733,159 @@ public final class CustomCardCheck {
             final String got = CardForm.typeLine(c);
             check("tipo a mano: " + l[0] + " -> " + got, got.equals(l[1]));
         }
+    }
+
+    /** Que trozo de la foto se ve ({@link CardPicture}). */
+    private static void picture() {
+        System.out.println("\n  La foto:");
+        final CustomCard c = make("Creature");
+        // Una de pie y otra tumbada: sin tocar nada, lo mismo que en la 1.0.85.
+        final int[][] sizes = {{800, 1200}, {1200, 500}, {580, 416}, {300, 300}};
+        for (final int[] z : sizes) {
+            final double k = Math.max(580.0 / z[0], 416.0 / z[1]);
+            final double[] old = {(z[0] - 580 / k) / 2, (z[1] - 416 / k) * 0.3, 580 / k, 416 / k};
+            check("sin tocar nada, una de " + z[0] + "x" + z[1] + " se recorta como siempre",
+                    same(CardPicture.region(c, z[0], z[1]), old));
+        }
+        final String untouched = c.toFile();
+        check("y el fichero no cambia", !untouched.contains("crop="));
+        // Bajar la foto ensenya lo de arriba: la luna de hugorocha8618.
+        CardPicture.drag(c, 800, 1200, 0, 5);
+        check("arrastrada hasta abajo, se ve desde el borde de arriba", CardPicture.region(c, 800, 1200)[1] == 0);
+        CardPicture.drag(c, 800, 1200, 0.3, 0);
+        check("por los lados cabe justa: no se mueve", CardPicture.region(c, 800, 1200)[0] == 0 && c.pictureX == 0.5);
+        final double[] a = CardPicture.region(c, 800, 1200);
+        CardPicture.zoom(c, 800, 1200, 2);
+        final double[] b = CardPicture.region(c, 800, 1200);
+        check("acercarla no mueve el centro", Math.abs(a[0] + a[2] / 2 - b[0] - b[2] / 2) < 0.01
+                && Math.abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) < 0.01 && Math.abs(b[2] * 2 - a[2]) < 0.01);
+        CardPicture.drag(c, 800, 1200, -0.25, 0);
+        check("y ya se puede mover de lado", Math.abs(CardPicture.region(c, 800, 1200)[0] - b[0] - b[2] / 4) < 0.01);
+        final double[] tall = CardPicture.slot(c, 800, 1200, 0.9);
+        final double[] mine = CardPicture.region(c, 800, 1200);
+        check("en un hueco mas alto se ve todo el ancho elegido, y mas foto", Math.abs(tall[0] - mine[0]) < 0.01 && Math.abs(tall[2] - mine[2]) < 0.01
+                && tall[3] > mine[3] && tall[1] <= mine[1] && tall[1] + tall[3] >= mine[1] + mine[3]);
+        final java.util.Random r = new java.util.Random(5);
+        boolean inside = true;
+        for (int i = 0; i < 4000; i++) {
+            final int[] z = sizes[r.nextInt(sizes.length)];
+            if (r.nextInt(3) == 0) {
+                CardPicture.zoom(c, z[0], z[1], r.nextDouble() * 6);
+            } else {
+                CardPicture.drag(c, z[0], z[1], r.nextGaussian(), r.nextGaussian());
+            }
+            c.wholePicture = r.nextBoolean();
+            final double[] v = CardPicture.region(c, z[0], z[1]);
+            final double[] s = CardPicture.slot(c, z[0], z[1], 0.6 + r.nextDouble() * 2);
+            inside &= s[0] >= -0.001 && s[1] >= -0.001 && s[0] + s[2] <= z[0] + 0.001 && s[1] + s[3] <= z[1] + 0.001;
+            inside &= same(CardPicture.slot(c, z[0], z[1], CardPicture.ratio(c)), v);
+            inside &= v[0] >= -0.001 && v[1] >= -0.001 && v[0] + v[2] <= z[0] + 0.001 && v[1] + v[3] <= z[1] + 0.001
+                    && Math.abs(v[2] / v[3] - CardPicture.ratio(c)) < 0.001;
+        }
+        check("se mueva como se mueva, nunca se sale de la foto ni se deforma", inside);
+        c.wholePicture = false;
+        CardPicture.reset(c);
+        check("y vuelve a como estaba", c.toFile().equals(untouched));
+        CardPicture.zoom(c, 800, 1200, 1.7);
+        CardPicture.drag(c, 800, 1200, 0.2, -0.1);
+        for (final CustomCard x : List.of(c, c.toAdvanced())) {
+            final CustomCard back = CustomCard.parse(x.toFile());
+            check("se guarda con la carta, " + (x == c ? "con botones" : "a mano"), back.toFile().equals(x.toFile())
+                    && Math.abs(back.pictureX - c.pictureX) < 0.001 && Math.abs(back.pictureZoom - 1.7) < 0.001
+                    && (back.advanced != null) == (x != c) && CardDoctor.canSave(CardDoctor.check(back)));
+        }
+        final CustomCard broken = CustomCard.parse(c.toFile().replaceAll("crop=.*", "crop=ninguno"));
+        check("estropeada por fuera, sale como siempre", !CardPicture.isMoved(broken) && broken.advanced == null);
+    }
+
+    private static boolean same(final double[] a, final double[] b) {
+        for (int i = 0; i < a.length; i++) {
+            if (Math.abs(a[i] - b[i]) > 0.01) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** La ayuda de escribir a mano ({@link CardGuide}): lo que ensenya tiene que funcionar. */
+    private static void guide() throws java.io.IOException {
+        System.out.println("\n  La ayuda de escribir a mano:");
+        final CustomCard all = blank();
+        for (final CardGuide.Example e : CardGuide.EXAMPLES) {
+            final CustomCard c = blank();
+            CardGuide.add(c, e);
+            check("«" + e.text() + "» " + CardDoctor.check(c), CardDoctor.check(c).isEmpty() && CardGuide.has(c, e)
+                    && c.rulesText().equals(List.of(e.text())) && !e.text().startsWith("custom.")
+                    && !e.lines().toString().contains("TEXT"));
+            CardGuide.add(all, e);
+        }
+        final String once = all.advanced;
+        CardGuide.EXAMPLES.forEach(e -> CardGuide.add(all, e));
+        check("todos juntos en una carta valen, y dos veces el mismo no " + CardDoctor.check(all),
+                CardDoctor.check(all).isEmpty() && all.advanced.equals(once)
+                        && all.rulesText().size() == CardGuide.EXAMPLES.size());
+        final CustomCard mine = blank();
+        CardForm.setHandText(mine, "ManaCost:1 G\nTypes:Creature Elf\nPT:1/1\nK:Flying\nOracle:Flying\n");
+        CardGuide.add(mine, CardGuide.EXAMPLES.get(0));
+        check("lo que ya estaba escrito se queda", mine.advanced.startsWith("Name:Prueba a mano\nManaCost:1 G\nTypes:Creature Elf\n"
+                + "PT:1/1\nK:Flying\nT:") && mine.rulesText().size() == 2 && mine.rulesText().get(0).equals("Flying"));
+        final StringBuilder script = new StringBuilder("Name:Prueba a mano\n");
+        CardGuide.BASICS.forEach(l -> script.append(l.code).append('\n'));
+        check("las lineas basicas hacen una carta " + CardDoctor.check(CustomCard.parse(script.toString())),
+                CardDoctor.check(CustomCard.parse(script.toString())).isEmpty());
+
+        // Y hacen lo que dicen.
+        Table t = new Table();
+        t.use(with("drain"));
+        is("el rival pierde 1 y tu ganas 1", t.foe.getLife() * 100 + t.me.getLife(), 1921);
+        t = new Table();
+        t.use(with("spells"));
+        is("roba una", t.me.getCardsIn(ZoneType.Hand).size(), 4);
+        t = new Table();
+        is("crece con las otras tuyas", t.put(with("grow")).getNetPower(), 3);
+        t = new Table();
+        t.put(with("weaken"));
+        is("las del rival, -1/-1", t.foe.getCreaturesInPlay().get(0).getNetPower() * 10
+                + t.me.getCreaturesInPlay().get(0).getNetPower(), 12);
+        t = new Table();
+        t.use(with("mana"));
+        is("dos manas", t.me.getManaPool().totalMana(), 2);
+
+        // En cada idioma, lo de detras de los dos puntos es lo que hace: sin ellos se repetiria el coste.
+        final List<String> bad = new ArrayList<>();
+        for (final String l : List.of("ar-MA", "de-DE", "en-US", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "pt-BR",
+                "ru-RU", "zh-CN")) {
+            final java.util.Properties p = new java.util.Properties();
+            try (java.io.Reader in = new java.io.InputStreamReader(CustomCardCheck.class.getResourceAsStream(
+                    "/forge/neo/lang/neo-" + l + ".properties"), java.nio.charset.StandardCharsets.UTF_8)) {
+                p.load(in);
+            }
+            for (final String k : List.of("sacrifice", "mana")) {
+                final String s = p.getProperty("custom.guide.ex." + k, "");
+                if (!s.matches("[^:\uFF1A]+[:\uFF1A]\\s*[^:\uFF1A]+")) {
+                    bad.add(l + " " + k);
+                }
+            }
+            for (final CardGuide.Example e : CardGuide.EXAMPLES) {
+                if (p.getProperty("custom.guide.ex." + e.key, "|").contains("|")) {
+                    bad.add(l + " " + e.key);
+                }
+            }
+            if (!p.getProperty("custom.guide.oracle", "").contains("\\n")) {
+                bad.add(l + " oracle");
+            }
+        }
+        check("los ejemplos estan bien en los once idiomas " + bad, bad.isEmpty());
+    }
+
+    private static CustomCard blank() {
+        return CustomCard.parse("Name:Prueba a mano\nManaCost:2 B G\nTypes:Creature Elf\nPT:2/2\n");
+    }
+
+    private static CustomCard with(final String example) {
+        final CustomCard c = blank();
+        CardGuide.EXAMPLES.stream().filter(e -> e.key.equals(example)).forEach(e -> CardGuide.add(c, e));
+        return c;
     }
 
     /** Las fotos de movil van tumbadas y dicen en su cabecera (EXIF) cuanto hay que girarlas. */

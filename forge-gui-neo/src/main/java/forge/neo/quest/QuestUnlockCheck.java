@@ -94,12 +94,70 @@ public final class QuestUnlockCheck {
         NeoQuest.save();
         ok &= check(NeoQuest.load(NAME) && NeoQuest.chosenSets().contains("GPT"), "se guarda con la Quest");
 
+        // Retirarlas y devolverlas (Discord, 30-12-2026).
+        ok &= rotation(q);
+
         // Una Quest con todas las expansiones: nada que desbloquear.
         NeoQuest.delete(NAME);
         NeoQuest.start(NAME, NeoQuest.Modalidad.ESTANDAR, NeoQuest.Dificultad.NORMAL,
                 NeoQuest.colourStarter("neo-check-desbloqueo-mazo", forge.neo.ascent.AscentSeedDeck.NO_COLOURS, null),
                 null, null);
         ok &= check(!NeoQuestUnlock.available(), "con todas las expansiones, no sale");
+        ok &= check(!NeoQuestRotation.available() && !NeoQuestRotation.due(), "ni nada que retirar");
+        return ok;
+    }
+
+    private static boolean rotation(final QuestController old) {
+        boolean ok = true;
+        final forge.game.GameFormat f = NeoQuest.engine().getMainFormat();
+        // Solo de Ravnica, y una de Ravnica que esta tambien en Novena.
+        final forge.item.PaperCard only = FModel.getMagicDb().getCommonCards().getCard("Watery Grave", "RAV") != null
+                ? FModel.getMagicDb().getCommonCards().getCard("Watery Grave", "RAV")
+                : FModel.getMagicDb().getCommonCards().getCard("Lightning Helix", "RAV");
+        NeoQuest.engine().getCards().addSingleCard(only, 4);
+        final int cards = NeoQuest.collection().countAll();
+        ok &= check(f.getFilterRules().test(only) && f.isSetLegal("RAV"), "antes, " + only.getName() + " vale");
+        ok &= check(NeoQuestRotation.available() && NeoQuestRotation.options().size() == 3, "hay tres que retirar");
+        ok &= check(NeoQuestRotation.problem(java.util.Set.of("9ED", "RAV", "GPT")) != null
+                && !NeoQuestRotation.retire(java.util.Set.of("9ED", "RAV", "GPT")), "todas no");
+        ok &= check(!NeoQuestRotation.due(), "la primera vez que se mira no pregunta nada");
+        ok &= check(NeoQuestRotation.retire(java.util.Set.of("RAV")), "se retira Ravnica");
+        ok &= check(!f.getFilterRules().test(only) && !f.isSetLegal("RAV"), "el filtro del motor ya no la deja (tienda, premios y rivales)");
+        ok &= check(NeoQuestRotation.isOut(only), only.getName() + " no se juega");
+        // Una reimpresa en otra que sigue se juega aunque la tuya sea de la retirada; y una ajena a todo, tambien.
+        final forge.item.PaperCard bolt = FModel.getMagicDb().getCommonCards().getCard("Lightning Bolt", "M10");
+        ok &= check(forge.neo.deck.SetRotation.isOut(bolt, java.util.Set.of("9ED"), java.util.Set.of("M10"))
+                && !forge.neo.deck.SetRotation.isOut(bolt, java.util.Set.of("M11"), java.util.Set.of("M10"))
+                && !forge.neo.deck.SetRotation.isOut(only, java.util.Set.of("9ED"), java.util.Set.of("M10")),
+                "la reimpresa en otra que sigue no se pierde");
+        ok &= check(NeoQuest.collection().countAll() == cards, "y no pierdes ninguna carta");
+        ok &= check(NeoQuestUnlock.offers().stream().noneMatch(o -> o.edition.getCode().equals("RAV")),
+                "no se vende como si estuviera sin desbloquear");
+        ok &= check(NeoQuestShop.editions().stream().noneMatch(e -> "RAV".equals(e.getCode())), "la tienda no vende sus sobres");
+        ok &= check(FModel.getQuest().getAssets().getShopList().toFlatList().stream().noneMatch(i -> i instanceof forge.item.PaperCard
+                && NeoQuestRotation.isOut((forge.item.PaperCard) i)), "ni quedan cartas suyas a la venta");
+        ok &= check(new QuestDeckContext().pool().stream().noneMatch(NeoQuestRotation::isOut), "el editor no las ofrece");
+        final forge.deck.Deck auto = NeoQuest.buildStarterDeck("neo-check-desbloqueo-solo", null);
+        ok &= check(auto == null || auto.getAllCardsInASinglePool().toFlatList().stream().noneMatch(NeoQuestRotation::isOut),
+                "montar solo no las mete" + (auto == null ? " (no da para un mazo)" : ""));
+        final forge.deck.Deck d = new forge.deck.Deck("con una retirada");
+        d.getMain().add(only, 1);
+        d.getMain().add(FModel.getMagicDb().getCommonCards().getCard("Island"), 60);
+        final String why = NeoQuest.problemWith(d);
+        ok &= check(why != null && why.contains(forge.util.CardTranslation.getTranslatedName(only.getName())), "un mazo con una no vale: " + why);
+        ok &= check(NeoQuest.load(NAME) && NeoQuestRotation.retired().equals(java.util.Set.of("RAV"))
+                && !NeoQuest.chosenSets().contains("RAV"), "se guarda con la Quest");
+        // Al subir de nivel, una vez.
+        final Object tier = NeoQuest.tier();
+        int guard = 0;
+        while (NeoQuest.tier() == tier && guard++ < 500) {
+            NeoQuest.engine().getAchievements().addWin();
+        }
+        ok &= check(NeoQuestRotation.due(), "los rivales suben a " + NeoQuest.tierLabel() + ": lo propone " + NeoQuestRotation.suggested());
+        NeoQuestRotation.asked();
+        ok &= check(!NeoQuestRotation.due() && NeoQuestRotation.retired().size() == 1, "una vez por subida");
+        ok &= check(NeoQuestRotation.restore("RAV") && NeoQuestRotation.retired().isEmpty() && !NeoQuestRotation.isOut(only)
+                && NeoQuest.engine().getMainFormat().getFilterRules().test(only), "y se devuelve cuando quieras");
         return ok;
     }
 }

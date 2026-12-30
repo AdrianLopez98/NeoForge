@@ -51,6 +51,9 @@ public final class Horde {
     private String author;
     /** El tipo de criatura en las que se sortean en cada partida; null en las de lista fija. */
     private String tribe;
+    /** Como se llama, en las que hace el jugador ({@link MyHordes}); null en las del juego. */
+    private String name;
+    private MyHordes.Share share = MyHordes.Share.SOME;
     private final Map<String, Integer> tokens = new LinkedHashMap<>();
     private final Map<String, Integer> cards = new LinkedHashMap<>();
 
@@ -102,8 +105,28 @@ public final class Horde {
         return Collections.unmodifiableList(out);
     }
 
-    /** La de ese identificador, o null si no existe. */
+    /** Una hecha por el jugador. Ver {@link MyHordes}. */
+    static Horde custom(final String id, final String name, final String face, final MyHordes.Share share,
+                        final Map<String, Integer> tokens, final Map<String, Integer> cards) {
+        final Horde h = new Horde(id);
+        h.name = name;
+        h.face = face;
+        h.share = share;
+        h.tokens.putAll(tokens);
+        h.cards.putAll(cards);
+        return h;
+    }
+
+    /** La de ese identificador, o null si no existe. Tambien las tuyas. */
     public static Horde find(final String id) {
+        if (MyHordes.isId(id)) {
+            for (final Horde h : MyHordes.list()) {
+                if (h.id.equals(id)) {
+                    return h;
+                }
+            }
+            return null;
+        }
         for (final Horde h : everything()) {
             if (h.id.equals(id)) {
                 return h;
@@ -202,6 +225,30 @@ public final class Horde {
 
     public String getId() {
         return id;
+    }
+
+    /**
+     * Como se llama la de ese identificador, en el idioma del juego. En las hechas
+     * por jugadores va dentro del propio identificador: vale aunque no la tengas.
+     */
+    public static String name(final String id) {
+        final String own = MyHordes.nameOf(id);
+        return own != null ? own : forge.neo.NeoText.get("horde.name." + id);
+    }
+
+    /** Como se llama. */
+    public String getName() {
+        return name(id);
+    }
+
+    /** Si la ha hecho el jugador. */
+    public boolean isMine() {
+        return name != null;
+    }
+
+    /** Que parte de la biblioteca son fichas, en las tuyas. */
+    public MyHordes.Share getShare() {
+        return share;
     }
 
     /** El nombre de la carta que la representa. */

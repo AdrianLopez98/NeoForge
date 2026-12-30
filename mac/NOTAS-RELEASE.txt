@@ -1,10 +1,11 @@
-**NeoForge para macOS 1.0.85 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
+**NeoForge para macOS 1.0.86 (beta).** El mismo número que en itch.io, en PC, Mac, Linux y Android.
 
 Novedades:
-- **Aventura en Mac**, todo de sh4ka: guardar el mazo ya no tarda 10 segundos, los diálogos no se pierden al cambiar el tamaño de la ventana, no se cierra sola al volver de un duelo y Cmd+Q funciona en el mapa.
-- **Crear cartas**: haz las tuyas con botones y juégalas en tus mazos.
-- **Draft diario**, el mismo para todos, y tu draft en una imagen para compartir.
-- **Expansión a expansión, también en Commander**.
+- **Haz tu propia Horda** con una lista o con uno de tus mazos, y juega contra ella solo, con IAs o con amigos.
+- **Notas de draft de 17Lands**, a elegir en Ajustes: salen de partidas reales de MTG Arena.
+- **Se recuerdan las cartas que has visto en la mano de un rival**.
+- **Liga**: deshacer muchas cartas de golpe, fabricar de cualquier expansión y rotación de expansiones (también en Quest).
+- **Buscar por ilustrador**: `a:guay` en el editor o en la enciclopedia.
 - Forge al día.
 
 Descarga el `.dmg` de tu Mac:

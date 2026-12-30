@@ -123,6 +123,9 @@ public final class PagerCheck {
                     empty++;
                 }
             }
+            // Se saca de la escena, como al salir en la app: es lo que para su reloj (el
+            // del draft diario). Sin esto cada pantalla se queda viva y no cabe en 2 GB.
+            scene.setRoot(new StackPane());
         }
         final String where = (int) width + " de ancho, Windows " + Math.round(windows * 100) + "%, juego "
                 + Math.round(scale * 100) + "%";

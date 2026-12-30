@@ -136,6 +136,29 @@ public class LeagueSeasonScreen extends LeaguePage {
         newSet.getChildren().setAll(heading("league.newSet"), note, row);
     }
 
+    /**
+     * Al empezar la temporada, si hay mas de una expansion: cuales se retiran, con unas ya marcadas
+     * ({@link League#rotation}). Si no hay nada que retirar, se empieza sin preguntar.
+     */
+    public void askRotation(final League l, final java.util.function.Consumer<java.util.Set<String>> onNext) {
+        final java.util.List<forge.neo.deck.SetRotation.Option> options = l.rotation();
+        if (options.isEmpty()) {
+            onNext.accept(java.util.Set.of());
+            return;
+        }
+        dialogs().setOnBackgroundClick(dialogs()::hide);
+        final java.util.Set<String> marked = l.suggestedRotation();
+        dialogs().show(new SetRotationDialog(
+                NeoText.get("rotation.league", forge.neo.deck.SetRotation.markedNote(marked)), options, marked,
+                l::rotationProblem, l::rotationLoss, null, null, heightProperty(), out -> {
+                    dialogs().hide();
+                    onNext.accept(out);
+                }, () -> {
+                    dialogs().hide();
+                    onNext.accept(java.util.Set.of());
+                }));
+    }
+
     /** Publico para la captura. */
     public void pickNewSet(final League l) {
         dialogs().setOnBackgroundClick(dialogs()::hide);

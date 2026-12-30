@@ -152,7 +152,8 @@ public final class NetHorde {
         }
         try {
             final String id = p[0].trim();
-            if (!RANDOM.equals(id) && Horde.find(id) == null) {
+            // La hecha por el anfitrion no la tienes: su nombre viaja en el identificador.
+            if (!RANDOM.equals(id) && !forge.neo.horde.MyHordes.isId(id) && Horde.find(id) == null) {
                 return null;
             }
             return new NetHorde(id, HordeBattle.Level.valueOf(p[1].trim()), HordeBattle.Size.valueOf(p[2].trim()),
@@ -194,7 +195,7 @@ public final class NetHorde {
             others.add(players.get(i).getDeck());
         }
         final HordeBattle battle = new HordeBattle(h, level, size, life, format,
-                NeoText.get("horde.name." + h.getId()), random, others);
+                h.getName(), random, others);
         final List<RegisteredPlayer> out = new ArrayList<>(players.size() + 1);
         for (int i = 0; i < players.size(); i++) {
             battle.dressSurvivor(players.get(i), i == 0);
@@ -216,7 +217,7 @@ public final class NetHorde {
      */
     public String describe(final int survivors) {
         final String name = RANDOM.equals(horde) ? NeoText.get("lobby.horde.random")
-                : NeoText.get("horde.name." + horde);
+                : Horde.name(horde);
         return NeoText.get("lobby.horde.summary", name,
                 NeoText.get("horde.level." + level.name(), level.setupTurns),
                 NeoText.get("horde.size." + size.name(), forge.neo.horde.HordeBattle.cards(size,

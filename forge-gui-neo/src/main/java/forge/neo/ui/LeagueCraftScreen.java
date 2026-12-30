@@ -13,6 +13,7 @@ import forge.neo.NeoText;
 import forge.neo.card.CardNode;
 import forge.neo.league.League;
 import forge.neo.league.LeagueCraft;
+import forge.neo.league.LeagueMarks;
 import forge.neo.league.LeagueMission;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
@@ -31,6 +32,7 @@ import javafx.util.Duration;
 /**
  * Fabricar la carta que te falta con el polvo de las que te sobran. Dos pestanyas con
  * la misma rejilla: a la derecha, la elegida, lo que cuesta (o lo que da) y su boton.
+ * Al deshacer se marcan las que quieras, o todas las que ensenya el filtro.
  */
 public class LeagueCraftScreen extends LeaguePage {
 
@@ -51,6 +53,8 @@ public class LeagueCraftScreen extends LeaguePage {
     private boolean breaking;
     private CardRarity rarity;
     private PaperCard picked;
+    private final LeagueMarks marks = new LeagueMarks();
+    private List<PaperCard> shown = List.of();
 
     public LeagueCraftScreen(final League league, final Runnable onBack,
                              final java.util.function.Consumer<List<LeagueMission>> onDone) {
@@ -62,6 +66,7 @@ public class LeagueCraftScreen extends LeaguePage {
                 0, i -> {
                     breaking = i == 1;
                     picked = null;
+                    marks.clear();
                     fill(false);
                 });
         final List<String> names = new ArrayList<>();
@@ -126,8 +131,8 @@ public class LeagueCraftScreen extends LeaguePage {
         } else {
             cards = LeagueCraft.craftable(league, search.getText(), this::wanted);
         }
-        final List<PaperCard> shown = colours.apply(cards);
-        grid.setCards(shown, c -> c.equals(picked), keepPage);
+        shown = colours.apply(cards);
+        grid.setCards(shown, c -> breaking ? marks.of(c) > 0 : picked != null && c.getName().equals(picked.getName()), keepPage);
         paintSide();
     }
 
@@ -143,6 +148,9 @@ public class LeagueCraftScreen extends LeaguePage {
 
     private void choose(final PaperCard c) {
         picked = c;
+        if (breaking) {
+            marks.toggle(c, LeagueCraft.spare(league, c));
+        }
         grid.repaintSelection();
         paintSide();
     }
@@ -158,19 +166,33 @@ public class LeagueCraftScreen extends LeaguePage {
             big.setBadgesVisible(false);
             big.setCard(forge.game.card.CardView.getCardForUi(picked));
             side.getChildren().add(big);
+            if (!breaking) {
+                final List<PaperCard> prints = LeagueCraft.printings(league, picked);
+                if (prints.size() > 1) {
+                    side.getChildren().add(printing(prints));
+                }
+            }
             final int n = breaking ? LeagueCraft.gain(picked.getRarity()) : LeagueCraft.cost(picked.getRarity());
             side.getChildren().add(label(NeoText.get(breaking ? "league.craft.gives" : "league.craft.costs", n), "lg-text"));
-            final Button go = new Button(NeoText.get(breaking ? "league.craft.break.do" : "league.craft.make.do"));
-            go.getStyleClass().add("btn-primary");
-            go.setId("league-craft");
-            go.setDisable(!breaking && league.dust() < n);
-            go.setOnAction(e -> act());
-            side.getChildren().add(go);
-            if (!breaking && league.dust() < n) {
-                side.getChildren().add(label(NeoText.get("league.craft.short", n - league.dust()), "cq-warn"));
+            if (breaking) {
+                final int spare = LeagueCraft.spare(league, picked);
+                if (spare > 1 && marks.of(picked) > 0) {
+                    side.getChildren().add(copies(picked, spare));
+                }
+            } else {
+                final Button go = new Button(NeoText.get("league.craft.make.do"));
+                go.getStyleClass().add("btn-primary");
+                go.setId("league-craft");
+                go.setDisable(league.dust() < n);
+                go.setOnAction(e -> make());
+                side.getChildren().add(go);
+                if (league.dust() < n) {
+                    side.getChildren().add(label(NeoText.get("league.craft.short", n - league.dust()), "cq-warn"));
+                }
             }
         }
         if (breaking) {
+            paintMarks();
             final int[] extra = LeagueCraft.extras(league);
             if (extra[0] > 0) {
                 final Label h = heading("league.craft.extras");
@@ -182,6 +204,7 @@ public class LeagueCraftScreen extends LeaguePage {
                         NeoText.get("league.craft.extras.ask", extra[0], extra[1]), NeoText.get("league.craft.break.do"), () -> {
                             LeagueCraft.breakExtras(league);
                             picked = null;
+                            marks.clear();
                             fill(true);
                         }));
                 side.getChildren().addAll(h, label(NeoText.get(league.isCommander() ? "league.craft.extras.note.commander"
@@ -190,25 +213,132 @@ public class LeagueCraftScreen extends LeaguePage {
         }
     }
 
-    private void act() {
-        final PaperCard c = picked;
-        if (breaking) {
-            LeagueCraft.breakUp(league, c, 1);
-            if (LeagueCraft.spare(league, c) == 0) {
-                picked = null;
-            }
-            fill(true);
-        } else {
-            final List<LeagueMission> done = LeagueCraft.craft(league, c);
-            fill(true);
-            if (done != null && !done.isEmpty()) {
-                onDone.accept(done);
-            }
+    /** Con que impresion la fabricas: "<  FDN #123  (2 / 5)  >". Da la vuelta. */
+    private Node printing(final List<PaperCard> prints) {
+        final int at = Math.max(0, prints.indexOf(picked));
+        final Button before = new Button("\u2039");
+        final Button after = new Button("\u203a");
+        before.setOnAction(e -> print(prints.get((at + prints.size() - 1) % prints.size())));
+        after.setOnAction(e -> print(prints.get((at + 1) % prints.size())));
+        after.setId("league-print-next");
+        for (final Button b : List.of(before, after)) {
+            b.getStyleClass().add("btn-secondary");
         }
+        final HBox row = new HBox(10, before, label(LeagueCraft.printingLabel(prints, picked), "lg-text"), after);
+        row.setAlignment(Pos.CENTER);
+        return row;
+    }
+
+    private void print(final PaperCard c) {
+        picked = c;
+        paintSide();
+    }
+
+    /** De la marcada, cuantas copias: "-  2 de 3  +". */
+    private Node copies(final PaperCard c, final int spare) {
+        final int n = marks.of(c);
+        final Button less = new Button("\u2212");
+        final Button more = new Button("+");
+        less.setDisable(n <= 1);
+        more.setDisable(n >= spare);
+        less.setOnAction(e -> setCopies(c, n - 1, spare));
+        more.setOnAction(e -> setCopies(c, n + 1, spare));
+        for (final Button b : List.of(less, more)) {
+            b.getStyleClass().add("btn-secondary");
+        }
+        final HBox row = new HBox(12, less, label(NeoText.get("league.craft.copies", n, spare), "lg-text"), more);
+        row.setAlignment(Pos.CENTER);
+        return row;
+    }
+
+    private void setCopies(final PaperCard c, final int n, final int spare) {
+        marks.set(c, n, spare);
+        paintSide();
+    }
+
+    /** Lo que llevas marcado, y marcar todo lo que se ve. */
+    private void paintMarks() {
+        if (!marks.isEmpty()) {
+            final int n = marks.cards();
+            final int dust = marks.dust();
+            final Button go = new Button(NeoText.get("league.craft.extras.do", n, dust));
+            go.getStyleClass().add("btn-primary");
+            go.setId("league-craft");
+            go.setWrapText(true);
+            go.setOnAction(e -> {
+                if (n == 1) {
+                    breakMarked();
+                } else {
+                    ask(NeoText.get("league.craft.break"), NeoText.get("league.craft.extras.ask", n, dust) + "\n\n" + marks.detail(),
+                            NeoText.get("league.craft.break.do"), this::breakMarked);
+                }
+            });
+            side.getChildren().addAll(label(marks.detail(), "cq-dim"), go);
+        }
+        final HBox both = new HBox(10);
+        both.setAlignment(Pos.CENTER);
+        if (shown.stream().anyMatch(c -> marks.of(c) == 0)) {
+            final Button all = new Button(NeoText.get("league.craft.all", shown.size()));
+            all.getStyleClass().add("btn-secondary");
+            all.setId("league-mark-all");
+            all.setOnAction(e -> {
+                for (final PaperCard c : shown) {
+                    if (marks.of(c) == 0) {
+                        marks.toggle(c, LeagueCraft.spare(league, c));
+                    }
+                }
+                marked();
+            });
+            both.getChildren().add(all);
+        }
+        if (!marks.isEmpty()) {
+            final Button none = new Button(NeoText.get("league.craft.none"));
+            none.getStyleClass().add("btn-secondary");
+            none.setOnAction(e -> {
+                marks.clear();
+                marked();
+            });
+            both.getChildren().add(none);
+        }
+        side.getChildren().add(both);
+    }
+
+    private void marked() {
+        grid.repaintSelection();
+        paintSide();
+    }
+
+    private void breakMarked() {
+        marks.breakAll(league);
+        picked = null;
+        fill(true);
+    }
+
+    private void make() {
+        final List<LeagueMission> done = LeagueCraft.craft(league, picked);
+        fill(true);
+        if (done != null && !done.isEmpty()) {
+            onDone.accept(done);
+        }
+    }
+
+    /** Solo capturas. */
+    void breakForTest() {
+        breaking = true;
+        fill(false);
+        ((Button) side.lookup("#league-mark-all")).fire();
+        shown.stream().filter(c -> LeagueCraft.spare(league, c) > 1).findFirst().ifPresent(c -> {
+            picked = c;
+            paintSide();
+        });
     }
 
     /** Solo capturas. */
     void pickForTest(final String name) {
         LeagueCraft.craftable(league, name, null).stream().findFirst().ifPresent(this::choose);
+        final Node next = side.lookup("#league-print-next");
+        if (next != null) {
+            ((Button) next).fire();
+        }
     }
 }

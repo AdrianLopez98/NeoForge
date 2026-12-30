@@ -41,6 +41,10 @@ public final class CustomCard {
     public final List<CardPower> powers = new ArrayList<>();
     /** Si la foto que puso el jugador es ya la carta entera, con su marco y su texto. */
     public boolean wholePicture;
+    /** Que trozo de la foto se ve ({@link CardPicture}): por donde se corta lo que sobra y cuanto se acerca. */
+    public double pictureX = CardPicture.MIDDLE;
+    public double pictureY = CardPicture.HIGH;
+    public double pictureZoom = 1;
     /** El guion entero, si esta escrita a mano; null si va con botones. */
     public String advanced;
 
@@ -216,11 +220,17 @@ public final class CustomCard {
                 line(sb, "power=" + p.encode());
             }
             line(sb, "whole=" + wholePicture);
+            if (CardPicture.isMoved(this)) {
+                line(sb, "crop=" + CardPicture.encode(this));
+            }
             line(sb, "print=" + print(script));
             script.forEach(l -> sb.append(l).append('\n'));
         } else {
             if (wholePicture) {
                 line(sb, "whole=true");
+            }
+            if (CardPicture.isMoved(this)) {
+                line(sb, "crop=" + CardPicture.encode(this));
             }
             sb.append(advanced.strip()).append('\n');
         }
@@ -283,6 +293,7 @@ public final class CustomCard {
                     }
                     break;
                 case "whole": c.wholePicture = Boolean.parseBoolean(v); break;
+                case "crop": CardPicture.decode(c, v); break;
                 case "print": print = v; break;
                 default: break;
             }
@@ -292,6 +303,7 @@ public final class CustomCard {
             hand.advanced = String.join("\n", body);
             hand.name = hand.cardName();
             hand.wholePicture = c.wholePicture;
+            CardPicture.copy(c, hand);
             return hand;
         }
         return c;
@@ -303,6 +315,7 @@ public final class CustomCard {
         c.advanced = String.join("\n", script());
         c.name = cardName();
         c.wholePicture = wholePicture;
+        CardPicture.copy(this, c);
         return c;
     }
 

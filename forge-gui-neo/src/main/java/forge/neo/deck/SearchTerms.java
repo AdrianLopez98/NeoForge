@@ -31,6 +31,12 @@ import java.util.Locale;
  * aparte ({@link #allInTyped}); a los buscadores que no la separan, un
  * {@code t:} les llega como una palabra normal, sin el prefijo.
  *
+ * <p><b>{@code a:} busca por ilustrador</b> (Discord, 30-12-2026), tambien como
+ * en Scryfall: {@code a:guay}, {@code a:"rebecca guay"}. Eso no es un texto de la
+ * carta sino de cada IMPRESION, asi que aqui solo se separa ({@link #artists}) y
+ * lo resuelve {@code CardIndex}. Quien use los metodos de siempre sigue viendo
+ * "a:guay" como una palabra cualquiera, que no sale en ninguna carta.
+ *
  * <p>Clase pura y sin API que Android no tenga en la 26: la usan los buscadores
  * del escritorio y, por el jar, los de Android.
  */
@@ -40,6 +46,9 @@ public final class SearchTerms {
 
     /** El prefijo de "solo en la linea de tipo". */
     private static final String TYPE = "t:";
+
+    /** El prefijo de "del ilustrador". */
+    private static final String ARTIST = "a:";
 
     /** La ultima consulta troceada: se pregunta una vez por carta con la misma. */
     private static volatile Object[] last = {"", NONE};
@@ -64,7 +73,7 @@ public final class SearchTerms {
             final char c = q.charAt(i);
             if (c == '"' || c == '“' || c == '”') {
                 // t:"elf warrior" — el prefijo se queda pegado a la frase
-                if (!(!quoted && TYPE.contentEquals(cur))) {
+                if (quoted || !(TYPE.contentEquals(cur) || ARTIST.contentEquals(cur))) {
                     flush(cur, out);
                 }
                 quoted = !quoted;
@@ -111,10 +120,38 @@ public final class SearchTerms {
         return allInTyped(parse(query), lowerTypes, lowerTexts);
     }
 
+    /** Como {@link #matchesTyped}, saltandose los {@code a:}: esos los mira quien llama. */
+    public static boolean matchesButArtists(final String query, final String[] lowerTypes,
+            final String... lowerTexts) {
+        return allInTyped(parse(query), true, lowerTypes, lowerTexts);
+    }
+
+    /** Lo pedido con {@code a:}, sin el prefijo; vacio si no se busca por ilustrador. */
+    static String[] artists(final String query) {
+        List<String> out = null;
+        for (final String t : parse(query)) {
+            if (t.startsWith(ARTIST) && t.length() > ARTIST.length()) {
+                if (out == null) {
+                    out = new ArrayList<>();
+                }
+                out.add(t.substring(ARTIST.length()).trim());
+            }
+        }
+        return out == null ? NONE : out.toArray(NONE);
+    }
+
     /** Lo mismo, con la consulta ya troceada; sin {@code lowerTypes}, {@code t:} mira todo. */
     public static boolean allInTyped(final String[] terms, final String[] lowerTypes,
             final String... lowerTexts) {
+        return allInTyped(terms, false, lowerTypes, lowerTexts);
+    }
+
+    private static boolean allInTyped(final String[] terms, final boolean skipArtists,
+            final String[] lowerTypes, final String... lowerTexts) {
         for (final String t : terms) {
+            if (skipArtists && t.startsWith(ARTIST)) {
+                continue;
+            }
             final boolean typeOnly = t.startsWith(TYPE);
             final String word = typeOnly ? t.substring(TYPE.length()).trim() : t;
             if (word.isEmpty()) {

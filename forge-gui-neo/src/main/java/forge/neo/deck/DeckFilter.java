@@ -81,7 +81,7 @@ public final class DeckFilter {
         // Cada palabra en cualquiera de los tres, en cualquier orden (SearchTerms).
         // t:shrine, solo en la linea de tipo (en ingles o traducida).
         final String type = rules.getType().toString().toLowerCase(Locale.ROOT);
-        return SearchTerms.matchesTyped(q,
+        return CardLibrary.ofArtists(card, q) && SearchTerms.matchesButArtists(q,
                 new String[] {type, CardText.typeOf(card).toLowerCase(Locale.ROOT)},
                 CardText.nameOf(card).toLowerCase(Locale.ROOT),
                 card.getName().toLowerCase(Locale.ROOT), type);

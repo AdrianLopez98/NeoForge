@@ -1171,24 +1171,31 @@ final class NeoAppDebug {
         // -Dneo.choice.dungeons=true: "Which dungeon do you want to venture
         // into?" como lo manda VentureEffect (los nombres de las mazmorras en
         // las que se puede entrar), pintadas con DungeonFaces como NeoMatchUI.
-        if (Boolean.getBoolean("neo.choice.dungeons")) {
+        // Y -Dneo.choice.faces=A|B|C: esos nombres, como los de un libro de hechizos.
+        final String named = System.getProperty("neo.choice.faces", "");
+        if (Boolean.getBoolean("neo.choice.dungeons") || !named.isEmpty()) {
             final List<forge.game.card.CardFaceView> faces = new java.util.ArrayList<>();
+            for (final String n : named.isEmpty() ? new String[0] : named.split("\\|")) {
+                faces.add(new forge.game.card.CardFaceView(
+                        forge.StaticData.instance().getCommonCards().getFaceByName(n)));
+            }
             for (final forge.card.CardRules r : forge.StaticData.instance().getAllTokens().getRules().values()) {
-                if (r.isEnterableDungeon()) {
+                if (named.isEmpty() && r.isEnterableDungeon()) {
                     faces.add(new forge.game.card.CardFaceView(r.getMainPart()));
                 }
             }
             java.util.Collections.sort(faces);
-            System.out.println("[dungeons] " + faces + " todas=" + forge.neo.card.DungeonFaces.allDungeons(faces));
+            System.out.println("[dungeons] " + faces + " todas=" + forge.neo.card.DungeonFaces.drawable(faces));
             final List<forge.game.card.CardView> views = new java.util.ArrayList<>();
             for (final forge.game.card.CardFaceView f : faces) {
-                final forge.game.card.CardView v = forge.neo.card.DungeonFaces.viewOf(f);
+                final forge.game.card.CardView v = forge.neo.card.DungeonFaces.cardOf(f);
                 System.out.println("[dungeons] " + f + " -> " + (v == null ? "NULL"
                         : v.getId() + " " + v.getCurrentState().getImageKey()));
                 views.add(v);
             }
             app.table.getOverlay().show(new forge.neo.ui.ChoiceDialog<>(
-                    "Which dungeon do you want to venture into?", views, 1, 1,
+                    named.isEmpty() ? "Which dungeon do you want to venture into?"
+                            : "Choose a card from Saint Elenda's spellbook", views, 1, 1,
                     v -> v.getCurrentState().getName(), 132,
                     picked -> System.out.println("[dungeons] elegido: " + picked)));
             return;

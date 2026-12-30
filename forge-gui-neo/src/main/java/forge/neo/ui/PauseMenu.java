@@ -65,6 +65,10 @@ public class PauseMenu extends StackPane {
         default forge.interfaces.IDevModeCheats devCheats() {
             return null;
         }
+
+        /** Dev: las cartas de tu mazo que aun no has visto, sin orden. Bloquea: ver {@code RemainingCards}. */
+        default void showRemaining() {
+        }
     }
 
     private final VBox root = new VBox(10);
@@ -341,6 +345,7 @@ public class PauseMenu extends StackPane {
             {"dev.life", (Runnable) cheats::setPlayerLife},
             {"dev.addCounters", (Runnable) cheats::addCountersToPermanent},
             {"dev.removeCounters", (Runnable) cheats::removeCountersFromPermanent},
+            {"dev.remaining", (Runnable) actions::showRemaining},
             {"dev.tutor", (Runnable) cheats::tutorForCard},
             {"dev.toHand", (Runnable) cheats::addCardToHand},
             {"dev.toBattlefield", (Runnable) cheats::addCardToBattlefield},

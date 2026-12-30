@@ -376,6 +376,8 @@ public final class LeagueCheck {
 
         reload(l, "recien empezada");
         craft(l);
+        craftWithoutPacks(mine);
+        printings(mine);
         final int first = playSeasons(l, WINS.length, new Random(11));
         System.out.println("  " + l.career().size() + " temporadas: " + l.career() + " | " + l);
         check(l.career().size() >= WINS.length && l.seasonNumber() == l.career().size() + 1, l.career().size() + " temporadas enteras");
@@ -428,10 +430,77 @@ public final class LeagueCheck {
         check(l.nextSet() == null && l.boosterSets().contains(ktk) && again.boosterSets().size() == before + 1
                 && again.pool().allows(FModel.getMagicDb().getCommonCards().getCard("Siege Rhino")),
                 "con la temporada nueva entra, y sigue al volver");
+        check(l.rotation().isEmpty(), "a mitad de temporada no se retira nada");
         check(with > 5, with + " rivales ya juegan con ella y " + without + " no");
         final int had = l.packs();
         l.buyPacks(1);
         check(l.packs() == 0 || !l.open(ktk, 1).cards().isEmpty(), "y sus sobres se abren (tenias " + had + ")");
+        rotation(l);
+    }
+
+    /** Retirar expansiones al acabar la temporada (Discord, 30-12-2026). */
+    private static void rotation(final League l) {
+        toSeasonEnd(l);
+        final long t = System.currentTimeMillis();
+        final List<forge.neo.deck.SetRotation.Option> options = l.rotation();
+        final Set<String> marked = l.suggestedRotation();
+        final long ms = System.currentTimeMillis() - t;
+        check(options.size() == 3 && options.get(0).owned() >= options.get(1).owned() && marked.size() == 1
+                && marked.contains(options.get(0).edition().getCode()),
+                "de tres expansiones propone la que mas tienes: " + marked + " (" + ms + " ms)");
+        final Set<String> every = new TreeSet<>();
+        options.forEach(o -> every.add(o.edition().getCode()));
+        check(l.rotationProblem(every) != null && l.rotationProblem(Set.of()) == null, "todas no se pueden, ninguna si");
+        final String gone = options.get(0).edition().getCode();
+        final int cards = l.cards().countAll();
+        final int lost = l.rotationLoss(Set.of(gone));
+        // Una reimpresa en otra que sigue no se pierde; una solo de la retirada, si.
+        final Set<String> left = new TreeSet<>(every);
+        left.remove(gone);
+        PaperCard kept = null;
+        PaperCard out = null;
+        for (final Map.Entry<PaperCard, Integer> e : l.cards()) {
+            final PaperCard c = e.getKey();
+            if (c.getEdition().equals(gone) && !c.getRules().getType().isBasicLand()) {
+                final boolean again = left.stream().anyMatch(s -> FModel.getMagicDb().getCommonCards().getAllCards(c.getName())
+                        .stream().anyMatch(p -> p.getEdition().equals(s)));
+                kept = again ? c : kept;
+                out = again ? out : c;
+            }
+        }
+        l.nextSeason(Set.of(gone));
+        final League again = League.byId(l.id());
+        check(again.retired().equals(Set.of(gone)) && again.pool().codes().equals(left) && l.cards().countAll() == cards,
+                "retirada " + gone + ", se guarda, y no pierdes ninguna carta");
+        check(out != null && l.isOut(out) && !l.pool().allows(out), "ya no se juega " + (out == null ? "-" : out.getName()));
+        check(kept == null || !l.isOut(kept), "la reimpresa en otra si se juega: " + (kept == null ? "(ninguna)" : kept.getName()));
+        check(lost == 0 ? l.deckProblem() == null : l.deckProblem() != null,
+                "tu mazo perdia " + lost + problem(l));
+        check(new LeagueDeckContext(l).pool().stream().noneMatch(l::isOut), "el editor no las ofrece");
+        check(l.autoDeck() && l.deckProblem() == null && LeagueDecks.cardsOf(l.deck()).stream().noneMatch(l::isOut),
+                "Montar solo hace uno sin ellas: " + describe(l.deck()) + problem(l));
+        int bad = 0;
+        for (int id = 1; id < 48; id++) {
+            bad += LeagueDecks.cardsOf(again.deckOf(again.rival(id))).stream().anyMatch(again::isOut) ? 1 : 0;
+        }
+        check(bad == 0, bad + " rivales de 47 siguen con cartas retiradas");
+        check(LeagueCraft.craftable(l, "", null).stream().noneMatch(l::isOut)
+                && l.boosterSets().stream().noneMatch(e -> e.getCode().equals(gone)), "ni se abre ni se fabrica");
+        toSeasonEnd(l);
+        final CardEdition back = FModel.getMagicDb().getEditions().get(gone);
+        check(l.newSets().contains(back), "se puede volver a sumar");
+        l.setNextSet(back);
+        l.nextSeason();
+        check(l.retired().isEmpty() && out != null && !l.isOut(out), "y al volver, sus cartas se juegan otra vez");
+    }
+
+    private static void toSeasonEnd(final League l) {
+        while (l.step() != League.Step.SEASON_OVER) {
+            if (l.step() == League.Step.MATCH) {
+                l.finish(LeagueMatch.lost(0, l.bestOfThree(l.myMatch())), l.deck());
+            }
+            l.closeDay();
+        }
     }
 
     /** Los sobres que han dado las misiones cumplidas al abrir. */
@@ -441,6 +510,26 @@ public final class LeagueCheck {
 
     private static String problem(final League l) {
         return l.deckProblem() == null ? "" : " → " + l.deckProblem();
+    }
+
+    /** Deshacer varias de golpe (Discord, 30-12-2026): solo lo marcado, lo que dice, y nunca lo de un mazo. */
+    private static void marks(final League l, final PaperCard used) {
+        final LeagueMarks m = new LeagueMarks();
+        final List<PaperCard> free = l.cards().toFlatList().stream().distinct()
+                .filter(c -> !c.equals(used) && LeagueCraft.spare(l, c) > 0).limit(5).toList();
+        free.forEach(c -> m.toggle(c, LeagueCraft.spare(l, c)));
+        m.toggle(free.get(4), LeagueCraft.spare(l, free.get(4)));
+        check(m.of(free.get(4)) == 0 && m.of(free.get(0)) > 0 && !m.detail().isEmpty(), "tocarla otra vez la desmarca");
+        m.set(used, 99, 99);
+        final int wrong = 99 - LeagueCraft.spare(l, used);
+        final int[] would = {m.cards() - wrong, m.dust() - wrong * LeagueCraft.gain(used.getRarity())};
+        final int dust = l.dust();
+        final int count = l.cards().countAll();
+        final int kept = l.cards().count(free.get(4));
+        final int[] did = m.breakAll(l);
+        check(Arrays.equals(would, did) && l.dust() == dust + did[1] && l.cards().countAll() == count - did[0]
+                && l.cards().count(free.get(4)) == kept && m.isEmpty() && l.deckProblem() == null,
+                "deshace de golpe las marcadas: " + did[0] + " cartas, " + did[1] + " de polvo, y ninguna de tu mazo");
     }
 
     /** Lo que se deshace no puede romper un mazo, y fabricar cuesta lo que dice. */
@@ -456,6 +545,7 @@ public final class LeagueCheck {
         final int[] did = LeagueCraft.breakExtras(l);
         check(Arrays.equals(would, did) && l.dust() == dust + did[1] && l.cards().countAll() == count - did[0]
                 && l.deckProblem() == null, "lo que sobra: " + did[0] + " cartas, " + did[1] + " de polvo");
+        marks(l, used);
         final List<PaperCard> can = LeagueCraft.craftable(l, "", null);
         check(can.size() > 400 && can.stream().allMatch(c -> l.pool().allows(c)), can.size() + " cartas que se pueden fabricar");
         ownedOnly(l);
@@ -476,6 +566,87 @@ public final class LeagueCheck {
                 && now - l.dust() <= LeagueCraft.cost(want.getRarity()), "fabrica un " + want);
         final PaperCard mythic = can.stream().filter(c -> c.getRarity() == forge.card.CardRarity.MythicRare).findFirst().get();
         check(l.dust() >= LeagueCraft.cost(mythic.getRarity()) || LeagueCraft.craft(l, mythic) == null, "sin polvo no se fabrica");
+    }
+
+    /** Elegir con que impresion se fabrica: solo las de tu liga, la normal delante, y se cobra la que eliges. */
+    private static void printings(final List<League> mine) {
+        final League l = League.create(AscentPool.sets(List.of("FIN", "FIC")), false, null);
+        mine.add(l);
+        final List<PaperCard> can = LeagueCraft.craftable(l, "", null);
+        final Set<String> codes = new HashSet<>();
+        l.craftSets().forEach(e -> codes.add(e.getCode()));
+        int several = 0;
+        int wrong = 0;
+        PaperCard other = null;
+        for (final PaperCard c : can) {
+            final List<PaperCard> all = LeagueCraft.printings(l, c);
+            if (!all.get(0).equals(c) || new HashSet<>(all).size() != all.size()
+                    || all.stream().anyMatch(p -> !codes.contains(p.getEdition()) || !p.getName().equals(c.getName()))) {
+                wrong++;
+            }
+            if (all.size() > 1) {
+                several++;
+                if (other == null && c.getRarity() == forge.card.CardRarity.Common) {
+                    other = all.get(all.size() - 1);
+                }
+            }
+        }
+        check(wrong == 0 && several > 100, "impresiones: la de siempre delante y todas de tu liga (" + several + " con varias, "
+                + wrong + " mal)");
+        if (other == null) {
+            other = can.stream().map(c -> LeagueCraft.printings(l, c)).filter(p -> p.size() > 1).findFirst().get().get(1);
+        }
+        l.open(FModel.getMagicDb().getEditions().get("FIN"), 99);
+        for (final PaperCard c : l.cards().toFlatList()) {
+            if (l.dust() >= LeagueCraft.cost(other.getRarity())) {
+                break;
+            }
+            LeagueCraft.breakUp(l, c, 1);
+        }
+        final int dust = l.dust();
+        final int had = l.cards().count(other);
+        LeagueCraft.craft(l, other);
+        check(l.cards().count(other) == had + 1 && l.dust() == dust - LeagueCraft.cost(other.getRarity()),
+                "te llevas justo esa impresion, al precio de su rareza: " + other.getName() + " " + other.getEdition() + " #"
+                        + other.getCollectorNumber());
+    }
+
+    /** Una expansion elegida que no vende sobres: sus cartas salen al fabricar, y solo ahi. */
+    private static void craftWithoutPacks(final List<League> mine) {
+        final League l = League.create(AscentPool.sets(List.of("FIN", "FIC")), false, null);
+        mine.add(l);
+        final Set<String> packs = new HashSet<>();
+        l.boosterSets().forEach(e -> packs.add(e.getCode()));
+        final List<PaperCard> can = LeagueCraft.craftable(l, "", null);
+        final List<PaperCard> only = can.stream().filter(c -> "FIC".equals(c.getEdition())).toList();
+        check(packs.equals(Set.of("FIN")) && only.size() > 50, "de FIC, que no tiene sobres, se fabrican " + only.size());
+        final Set<String> seen = new HashSet<>();
+        final Set<String> fin = new HashSet<>();
+        FModel.getMagicDb().getEditions().get("FIN").getObtainableCards().forEach(e -> fin.add(e.name()));
+        check(can.stream().allMatch(c -> seen.add(c.getName()) && l.pool().allows(c)
+                && !(fin.contains(c.getName()) && !"FIN".equals(c.getEdition()))),
+                "sin repetir, y lo que sale en los sobres sigue siendo el de los sobres");
+        final PaperCard want = only.stream().filter(c -> c.getRarity() == forge.card.CardRarity.Uncommon).findFirst().orElse(only.get(0));
+        l.open(FModel.getMagicDb().getEditions().get("FIN"), 99);
+        for (final PaperCard c : l.cards().toFlatList()) {
+            if (l.dust() >= LeagueCraft.cost(want.getRarity())) {
+                break;
+            }
+            LeagueCraft.breakUp(l, c, 1);
+        }
+        check(LeagueCraft.craft(l, want) != null && l.cards().count(want) == 1, "fabrica " + want + ", de FIC");
+        reload(l, "con una carta de una expansion sin sobres");
+
+        final League any = League.create(AscentPool.ALL, false, null);
+        mine.add(any);
+        final long t = System.currentTimeMillis();
+        final List<PaperCard> all = LeagueCraft.craftable(any, "", null);
+        final long ms = System.currentTimeMillis() - t;
+        check(all.stream().anyMatch(c -> "FIC".equals(c.getEdition()))
+                && all.stream().allMatch(c -> {
+                    final CardEdition e = FModel.getMagicDb().getEditions().get(c.getEdition());
+                    return any.boosterSets().contains(e) || AscentPool.COUNTED.contains(e.getType());
+                }), "con todas las expansiones: " + all.size() + " cartas, sin promos, en " + ms + " ms");
     }
 
     /** De cada diez partidos, cuantos ganas en cada temporada. */

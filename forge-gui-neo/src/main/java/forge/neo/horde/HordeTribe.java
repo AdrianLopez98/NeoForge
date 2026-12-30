@@ -27,7 +27,7 @@ import forge.model.FModel;
  * <p>No vale cualquiera: la Horda revela y juega gratis sin decidir nada, no
  * tiene mana y su biblioteca es su vida. {@link #fits} deja fuera lo que ahi no
  * hace nada (X, defensores), lo que se la carga sola (mantenimientos que no
- * puede pagar) y lo que se baraja (la curaria sin fin).
+ * puede pagar, "sacrificala a menos que...") y lo que se baraja (la curaria sin fin).
  *
  * <p>Sin JavaFX y sin API que Android no tenga en la 26.
  */
@@ -42,9 +42,29 @@ final class HordeTribe {
     private static final Pattern BAD = Pattern.compile("(?is).*("
             + "shuffles? (it|them|[^.]*graveyard)[^.]*librar"
             + "|cumulative upkeep|\\becho\\b"
-            + "|at the beginning of your (upkeep|end step), (sacrifice|you lose|return)"
+            + "|at the beginning of your (upkeep|end step), (sacrifice|you lose|return [^.]*owner's hand)"
             + "|unless you pay|can't attack|enters (the battlefield )?tapped"
             + "|you lose the game|lose the game|skip your"
+            + ").*");
+
+    private static final String LAND = "(lands?|plains|islands?|swamps?|mountains?|forests?)";
+
+    /**
+     * Lo que se la carga sola o la gasta en balde (Discord, 29-12-2026: Mold Demon, que
+     * pide dos pantanos o se muere, y la Horda no tiene tierras): sacrificarla "a menos
+     * que", costes de mas al lanzarla (gratis no los quita), pedir tierras, volverse a la
+     * mano, no enderezarse, y perder vidas o cartas de la biblioteca, que es su vida.
+     * Se lleva entre un 2 y un 9 % de cada tipo.
+     */
+    private static final Pattern USELESS = Pattern.compile("(?is).*("
+            + "sacrifice [^.]*\\bunless|sacrifices? [^.]*\\b" + LAND + "\\b"
+            + "|as an additional cost to cast this"
+            + "|you control no " + LAND + "\\b|unless you control (a|an|two|three|another) [^.]*\\b" + LAND + "\\b"
+            + "|return [^.]*you control to (its|their) owner's hand"
+            + "|doesn't untap during your untap step"
+            + "|you lose [^.]*life|deals [^.]*damage to you\\b"
+            + "|\\bmill (a|an|one|two|three|four|five|six|x|that many|\\d+)\\b"
+            + "|top [^.]*of your library into your graveyard"
             + ").*");
 
     /** "{3}, {T}: Create..." */
@@ -146,15 +166,23 @@ final class HordeTribe {
         return out;
     }
 
-    /** Si la Horda sabe jugarla: se revela y se lanza gratis, sin nadie que decida. */
-    private static boolean fits(final PaperCard c, final CardRules r) {
-        if (r.isCustom() || r.getType().isLand() || c.getName().startsWith("A-")
-                || r.getManaCost().isNoCost() || r.getManaCost().countX() > 0 || r.getManaCost().getCMC() > MAX_CMC
-                || r.getAiHints().getRemAIDecks()) {
-            return false;
+    /**
+     * Si la jugaria mal o para nada, por lo que dice la carta. Vale para cualquier
+     * carta que no sea tierra: con ella se avisa al hacerse una horda ({@link MyHordes}).
+     */
+    static boolean useless(final CardRules r) {
+        if (r.getManaCost().isNoCost() || r.getManaCost().countX() > 0 || r.getAiHints().getRemAIDecks()) {
+            return true;
         }
         final String text = r.getOracleText();
-        if (text == null || text.toLowerCase(Locale.ROOT).contains("defender") || BAD.matcher(text).matches()) {
+        return text == null || text.toLowerCase(Locale.ROOT).contains("defender") || BAD.matcher(text).matches()
+                || USELESS.matcher(text).matches();
+    }
+
+    /** Si la Horda sabe jugarla: se revela y se lanza gratis, sin nadie que decida. */
+    static boolean fits(final PaperCard c, final CardRules r) {
+        if (useless(r) || r.isCustom() || r.getType().isLand() || c.getName().startsWith("A-")
+                || r.getManaCost().getCMC() > MAX_CMC) {
             return false;
         }
         final CardEdition ed = FModel.getMagicDb().getEditions().get(c.getEdition());

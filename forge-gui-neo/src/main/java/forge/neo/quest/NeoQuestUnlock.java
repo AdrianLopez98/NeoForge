@@ -125,6 +125,10 @@ public final class NeoQuestUnlock {
         final List<CardEdition> locked = new ArrayList<>();
         for (final String code : f.getLockedSets()) {
             final CardEdition ex = eds.get(code);
+            // Una que has retirado no esta sin desbloquear: vuelve gratis (NeoQuestRotation).
+            if (NeoQuestRotation.retired().contains(code)) {
+                continue;
+            }
             if (ex == null || ex.getDate() == null || !UNLOCKABLE.contains(ex.getType())) {
                 continue;
             }

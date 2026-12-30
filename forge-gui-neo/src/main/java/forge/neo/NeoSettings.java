@@ -1536,6 +1536,16 @@ public final class NeoSettings {
     }
 
     /**
+     * De donde sale esa nota: 0 la de Forge (Draftsim), 1 la de 17Lands
+     * ({@code Ratings17Lands}). Solo cambia el numero que se ve.
+     */
+    public static final String DRAFT_RATINGS_17L = "draftRatingSource";
+
+    public static boolean draftRatings17Lands() {
+        return getInt(DRAFT_RATINGS_17L, 0) == 1;
+    }
+
+    /**
      * Jugar cada partido del evento (draft o sellado) al mejor de 3, con
      * banquillo entre partida y partida.
      *

@@ -288,6 +288,14 @@ final class NeoAppQuest {
         });
         app.scene.setRoot(quest);
         app.applyScale();
+        // Los rivales acaban de subir de nivel: se propone cambiar de expansiones, una vez por subida. Un turno
+        // despues, por si quien abre el cuartel pone algo encima (el sobre del dia): entonces espera a la proxima.
+        final QuestScreen now = quest;
+        javafx.application.Platform.runLater(() -> {
+            if (app.scene.getRoot() == now) {
+                now.suggestRotation();
+            }
+        });
     }
 
     /**
@@ -314,6 +322,21 @@ final class NeoAppQuest {
         } else {
             // Un boton que no hace nada es peor que un aviso (principio 1).
             quest.showDailyPackFailed(why);
+        }
+    }
+
+    /** Solo capturas: ver {@code -Dneo.quest.rotation} en NeoApp. */
+    void mockRotation() {
+        if ("new".equals(System.getProperty("neo.quest.rotation"))) {
+            forge.neo.quest.NeoQuest.start("neo-rotacion", forge.neo.quest.NeoQuest.Modalidad.ESTANDAR,
+                    forge.neo.quest.NeoQuest.Dificultad.NORMAL, forge.neo.quest.NeoQuest.colourStarter("neo-rotacion-mazo",
+                            forge.neo.ascent.AscentSeedDeck.NO_COLOURS, null), null,
+                    forge.neo.ascent.AscentPool.sets(java.util.Arrays.asList("9ED", "RAV", "GPT", "DIS")));
+            forge.neo.quest.NeoQuestRotation.retire(java.util.Set.of("DIS"));
+        }
+        showQuestHome();
+        if (!"home".equals(System.getProperty("neo.quest.rotation.show"))) {
+            quest.showRotation(quest.actions(), true);
         }
     }
 

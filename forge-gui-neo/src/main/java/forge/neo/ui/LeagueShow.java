@@ -81,6 +81,10 @@ public final class LeagueShow {
 
     /** Solo capturas. */
     public static void pick(final LeagueCraftScreen screen, final String card) {
+        if ("break".equals(card)) {
+            screen.breakForTest();
+            return;
+        }
         screen.pickForTest(card);
     }
 }

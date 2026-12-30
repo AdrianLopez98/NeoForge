@@ -104,6 +104,15 @@ public final class CardTokens {
         return out;
     }
 
+    /** Los guiones de las fichas que crea esta carta, esten o no en la base de fichas. */
+    public static Set<String> scriptsOf(final PaperCard card) {
+        final Set<String> scripts = new LinkedHashSet<>();
+        if (card != null && card.getRules() != null) {
+            collect(linesOf(card), scripts, new LinkedHashSet<>());
+        }
+        return scripts;
+    }
+
     /** Todos los renglones del guion, de todas sus caras. */
     private static List<String> linesOf(final PaperCard card) {
         final List<String> out = new ArrayList<>();

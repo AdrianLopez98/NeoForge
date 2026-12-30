@@ -16,6 +16,8 @@ import forge.neo.card.CardText;
 import forge.neo.card.CustomFace;
 import forge.neo.custom.CardDoctor;
 import forge.neo.custom.CardForm;
+import forge.neo.custom.CardGuide;
+import forge.neo.custom.CardPicture;
 import forge.neo.custom.CardPower;
 import forge.neo.custom.CustomCard;
 import forge.neo.custom.CustomCards;
@@ -83,6 +85,9 @@ public final class CardCreatorScreen extends StackPane {
     /** Si la foto ha cambiado desde que se abrio la carta. */
     private boolean pictureChanged;
     private boolean dirty;
+    /** Lo cerca que esta la foto; null si la carta no lleva. */
+    private javafx.scene.control.Slider pictureZoom;
+    private boolean repainting;
 
     public CardCreatorScreen(final Runnable back) {
         this.back = back;
@@ -133,6 +138,7 @@ public final class CardCreatorScreen extends StackPane {
         preview.setSmooth(true);
         preview.setFitWidth(UiScale.px(330));
         problems.setMaxWidth(UiScale.px(330));
+        moveByHand();
         final VBox right = new VBox(UiScale.px(12), preview, problems);
         right.setAlignment(Pos.TOP_CENTER);
         right.setPadding(new Insets(0, 30, 0, 18));
@@ -191,6 +197,13 @@ public final class CardCreatorScreen extends StackPane {
         if (System.getProperty("neo.custom.picture") != null) {
             card.wholePicture = Boolean.getBoolean("neo.custom.whole");
             usePicture(new File(System.getProperty("neo.custom.picture")));
+        }
+        // Solo capturas: -Dneo.custom.drag=DX,DY,RUEDA mueve la foto con el raton (tanto por uno de la carta).
+        final String drag = System.getProperty("neo.custom.drag");
+        if (drag != null) {
+            final javafx.animation.PauseTransition then = new javafx.animation.PauseTransition(Duration.seconds(1));
+            then.setOnFinished(e -> testDrag(drag.split(",")));
+            then.play();
         }
         if (Boolean.getBoolean("neo.custom.save")) {
             save();
@@ -487,7 +500,229 @@ public final class CardCreatorScreen extends StackPane {
             }
             changed();
         });
-        form.getChildren().addAll(block("custom.script", area), note(NeoText.get("custom.script.note")));
+        final Button help = new Button("?");
+        help.setId("custom-guide");
+        help.getStyleClass().add("btn-secondary");
+        help.setMinWidth(Region.USE_PREF_SIZE);
+        help.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("custom.guide")));
+        help.setOnAction(e -> showGuide(area));
+        final HBox head = new HBox(10, caption("custom.script"), help);
+        head.setAlignment(Pos.CENTER_LEFT);
+        form.getChildren().addAll(new VBox(6, head, area), note(NeoText.get("custom.script.note")));
+        if ("guide".equals(System.getProperty("neo.custom.ask"))) {
+            Platform.runLater(() -> showGuide(area));
+        }
+    }
+
+    /** La ayuda de escribir a mano ({@link CardGuide}): lo basico, y ejemplos que se anyaden con un clic. */
+    private void showGuide(final TextArea area) {
+        final VBox text = new VBox(14, note(NeoText.get("custom.guide.intro")),
+                guideLines("custom.guide.basics", CardGuide.BASICS), guideLines("custom.guide.effects", CardGuide.EFFECTS));
+        final VBox examples = new VBox(10, guideTitle("custom.guide.examples"), note(NeoText.get("custom.guide.examples.note")));
+        for (final CardGuide.Example x : CardGuide.EXAMPLES) {
+            final Label says = new Label(x.text());
+            says.getStyleClass().add("custom-item-name");
+            says.setWrapText(true);
+            says.setMinHeight(Region.USE_PREF_SIZE);
+            says.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(says, Priority.ALWAYS);
+            final Button add = new Button();
+            add.getStyleClass().add("btn-secondary");
+            add.setMinWidth(Region.USE_PREF_SIZE);
+            final Runnable state = () -> {
+                final boolean has = CardGuide.has(card, x);
+                add.setText(has ? "✓ " + NeoText.get("custom.guide.added") : "+ " + NeoText.get("custom.guide.add"));
+                add.setDisable(has);
+            };
+            state.run();
+            add.setOnAction(e -> {
+                CardGuide.add(card, x);
+                area.setText(CardForm.handText(card));
+                state.run();
+            });
+            final HBox top = new HBox(12, says, add);
+            top.setAlignment(Pos.CENTER_LEFT);
+            final VBox row = new VBox(6, top, code(String.join("\n", x.lines())));
+            row.getStyleClass().add("custom-power");
+            examples.getChildren().add(row);
+        }
+        final Button full = new Button(NeoText.get("custom.guide.full"));
+        full.setId("custom-guide-full");
+        full.getStyleClass().add("btn-secondary");
+        full.setOnAction(e -> {
+            try {
+                forge.gui.GuiBase.getInterface().browseToUrl(CardGuide.FULL);
+            } catch (final IOException | java.net.URISyntaxException x) {
+                System.err.println("[neo] no se pudo abrir la guia: " + x);
+            }
+        });
+        text.getChildren().addAll(examples, guideTitle("custom.guide.more"), note(NeoText.get("custom.guide.real")), full);
+        text.setPadding(new Insets(0, 12, 4, 0));
+
+        final Label title = new Label(NeoText.get("custom.guide"));
+        title.getStyleClass().add("dialog-title");
+        final Button close = new Button(NeoText.get("common.close"));
+        close.setId("custom-guide-close");
+        close.getStyleClass().add("btn-primary");
+        close.setOnAction(e -> overlay.hide());
+        final HBox foot = new HBox(close);
+        foot.setAlignment(Pos.CENTER_RIGHT);
+        final ScrollPane body = scroll(text);
+        VBox.setVgrow(body, Priority.ALWAYS);
+        final VBox box = new VBox(12, title, body, foot);
+        box.getStyleClass().add("dialog");
+        box.setPadding(new Insets(18));
+        box.setMaxSize(UiScale.px(780), Math.max(UiScale.px(320), getHeight() * 0.86));
+        overlay.setOnBackgroundClick(overlay::hide);
+        overlay.show(box);
+    }
+
+    private static Label guideTitle(final String key) {
+        final Label l = new Label(NeoText.get(key));
+        l.getStyleClass().add("custom-guide-title");
+        l.setWrapText(true);
+        return l;
+    }
+
+    private static Node guideLines(final String title, final List<CardGuide.Line> lines) {
+        final javafx.scene.layout.GridPane grid = new javafx.scene.layout.GridPane();
+        grid.setHgap(16);
+        grid.setVgap(8);
+        final javafx.scene.layout.ColumnConstraints left = new javafx.scene.layout.ColumnConstraints();
+        left.setPercentWidth(38);
+        final javafx.scene.layout.ColumnConstraints right = new javafx.scene.layout.ColumnConstraints();
+        right.setPercentWidth(62);
+        grid.getColumnConstraints().addAll(left, right);
+        for (int i = 0; i < lines.size(); i++) {
+            grid.addRow(i, code(lines.get(i).code), note(lines.get(i).text()));
+        }
+        return new VBox(8, guideTitle(title), grid);
+    }
+
+    private static Label code(final String s) {
+        final Label l = new Label(s);
+        l.getStyleClass().add("custom-code");
+        l.setWrapText(true);
+        l.setMinHeight(Region.USE_PREF_SIZE);
+        // El guion se lee de izquierda a derecha tambien en arabe.
+        l.setNodeOrientation(javafx.geometry.NodeOrientation.LEFT_TO_RIGHT);
+        return l;
+    }
+
+    // ------------------------------------------------------------- que trozo de la foto se ve
+
+    /** La foto se arrastra sobre la propia carta, y la rueda la acerca ({@link CardPicture}). */
+    private void moveByHand() {
+        final double[] last = new double[2];
+        final boolean[] moving = new boolean[1];
+        preview.setPickOnBounds(true);
+        preview.setOnMouseMoved(e -> preview.setCursor(overPicture(e.getX(), e.getY())
+                ? javafx.scene.Cursor.OPEN_HAND : javafx.scene.Cursor.DEFAULT));
+        preview.setOnMousePressed(e -> {
+            moving[0] = e.getButton() == javafx.scene.input.MouseButton.PRIMARY && overPicture(e.getX(), e.getY());
+            last[0] = e.getX();
+            last[1] = e.getY();
+        });
+        preview.setOnMouseDragged(e -> {
+            if (!moving[0] || picture == null) {
+                return;
+            }
+            preview.setCursor(javafx.scene.Cursor.CLOSED_HAND);
+            final javafx.geometry.Rectangle2D area = CustomFace.pictureArea(card);
+            final javafx.geometry.Bounds b = preview.getBoundsInLocal();
+            CardPicture.drag(card, picture.getWidth(), picture.getHeight(),
+                    (e.getX() - last[0]) / (b.getWidth() * area.getWidth()),
+                    (e.getY() - last[1]) / (b.getHeight() * area.getHeight()));
+            last[0] = e.getX();
+            last[1] = e.getY();
+            pictureMoved();
+            e.consume();
+        });
+        preview.setOnMouseReleased(e -> moving[0] = false);
+        preview.setOnScroll(e -> {
+            if (overPicture(e.getX(), e.getY()) && e.getDeltaY() != 0) {
+                zoomPicture(card.pictureZoom * (e.getDeltaY() > 0 ? 1.1 : 1 / 1.1));
+                e.consume();
+            }
+        });
+    }
+
+    private void testDrag(final String[] by) {
+        final javafx.geometry.Bounds b = preview.getBoundsInLocal();
+        // Los eventos van en coordenadas de la escena.
+        final javafx.geometry.Point2D at = preview.localToScene(b.getWidth() / 2, b.getHeight() * 0.3);
+        final double x = at.getX();
+        final double y = at.getY();
+        for (int i = 0; i < Integer.parseInt(by[2]); i++) {
+            preview.fireEvent(new javafx.scene.input.ScrollEvent(javafx.scene.input.ScrollEvent.SCROLL, x, y, 0, 0,
+                    false, false, false, false, false, false, 0, 40, 0, 40,
+                    javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
+                    javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+        }
+        for (int i = 0; i <= 11; i++) {
+            final double k = Math.min(1, i / 10.0);
+            preview.fireEvent(new javafx.scene.input.MouseEvent(i == 0 ? javafx.scene.input.MouseEvent.MOUSE_PRESSED
+                    : i == 11 ? javafx.scene.input.MouseEvent.MOUSE_RELEASED : javafx.scene.input.MouseEvent.MOUSE_DRAGGED,
+                    x + k * Double.parseDouble(by[0]) * b.getWidth(), y + k * Double.parseDouble(by[1]) * b.getHeight(), 0, 0,
+                    javafx.scene.input.MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false, false,
+                    false, null));
+        }
+        if (Boolean.getBoolean("neo.custom.save")) {
+            save();
+        }
+    }
+
+    private boolean overPicture(final double x, final double y) {
+        final javafx.geometry.Bounds b = preview.getBoundsInLocal();
+        return picture != null && b.getWidth() > 0
+                && CustomFace.pictureArea(card).contains(x / b.getWidth(), y / b.getHeight());
+    }
+
+    /** Publico para la prueba de la pantalla. */
+    public void zoomPicture(final double zoom) {
+        CardPicture.zoom(card, picture.getWidth(), picture.getHeight(), zoom);
+        pictureMoved();
+    }
+
+    /** Solo se repinta la carta, una vez por fotograma: mover la foto no puede estropear lo escrito. */
+    private void pictureMoved() {
+        dirty = true;
+        saved.setText("");
+        if (pictureZoom != null && pictureZoom.getValue() != card.pictureZoom) {
+            pictureZoom.setValue(card.pictureZoom);
+        }
+        if (!repainting) {
+            repainting = true;
+            Platform.runLater(() -> {
+                repainting = false;
+                paint();
+            });
+        }
+    }
+
+    private Node pictureMover() {
+        pictureZoom = new javafx.scene.control.Slider(1, CardPicture.MAX_ZOOM, card.pictureZoom);
+        pictureZoom.setId("custom-picture-zoom");
+        pictureZoom.setPrefWidth(UiScale.px(190));
+        pictureZoom.valueProperty().addListener((o, a, v) -> {
+            if (picture != null && Math.abs(v.doubleValue() - card.pictureZoom) > 0.0001) {
+                zoomPicture(v.doubleValue());
+            }
+        });
+        final Label zoom = new Label(NeoText.get("custom.picture.zoom"));
+        zoom.getStyleClass().add("custom-label");
+        zoom.setMinWidth(Region.USE_PREF_SIZE);
+        final Button reset = new Button(NeoText.get("custom.picture.reset"));
+        reset.setId("custom-picture-reset");
+        reset.getStyleClass().add("btn-secondary");
+        reset.setMinWidth(Region.USE_PREF_SIZE);
+        reset.setOnAction(e -> {
+            CardPicture.reset(card);
+            pictureMoved();
+        });
+        final HBox row = new HBox(8, zoom, pictureZoom, reset);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return new VBox(6, row, note(NeoText.get("custom.picture.move")));
     }
 
     private Node pictureRow() {
@@ -504,13 +739,14 @@ public final class CardCreatorScreen extends StackPane {
             none.setOnAction(e -> {
                 picture = null;
                 card.wholePicture = false;
+                CardPicture.reset(card);
                 pictureChanged = true;
                 changed();
                 fillForm();
             });
             row.getChildren().add(none);
         }
-        return block("custom.picture", row);
+        return block("custom.picture", picture == null ? row : new VBox(10, row, pictureMover()));
     }
 
     private void pickPicture() {
@@ -531,6 +767,7 @@ public final class CardCreatorScreen extends StackPane {
             return;
         }
         picture = img;
+        CardPicture.reset(card);
         pictureChanged = true;
         changed();
         fillForm();
@@ -554,12 +791,16 @@ public final class CardCreatorScreen extends StackPane {
 
     // ------------------------------------------------------------- la carta y lo que le falta
 
-    private void refresh() {
+    private void paint() {
         try {
             preview.setImage(CustomFace.render(card, picture));
         } catch (final RuntimeException e) {
             System.err.println("[neo] vista previa: " + e);
         }
+    }
+
+    private void refresh() {
+        paint();
         final int mine = ++asked;
         final CustomCard copy = card.copy();
         final String before = editing == null ? null : editing.name();

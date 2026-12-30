@@ -2795,7 +2795,7 @@ public class TableScreen extends Pane {
         // Lo que se cuenta son las FILAS: con los disparos iguales juntos
         // (StackGroups, Discord 08-10-2026) seis de lo mismo son una.
         final List<forge.neo.match.StackGroups.Run> runs = forge.neo.NeoSettings.groupStack()
-                ? forge.neo.match.StackGroups.runs(list) : singleRuns(list);
+                ? forge.neo.match.StackGroups.runs(list, forge.neo.match.StackAmounts.of(stackGame)) : singleRuns(list);
         final List<StackItemView> shown = new ArrayList<>();
         for (final forge.neo.match.StackGroups.Run run : runs) {
             shown.add(run.first());
@@ -2905,7 +2905,7 @@ public class TableScreen extends Pane {
     public int[] stackRowsAndItems() {
         final int items = lastStack.size();
         final int rows = forge.neo.NeoSettings.groupStack()
-                ? forge.neo.match.StackGroups.runs(lastStack).size() : items;
+                ? forge.neo.match.StackGroups.runs(lastStack, forge.neo.match.StackAmounts.of(stackGame)).size() : items;
         return new int[] {rows, items};
     }
 
@@ -3500,6 +3500,12 @@ public class TableScreen extends Pane {
         final Integer x = forge.neo.match.StackX.of(game, item);
         if (x != null) {
             extra = extra.isEmpty() ? "(X = " + x + ")" : "(X = " + x + ") " + extra;
+        } else if (item.isTrigger()) {
+            // Y de cuanto es un disparo: "+X/+X, X es la vida que has ganado".
+            final Integer n = forge.neo.match.StackAmounts.of(game, item);
+            if (n != null) {
+                extra = ("(" + forge.neo.match.StackAmounts.label(item.getText(), n) + ") " + extra).trim();
+            }
         }
         return extra.isEmpty() ? head : head + "  " + extra;
     }
@@ -3905,8 +3911,18 @@ public class TableScreen extends Pane {
         return new ZoneViewer(forge.neo.match.PlayerName.of(owner), zone, cards,
                 mayView, cardWidth * 1.15, selectable, playableOutside, this::pickedInZone,
                 menuOverlay::hide).letTry(tryOutside, this::pickedInZone)
-                .markPicked(cv -> highlighted != null && highlighted.test(cv));
+                .markPicked(cv -> highlighted != null && highlighted.test(cv))
+                .withSleeve(zone == forge.game.zone.ZoneType.Hand && sleeveSource != null
+                        ? sleeveSource.apply(owner) : null);
     }
+
+    /** La funda de cada jugador, para las cartas tapadas de su mano (TableBinder). */
+    public void setSleeveSource(
+            final java.util.function.Function<PlayerView, javafx.scene.image.Image> source) {
+        this.sleeveSource = source;
+    }
+
+    private java.util.function.Function<PlayerView, javafx.scene.image.Image> sleeveSource;
 
     /**
      * <b>Varias zonas con algo que elegir, en pestanyas</b> (Discord,

@@ -25,20 +25,53 @@ import forge.item.PaperToken;
  */
 public final class DungeonFaces {
 
+    /** Mas de estas son una lista de nombres ("nombra una carta"), no unas cartas que mirar. */
+    private static final int MAX = 40;
+
     private DungeonFaces() {
     }
 
-    /** Si TODAS las opciones son nombres de mazmorra (y hay alguna). */
-    public static boolean allDungeons(final List<?> options) {
-        if (options == null || options.isEmpty()) {
+    /**
+     * Si estos nombres se ensenyan como cartas: mazmorras, o las de un libro de
+     * hechizos (Discord, 30-12-2026, Saint Elenda: <i>"there's no preview of
+     * what the cards are as you draft them"</i>). Todas o ninguna, y pocas: con
+     * los 34.000 nombres no se mira ni el primero.
+     */
+    public static boolean drawable(final List<?> options) {
+        if (options == null || options.isEmpty() || options.size() > MAX
+                || !(options.get(0) instanceof CardFaceView)) {
             return false;
         }
         for (final Object o : options) {
-            if (!(o instanceof CardFaceView face) || scriptOf(face.getName()) == null) {
+            if (cardOf(o) == null) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** La carta de ese nombre, sea una mazmorra o una carta normal; null si no la hay. */
+    public static CardView cardOf(final Object option) {
+        final CardView dungeon = viewOf(option);
+        if (dungeon != null || !(option instanceof CardFaceView face)) {
+            return dungeon;
+        }
+        try {
+            forge.item.PaperCard pc = StaticData.instance().getCommonCards().getUniqueByName(face.getName());
+            // Una edicion con OTRO nombre impreso (Smuggler's Copter como "The
+            // Strahl") no se reconoceria: la de siempre, si la hay.
+            if (pc != null && pc.hasFlavorName()) {
+                for (final forge.item.PaperCard other : StaticData.instance().getCommonCards().getAllCards(pc)) {
+                    if (!other.hasFlavorName()) {
+                        pc = other;
+                        break;
+                    }
+                }
+            }
+            return pc == null ? null : CardView.getCardForUi(pc);
+        } catch (final RuntimeException e) {
+            return null;
+        }
     }
 
     /**

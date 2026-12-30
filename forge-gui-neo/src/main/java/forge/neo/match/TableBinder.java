@@ -151,6 +151,8 @@ public class TableBinder {
 
     public TableBinder(final TableScreen table) {
         this.table = table;
+        // Solo se pregunta por manos con cartas tapadas: las de los rivales.
+        table.setSleeveSource(p -> sleeveOf(p, true));
         table.setOnOpponentSelected(p -> {
             viewedOpponent = p;
             // La pestanya no solo elige a quien MIRAS: mientras declaras

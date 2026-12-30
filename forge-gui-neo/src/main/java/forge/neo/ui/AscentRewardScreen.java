@@ -304,7 +304,7 @@ public class AscentRewardScreen extends StackPane {
             // 13-11-2026: «a card rating filter when drafting» en Ascenso). El
             // mismo ajuste, apagado de fabrica (NeoSettings.DRAFT_RANKING).
             if (forge.neo.NeoSettings.showDraftRanking()) {
-                node.setDraftRank(forge.neo.draft.DraftRank.of(card));
+                node.setDraftRank(forge.neo.draft.DraftRank.shown(card));
             }
             node.setCursor(javafx.scene.Cursor.HAND);
             node.setOnMouseClicked(e -> {

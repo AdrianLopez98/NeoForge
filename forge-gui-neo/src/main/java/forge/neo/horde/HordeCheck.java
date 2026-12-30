@@ -139,11 +139,31 @@ public final class HordeCheck {
             }
         }
         check(bad.isEmpty(), "las " + Horde.tribes().size() + " por criatura cambian en cada partida" + (bad.isEmpty() ? "" : " " + bad));
+        // Mold Demon (Discord): pide dos pantanos o se muere. Y que el filtro no se pase.
+        final List<String> wrong = new ArrayList<>();
+        for (final String n : new String[] {"Mold Demon", "Rathi Dragon", "Scythe Tiger", "Champion of Dusk",
+                "Mire Triton", "Kor Skyfisher", "Vile Mutilator", "Traxos, Scourge Eternal"}) {
+            if (fits(n)) {
+                wrong.add(n + " entra");
+            }
+        }
+        for (final String n : new String[] {"Llanowar Elves", "Vampire Nocturnus", "Shivan Dragon", "Serra Angel",
+                "Grave Titan", "Gisela, Blade of Goldnight", "Typhoid Rats", "Goblin Chieftain", "Sheoldred, Whispering One"}) {
+            if (!fits(n)) {
+                wrong.add(n + " no entra");
+            }
+        }
+        check(wrong.isEmpty(), "las que se mueren solas o le gastan la biblioteca no entran al azar" + (wrong.isEmpty() ? "" : " " + wrong));
         check(Horde.find("no-existe") == null && Horde.byId("no-existe") == Horde.all().get(0),
                 "una horda que no existe se nota al buscarla");
         for (final Horde h : Horde.community()) {
             check(h.getAuthor() != null, h + " dice quien la hizo: " + h.getAuthor());
         }
+    }
+
+    private static boolean fits(final String name) {
+        final PaperCard c = FModel.getMagicDb().getCommonCards().getCard(name);
+        return HordeTribe.fits(c, c.getRules());
     }
 
     private static void list(final Horde h, final boolean say) {

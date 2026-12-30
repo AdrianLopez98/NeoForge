@@ -941,9 +941,10 @@ public class QuestShopScreen extends StackPane {
         } catch (final RuntimeException ignored) {
             // sin traduccion
         }
-        return forge.neo.deck.SearchTerms.matchesTyped(q, new String[] {type, typeShown},
+        return forge.neo.deck.SearchTerms.matchesButArtists(q, new String[] {type, typeShown},
                 shown, name, type, oracle, typeShown,
-                translated == null ? null : translated.toLowerCase(Locale.ROOT));
+                translated == null ? null : translated.toLowerCase(Locale.ROOT))
+                && forge.neo.deck.CardLibrary.ofArtists(c, q);
     }
 
     private void paintSingles() {

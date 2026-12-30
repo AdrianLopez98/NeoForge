@@ -286,6 +286,12 @@ public final class CardLibrary {
         return out;
     }
 
+    /** Para las listas que buscan por su cuenta: si ESTA impresion cumple los {@code a:} de la consulta. */
+    public static boolean ofArtists(final PaperCard card, final String query) {
+        final String[] wanted = CardIndex.artistsIn(query);
+        return wanted.length == 0 || CardIndex.by(card, wanted);
+    }
+
     /** Busca, filtra y ordena. */
     public List<PaperCard> find(final Query q) {
         final String text = q.text == null ? "" : q.text.trim().toLowerCase(Locale.ROOT);
@@ -296,6 +302,7 @@ public final class CardLibrary {
         final Map<String, PaperCard> inSet = q.setCode == null ? null
                 : bySet.getOrDefault(q.setCode, Collections.emptyMap());
 
+        final String[] artists = CardIndex.artistsIn(text);
         final List<PaperCard> out = new ArrayList<>();
         for (int i = 0; i < index.size(); i++) {
             if (q.rulesText ? !index.matchesText(i, text) : !index.matches(i, text)) {
@@ -312,6 +319,10 @@ public final class CardLibrary {
                 if (card == null) {
                     continue;
                 }
+            }
+            card = index.forArtists(card, artists, true, q.setCode);
+            if (card == null) {
+                continue;
             }
             if (byOwnership && q.owned.contains(name) != (q.ownership == Ownership.OWNED)) {
                 continue;

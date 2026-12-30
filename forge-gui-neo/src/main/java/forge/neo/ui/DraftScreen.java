@@ -645,7 +645,7 @@ public class DraftScreen extends BorderPane {
         final boolean always = NeoSettings.showDraftRanking();
         boolean any = false;
         for (int i = 0; i < shownCards.size() && i < pack.getChildren().size(); i++) {
-            final Integer rank = forge.neo.draft.DraftRank.of(shownCards.get(i));
+            final Integer rank = forge.neo.draft.DraftRank.shown(shownCards.get(i));
             any |= rank != null;
             ((CardNode) pack.getChildren().get(i)).setDraftRank(always || peek ? rank : null);
         }

@@ -202,13 +202,18 @@ final class NeoAppLeague {
     }
 
     private void showSeasonEnd() {
-        root(new LeagueSeasonScreen(league, () -> {
+        final LeagueSeasonScreen[] screen = new LeagueSeasonScreen[1];
+        screen[0] = new LeagueSeasonScreen(league, () -> screen[0].askRotation(league, out -> {
             // Sus sobres, ya elegidos: es lo que se va a mirar.
             final CardEdition fresh = league.nextSet();
             lastSet = fresh == null ? lastSet : fresh;
-            league.nextSeason();
+            league.nextSeason(out);
+            if (lastSet != null && league.retired().contains(lastSet.getCode())) {
+                lastSet = null;
+            }
             show(league);
-        }, () -> show(league)));
+        }), () -> show(league));
+        root(screen[0]);
     }
 
     // ------------------------------------------------------------------
@@ -486,6 +491,11 @@ final class NeoAppLeague {
             case "newset":
                 showSeasonEnd();
                 soon(() -> ((LeagueSeasonScreen) app.scene.getRoot()).pickNewSet(league));
+                break;
+            case "newset-rotation":
+                league.setNextSet(league.newSets().get(2));
+                showSeasonEnd();
+                soon(() -> ((LeagueSeasonScreen) app.scene.getRoot()).askRotation(league, out -> { }));
                 break;
             case "newset-chosen":
                 league.setNextSet(league.newSets().get(2));

@@ -3067,13 +3067,14 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
     }
 
+    /** Que suena con cada evento, visto desde el asiento del invitado (desde Forge #13561 lo pone quien pregunta). */
+    private final forge.sound.EventVisualizer guestSounds = new forge.sound.EventVisualizer(this::isLocalPlayer);
+
     /**
      * Y los <b>sonidos</b> del invitado, por la misma razon: en local los
-     * dispara el {@code SoundSystem} que {@code HostedMatch} suscribe al bus
-     * de la partida; el invitado no tiene partida, y su
-     * {@code FControlGameEventHandler.receiveGameEvent} — el que llama a
-     * {@code SoundSystem.instance.receiveEvent} — tambien vive en el
-     * {@code super} que no llamamos. O sea que en red el invitado jugaba sin
+     * dispara el {@code FControlGameEventHandler} que {@code HostedMatch}
+     * suscribe al bus de la partida; el invitado no tiene partida, y el suyo
+     * vive en el {@code super} que no llamamos. O sea que en red el invitado jugaba sin
      * un solo efecto de sonido.
      */
     private void playGuestSound(final GameEvent event) {
@@ -3082,7 +3083,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             return;
         }
         try {
-            forge.sound.SoundSystem.instance.receiveEvent(event);
+            forge.sound.SoundSystem.instance.receiveEvent(event, guestSounds);
         } catch (final RuntimeException e) {
             trace("sonido del invitado: %s", e);
         }
@@ -4149,7 +4150,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         final StackItemView top = topOfStack();
         if (item != null && top != null && top.getId() == item.getId() && gv != null
                 && forge.neo.NeoSettings.groupStack()) {
-            count = StackGroups.topRun(gv.getStack());
+            count = StackGroups.topRun(gv.getStack(), StackAmounts.of(gv.getGame()));
         }
         return TableScreen.bannerText(item, localPlayerView(), count, gv == null ? null : gv.getGame());
     }
@@ -4489,6 +4490,11 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (libraryOpenAfterGame(c)) {
             return true;
         }
+        // Lo que ya te ha ensenyado de su mano (Thoughtseize), como en Arena.
+        final KnownHand seen = knownHand;
+        if (seen != null && seen.knows(c) && !hotSeat()) {
+            return true;
+        }
         final PlayerView f = front;
         // LA MANO DE TU ALIADO, a la vista (Discord, 24-10-2026, en red: "The
         // ability to view your ally's hand"). Por equipos se juega asi en la
@@ -4512,6 +4518,17 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             return true;
         }
         return c.canBeShownToAny(java.util.Collections.singletonList(live(f)));
+    }
+
+    /** Lo que ya has visto de la mano de los rivales. Null en red de invitado y en repeticiones. */
+    private volatile KnownHand knownHand;
+
+    /** Te han ensenyado estas cartas: solo si a esta pantalla mira una persona. */
+    private void noteSeen(final Iterable<CardView> cards) {
+        final KnownHand seen = knownHand;
+        if (seen != null && !hotSeat()) {
+            seen.note(cards);
+        }
     }
 
     /**
@@ -5030,6 +5047,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         if (gv != null && !list.isEmpty()) {
             RevealLog.note(gv.getGameLog(), list);
         }
+        noteSeen(list);
         if (!interactive() || list.isEmpty()) {
             return;
         }
@@ -5130,6 +5148,8 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             GameStats.attach(getGameView().getGame());
             // Y tu mano en el registro cada turno, si lo pides (HandLog).
             HandLog.attach(getGameView().getGame());
+            // Lo que ya has visto de la mano de un rival (KnownHand).
+            knownHand = KnownHand.forGame(knownHand, getGameView().getGame());
         }
         // "Le afecta" en la ampliacion y al pasar el raton (Discord,
         // 23-10-2026): se lee de ESTA partida (null en el invitado en red).
@@ -9737,9 +9757,10 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             }
             // "Which dungeon do you want to venture into?": el motor manda los
             // NOMBRES; se ensenyan las cartas de las mazmorras, con sus salas.
-            // Ver DungeonFaces (Discord, 05-11-2026).
-            if (forge.neo.card.DungeonFaces.allDungeons(choices)) {
-                final List<T> picked = askDungeon(message, min, max, choices);
+            // Y lo mismo con las de un libro de hechizos (Saint Elenda).
+            // Ver DungeonFaces (Discord, 05-11-2026 y 30-12-2026).
+            if (forge.neo.card.DungeonFaces.drawable(choices)) {
+                final List<T> picked = askFaces(message, min, max, choices);
                 if (picked != null) {
                     return picked;
                 }
@@ -9807,18 +9828,18 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     /**
-     * La eleccion de mazmorra con las cartas delante. Se pregunta con las
+     * La eleccion por nombres (mazmorras, libro de hechizos) con las cartas delante. Se pregunta con las
      * cartas y se contesta con los nombres que mando el motor, buscando POR
      * POSICION: las cartas de {@code getCardForUi} pueden compartir numero, y
      * un {@code indexOf} las confundiria. Null si alguna no se pudo pintar
      * (y entonces va por el camino de siempre, con los nombres).
      */
-    private <T> List<T> askDungeon(final String message, final int min, final int max, final List<T> choices) {
+    private <T> List<T> askFaces(final String message, final int min, final int max, final List<T> choices) {
         final List<CardView> views = new ArrayList<>();
         final java.util.IdentityHashMap<CardView, T> back = new java.util.IdentityHashMap<>();
         final java.util.IdentityHashMap<CardView, String> labels = new java.util.IdentityHashMap<>();
         for (final T c : choices) {
-            final CardView v = forge.neo.card.DungeonFaces.viewOf(c);
+            final CardView v = forge.neo.card.DungeonFaces.cardOf(c);
             if (v == null || back.containsKey(v)) {
                 return null;
             }
@@ -9842,6 +9863,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                                                       final List<? extends GameEntityView> optionList,
                                                       final DelayedReveal delayedReveal,
                                                       final boolean isOptional) {
+        if (delayedReveal != null) {
+            noteSeen(delayedReveal.getCards());
+        }
         if (interactive() && optionList != null && !optionList.isEmpty()) {
             final List<GameEntityView> opts = new ArrayList<>(optionList);
             final List<GameEntityView> picked =
@@ -9859,6 +9883,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                                                         final List<? extends GameEntityView> optionList,
                                                         final int min, final int max,
                                                         final DelayedReveal delayedReveal) {
+        if (delayedReveal != null) {
+            noteSeen(delayedReveal.getCards());
+        }
         if (interactive() && optionList != null && !optionList.isEmpty()) {
             return askChoice(title, new ArrayList<GameEntityView>(optionList), min, max, null);
         }

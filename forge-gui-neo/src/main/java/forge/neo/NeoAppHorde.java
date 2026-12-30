@@ -51,6 +51,16 @@ final class NeoAppHorde {
         if (Boolean.getBoolean("neo.horde.more")) {
             Platform.runLater(screen::showMore);
         }
+        // -Dneo.horde.edit=new | NOMBRE: con el editor de las propias, para las capturas.
+        final String edit = System.getProperty("neo.horde.edit");
+        if (edit != null) {
+            Horde mine = null;
+            for (final Horde h : forge.neo.horde.MyHordes.list()) {
+                mine = h.getName().equals(edit) ? h : mine;
+            }
+            final Horde open = mine;
+            Platform.runLater(() -> screen.editMine(open));
+        }
     }
 
     /** {@code --horde-live}: una partida que se juega sola, para las capturas. */

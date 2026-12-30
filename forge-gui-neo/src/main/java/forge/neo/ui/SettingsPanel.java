@@ -1814,6 +1814,24 @@ public class SettingsPanel extends VBox {
                     NeoSettings.save();
                     host.setDraftRankingVisible(on);
                 }));
+        // De donde sale. Vale tambien con lo de arriba apagado: el boton «Ver
+        // las notas» de cada sobre usa la misma.
+        final String[] sources = {NeoText.get("settings.draftRatingSource.forge"), "17Lands"};
+        getChildren().add(choiceRow(NeoText.get("settings.draftRatingSource"), sources,
+                sources[NeoSettings.draftRatings17Lands() ? 1 : 0],
+                v -> {
+                    NeoSettings.setInt(NeoSettings.DRAFT_RATINGS_17L, v.equals(sources[1]) ? 1 : 0);
+                    NeoSettings.save();
+                    host.setDraftRankingVisible(NeoSettings.showDraftRanking());
+                }));
+        // El credito a la vista: lo pide su licencia (CC BY 4.0).
+        final Label sourceNote = new Label(NeoText.get("settings.draftRatingSource.note",
+                forge.neo.draft.Ratings17Lands.sets().size()));
+        sourceNote.getStyleClass().add("settings-note");
+        sourceNote.setWrapText(true);
+        sourceNote.setMaxWidth(UiScale.px(560));
+        sourceNote.setMinHeight(Region.USE_PREF_SIZE);
+        getChildren().add(sourceNote);
 
         // --- la Aventura (el Adventure de Forge) ---
         //

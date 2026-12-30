@@ -89,11 +89,16 @@ public final class QuestDeckContext implements DeckContext {
         // todas las impresiones el buscador sale lleno de duplicados.
         final Map<String, PaperCard> unique = new HashMap<>();
         if (NeoQuest.isActive() && NeoQuest.collection() != null) {
+            final java.util.function.Predicate<PaperCard> gone = NeoQuestRotation.out();
             for (final Map.Entry<PaperCard, Integer> e : NeoQuest.collection()) {
                 final String key = key(e.getKey());
                 owned.merge(key, e.getValue(), Integer::sum);
+                final boolean out = gone.test(e.getKey());
                 exact.merge(forge.neo.deck.ArtWishes.printKey(e.getKey()), e.getValue(), Integer::sum);
-                unique.putIfAbsent(key, e.getKey());
+                // Las de una expansion retirada son tuyas, pero no se juegan: fuera del catalogo.
+                if (!out) {
+                    unique.putIfAbsent(key, e.getKey());
+                }
                 final List<PaperCard> arts =
                         printings.computeIfAbsent(key, k -> new ArrayList<>());
                 if (!arts.contains(e.getKey())) {

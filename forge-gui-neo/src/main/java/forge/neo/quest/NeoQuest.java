@@ -288,6 +288,7 @@ public final class NeoQuest {
         QuestDeckTags.deleteSaved(name);
         QuestLowLife.deleteSaved(name);
         QuestRivalSets.deleteSaved(name);
+        NeoQuestRotation.deleteSaved(name);
         QuestClassicRivals.deleteSaved(name);
         NeoQuestTrophies.deleteSaved(name);
         NeoQuestJumpstart.deleteSaved(name);
@@ -703,7 +704,7 @@ public final class NeoQuest {
     }
 
     /** Lo que se le cuelga al nombre de una Quest, aparte de su .dat y su .dat.bak. */
-    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX, QuestClassicRivals.SUFFIX, QuestCovers.SUFFIX, QuestDeckTags.SUFFIX};
+    private static final String[] SIDE_FILES = {".coliseo", ".sobre", ".neo-adquiridas", ".neo-vida-baja", ".torneo", ".vitrina", ".jumpstart", ".neo-mejoras", ".neo-compras", QuestRivalSets.SUFFIX, NeoQuestRotation.SUFFIX, QuestClassicRivals.SUFFIX, QuestCovers.SUFFIX, QuestDeckTags.SUFFIX};
 
     /** Lo que no puede llevar un nombre de fichero en Windows (y una Quest es un fichero). */
     private static final java.util.regex.Pattern BAD_NAME = java.util.regex.Pattern.compile("[\\\\/:*?\"<>|]");
@@ -1093,6 +1094,13 @@ public final class NeoQuest {
         return FModel.getQuest().getAssets().getCardPool();
     }
 
+    /** Tus cartas sin las de una expansion retirada: con lo que se monta un mazo solo. */
+    private static List<PaperCard> playable() {
+        final List<PaperCard> out = new ArrayList<>(collection().toFlatList());
+        out.removeIf(NeoQuestRotation.out());
+        return out;
+    }
+
     /** Cuantas cartas distintas llevas. */
     public static int collectionSize() {
         return collection() == null ? 0 : collection().countAll();
@@ -1331,7 +1339,7 @@ public final class NeoQuest {
      * la Quest no hace falta tener ({@link #missingCards}).
      */
     public static Deck buildStarterDeck(final String deckName, final PaperCard chosen) {
-        final List<PaperCard> pool = collection().toFlatList();
+        final List<PaperCard> pool = playable();
         if (pool.isEmpty()) {
             return null;
         }
@@ -1387,7 +1395,7 @@ public final class NeoQuest {
         if (!isActive()) {
             return new ArrayList<>();
         }
-        for (final PaperCard pc : collection().toFlatList()) {
+        for (final PaperCard pc : playable()) {
             if (pc != null && pc.getRules() != null
                     && forge.deck.DeckFormat.Commander.isLegalCommander(pc.getRules())) {
                 out.putIfAbsent(forge.neo.card.CardText.nameOf(pc), pc);
@@ -1538,6 +1546,12 @@ public final class NeoQuest {
                 forge.gamemodes.quest.QuestUtil.getDeckConformanceProblemsBeforeGame(deck));
         if (rules != null) {
             return rules;
+        }
+        // Las de una expansion que has retirado tu (30-12-2026).
+        final PaperCard out = NeoQuestRotation.firstOut(deck);
+        if (out != null) {
+            return forge.neo.NeoText.get("rotation.card",
+                    forge.util.CardTranslation.getTranslatedName(out.getName()));
         }
         // Y las cartas que no tienes: un mazo de la Quest puede llevarlas (la
         // lista de deseos, Discord 15-10-2026), pero no jugarse hasta tenerlas.

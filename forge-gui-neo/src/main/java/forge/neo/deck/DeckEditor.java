@@ -112,6 +112,14 @@ public final class DeckEditor {
     private CardIndex ownIndex;
     private CardIndex allIndex;
 
+    /**
+     * Si buscando por ilustrador (a:) se puede ensenyar otra impresion de la
+     * carta. Donde las cartas se consiguen, no: seria un arte que no tienes.
+     */
+    private boolean anyPrinting() {
+        return !format.isLimited() && !format.canShowAllCards();
+    }
+
     /** Si el catalogo ensenya ahora todas las cartas. */
     public boolean showsAllCards() {
         return format.showsAllCards();
@@ -3557,6 +3565,7 @@ public final class DeckEditor {
         // Con basicas ofrecidas (la Aventura), las cinco salen de la edicion
         // elegida y no de la coleccion: ni repetidas ni solo las que tengas.
         final boolean offeredBasics = !basicLandEditions().isEmpty();
+        final String[] artists = CardIndex.artistsIn(q);
         final List<PaperCard> hits = new ArrayList<>();
         for (final CardIndex in : offeredBasics ? List.of(index, basicIndex()) : List.of(index)) {
             final boolean theBasics = in != index;
@@ -3578,7 +3587,11 @@ public final class DeckEditor {
                 if (extra != null && !extra.test(card)) {
                     continue;
                 }
-                hits.add(card);
+                // Lo ultimo: los filtros miran la carta, esto cambia cual se ensenya.
+                final PaperCard seen = in.forArtists(card, artists, anyPrinting(), null);
+                if (seen != null) {
+                    hits.add(seen);
+                }
             }
         }
 
@@ -3951,6 +3964,7 @@ public final class DeckEditor {
         // "golgari", "esper": la identidad exacta, como en el catalogo (find).
         final int colors = forge.neo.card.ColorNames.maskOf(q);
         final DeckFormat df = deckFormat();
+        final String[] artists = CardIndex.artistsIn(q);
         final List<PaperCard> hits = new ArrayList<>();
         for (int i = 0; i < index.size(); i++) {
             final PaperCard c = index.cardAt(i);
@@ -3974,7 +3988,10 @@ public final class DeckEditor {
                 }
             }
             if (extra == null || extra.test(c)) {
-                hits.add(c);
+                final PaperCard seen = index.forArtists(c, artists, anyPrinting(), null);
+                if (seen != null) {
+                    hits.add(seen);
+                }
             }
         }
         hits.sort(Comparator

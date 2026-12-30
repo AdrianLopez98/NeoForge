@@ -389,6 +389,18 @@ public final class NeoMain {
                 banner("Bloquear con varias fichas de una pila");
                 forge.neo.match.StackBlockCheck.run();
                 break;
+            case "ratingcheck":
+                banner("Las notas de draft de 17Lands");
+                forge.neo.draft.RatingCheck.run();
+                break;
+            case "facecheck":
+                banner("Elegir por nombre, con las cartas delante");
+                forge.neo.card.FaceCheck.run();
+                break;
+            case "stackamountcheck":
+                banner("De cuanto es cada disparo de la pila");
+                forge.neo.match.StackAmountCheck.run();
+                break;
             case "commandercheck":
                 banner("Elegir comandante para la proxima partida");
                 forge.neo.deck.CommanderCheck.run();
@@ -550,6 +562,10 @@ public final class NeoMain {
                 // El evento de la Horda en Ascenso (AscentHorde).
                 banner("Ascenso: el evento de la Horda");
                 forge.neo.horde.AscentHordeCheck.run();
+                break;
+            case "myhordecheck":
+                banner("La Horda: las que se hace el jugador");
+                forge.neo.horde.MyHordesCheck.run();
                 break;
             case "hordecheck":
                 banner("La Horda: sus listas, cada regla y una partida por horda");
@@ -853,6 +869,11 @@ public final class NeoMain {
                 // El modo desarrollador: las trampas de Forge, desde el menu Dev.
                 banner("Modo desarrollador: las trampas de Forge");
                 forge.neo.match.DevModeCheck.run();
+                break;
+            case "knownhandcheck":
+                // Lo que ya has visto de la mano de un rival (KnownHand).
+                banner("La mano del rival: lo que ya has visto");
+                forge.neo.match.KnownHandCheck.run();
                 break;
             case "destroysoundcheck":
                 // Destruir suena segun el tipo de carta (Discord: el Sol Ring gritaba).
@@ -1500,6 +1521,7 @@ public final class NeoMain {
         checkArtDownloadTargets();
         checkArtDownloadFilters();
         checkEveryPrintingSaved();
+        checkUnsavedIsNotUnavailable();
         if (Integer.getInteger("neo.art.testLimit", 0) > 0) {
             checkArtDownloadRuns();
             checkEveryPrintingRuns();
@@ -1507,6 +1529,31 @@ public final class NeoMain {
         if (Integer.getInteger("neo.tokens.testLimit", 0) > 0) {
             checkTokenArtRuns();
         }
+    }
+
+    /**
+     * Si no se puede escribir en el disco, las imagenes no se apuntan como "no
+     * disponibles" (Discord, 30-12-2026). Sin red: una carpeta que en realidad
+     * es un fichero, asi que no llega a preguntar a nadie.
+     */
+    private static void checkUnsavedIsNotUnavailable() {
+        final java.io.File file;
+        try {
+            file = java.io.File.createTempFile("neo-arte", ".tmp");
+        } catch (final java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        final java.util.Map<String, String> asked = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < 3; i++) {
+            asked.put(new java.io.File(file, "a/Prueba " + i + ".jpg").getPath(), "https://localhost/" + i + ".jpg");
+        }
+        final forge.neo.card.ArtUnavailable.Result r = forge.neo.card.ArtUnavailable.recordLater(asked).join();
+        file.delete();
+        if (!r.unsaved || r.noted != 0 || r.unchecked != 3) {
+            throw new IllegalStateException("sin poder guardar: apuntadas " + r.noted + ", sin bajar "
+                    + r.unchecked + ", lo dice " + r.unsaved);
+        }
+        System.out.println("  sin poder guardar no se apunta ninguna, y se avisa: bien");
     }
 
     /**

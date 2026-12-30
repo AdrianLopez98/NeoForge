@@ -249,6 +249,35 @@ public final class LeagueDecks {
         return out;
     }
 
+    /** Si con esas cartas (sin tierras) sale un mazo que no sea casi todo tierras: dos colores, o un comandante. */
+    static boolean enough(final List<PaperCard> spells, final List<PaperCard> commanders) {
+        if (commanders != null) {
+            return commanders.stream().anyMatch(k -> fitting(spells, k) >= 45);
+        }
+        for (int i = 0; i < COLOURS.length; i++) {
+            for (int j = i; j < COLOURS.length; j++) {
+                final ColorSet two = ColorSet.fromMask((byte) (COLOURS[i] | COLOURS[j]));
+                if (spells.stream().filter(c -> c.getRules().getDeckbuildingColors().hasNoColorsExcept(two)).count() >= 30) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Cuantas distintas caben con ese comandante. */
+    private static long fitting(final List<PaperCard> cards, final PaperCard commander) {
+        final ColorSet id = commander.getRules().getColorIdentity();
+        return cards.stream().filter(c -> !c.getRules().getType().isLand() && !c.getName().equals(commander.getName())
+                && c.getRules().getColorIdentity().hasNoColorsExcept(id)).map(PaperCard::getName).distinct().count();
+    }
+
+    /** De esas cartas, el comandante con el que caben mas, o null si no hay ninguno. */
+    static PaperCard commanderFor(final List<PaperCard> cards) {
+        return cards.stream().filter(c -> c.getRules().canBeCommander()).distinct()
+                .max(Comparator.comparingLong((PaperCard c) -> fitting(cards, c)).thenComparing(PaperCard::getName)).orElse(null);
+    }
+
     private static final class Spell {
         final PaperCard card;
         final double value;

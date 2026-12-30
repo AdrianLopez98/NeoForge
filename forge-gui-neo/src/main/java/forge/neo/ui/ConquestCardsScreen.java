@@ -125,8 +125,10 @@ public final class ConquestCardsScreen extends ConquestPage {
     private boolean found(final PaperCard c) {
         final String type = c.getRules().getType().toString().toLowerCase(Locale.ROOT);
         final String mine = CardText.typeOf(c).toLowerCase(Locale.ROOT);
-        return SearchTerms.matchesTyped(search.getText().trim().toLowerCase(Locale.ROOT), new String[] {type, mine},
-                c.getName().toLowerCase(Locale.ROOT), CardText.nameOf(c).toLowerCase(Locale.ROOT), type, mine);
+        final String q = search.getText().trim().toLowerCase(Locale.ROOT);
+        return SearchTerms.matchesButArtists(q, new String[] {type, mine},
+                c.getName().toLowerCase(Locale.ROOT), CardText.nameOf(c).toLowerCase(Locale.ROOT), type, mine)
+                && forge.neo.deck.CardLibrary.ofArtists(c, q);
     }
 
     private void toggle(final PaperCard c) {

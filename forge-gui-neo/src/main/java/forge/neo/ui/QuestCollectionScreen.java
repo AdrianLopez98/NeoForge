@@ -299,14 +299,15 @@ public class QuestCollectionScreen extends StackPane {
         // Cada palabra en cualquier sitio de la carta y en cualquier orden:
         // "flying, vigilance" encuentra a Zetalpa aunque tenga "double strike"
         // en medio (forge.neo.deck.SearchTerms, 16-10-2026).
-        final String[] terms = forge.neo.deck.SearchTerms.parse(search.getText());
+        final String query = search.getText();
 
         final List<Entry> from = shown();
         filtered = new ArrayList<>();
         for (final Entry e : from) {
             if (filters.test(e.card)
-                    && forge.neo.deck.SearchTerms.allInTyped(terms, new String[] {e.lowerType},
-                            e.lowerName, e.lowerType, e.lowerText)) {
+                    && forge.neo.deck.SearchTerms.matchesButArtists(query, new String[] {e.lowerType},
+                            e.lowerName, e.lowerType, e.lowerText)
+                    && forge.neo.deck.CardLibrary.ofArtists(e.card, query)) {
                 filtered.add(e);
             }
         }
@@ -320,7 +321,7 @@ public class QuestCollectionScreen extends StackPane {
             total += e.count;
         }
         summary.setText(NeoText.get("collection.summary", all.size(), total));
-        resultCount.setText(terms.length == 0 && !filters.isActive()
+        resultCount.setText(forge.neo.deck.SearchTerms.parse(query).length == 0 && !filters.isActive()
                 ? NeoText.get("count.cards", filtered.size())
                 : NeoText.get("collection.someOf", filtered.size(), from.size()));
     }
