@@ -737,15 +737,19 @@ public final class StatsCheck {
         System.out.println("  Giving up, sooner or later");
         System.setProperty("neo.stats.force", "true");
         final Deck deck = FModel.getDecks().getCommanderPrecons().iterator().next();
+        final List<java.lang.ref.WeakReference<Game>> played = Collections.synchronizedList(new ArrayList<>());
         for (final int quitAt : new int[] {4, -4, 9}) {
-            NeoGame.setOnUiForTest(ui -> ui.setOnOpened(() -> ui.getGameView().getGame().subscribeToEvents(new Object() {
-                @Subscribe
-                public void turn(final forge.game.event.GameEventTurnBegan e) {
-                    if (e.turnNumber() == Math.abs(quitAt)) {
-                        new Thread(() -> ui.leaveMatch(NeoMatchUI.Exit.MENU)).start();
+            NeoGame.setOnUiForTest(ui -> ui.setOnOpened(() -> {
+                played.add(new java.lang.ref.WeakReference<>(ui.getGameView().getGame()));
+                ui.getGameView().getGame().subscribeToEvents(new Object() {
+                    @Subscribe
+                    public void turn(final forge.game.event.GameEventTurnBegan e) {
+                        if (e.turnNumber() == Math.abs(quitAt)) {
+                            new Thread(() -> ui.leaveMatch(NeoMatchUI.Exit.MENU)).start();
+                        }
                     }
-                }
-            })));
+                });
+            }));
             GameRecorder.setTournament(quitAt < 0);
             final int before = new GameStore(dir).load().size();
             try {
@@ -763,6 +767,23 @@ public final class StatsCheck {
             check(quitAt == 4 ? g == null : g != null && g.result == Result.CONCEDED, "left in turn " + Math.abs(quitAt)
                     + (quitAt < 0 ? " of a tournament: counts" : quitAt == 4 ? ", casual: does not count" : ": counts"));
         }
+        freed(played);
+    }
+
+    /** Recording a game must not keep it in memory once it is over. The last one may still be in use by the table. */
+    private static void freed(final List<java.lang.ref.WeakReference<Game>> played) {
+        long kept = played.size();
+        for (int i = 0; i < 20 && kept > 1; i++) {
+            System.gc();
+            try {
+                Thread.sleep(200);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            kept = played.stream().filter(g -> g.get() != null).count();
+        }
+        check(played.size() == 3 && kept <= 1, "finished games are freed: " + kept + " of " + played.size() + " still in memory");
     }
 
     /** Best of three quitting the first game at once; and a replay that finds its way to the deck it was played with. */

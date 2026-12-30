@@ -50,7 +50,11 @@ public final class GameRecorder {
         tournament = on;
     }
 
-    private static final Map<Game, GameRecorder> BY_GAME = Collections.synchronizedMap(new WeakHashMap<>());
+    /**
+     * The games being recorded. Never put the recorder in here: it holds its game, so no finished game would ever be
+     * freed. The game itself keeps its recorder alive, as one of its listeners, and both go together.
+     */
+    private static final Map<Game, Boolean> RECORDED = Collections.synchronizedMap(new WeakHashMap<>());
 
     private final Game game;
     private final Player me;
@@ -78,14 +82,14 @@ public final class GameRecorder {
             return;
         }
         try {
-            synchronized (BY_GAME) {
-                if (BY_GAME.containsKey(game)) {
+            synchronized (RECORDED) {
+                if (RECORDED.containsKey(game)) {
                     return;
                 }
                 final long t0 = System.nanoTime();
                 final GameRecorder r = new GameRecorder(game, me, mode, format, chosen);
                 r.starting = System.nanoTime() - t0;
-                BY_GAME.put(game, r);
+                RECORDED.put(game, Boolean.TRUE);
                 game.subscribeToEvents(r);
             }
         } catch (final RuntimeException e) {
