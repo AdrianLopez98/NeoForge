@@ -73,6 +73,7 @@ public final class NeoBackup {
         ACHIEVEMENTS("achievements/"),
         PUZZLES("puzzle/"),
         TOURNAMENT("tournament/"),
+        STATISTICS("neo/stats/"),
         LOOK("neo/avatars/", "neo/playmats/", "neo/sleeves/"),
         SETTINGS("preferences/neo.properties"),
         MUSIC("neo/music/", "custom/");
@@ -584,6 +585,6 @@ public final class NeoBackup {
     /** Los grupos que se ensenyan al importar, en orden. */
     public static List<Group> shownGroups() {
         return new ArrayList<>(Arrays.asList(Group.DECKS, Group.QUEST, Group.ADVENTURE_SAVES,
-                Group.ACHIEVEMENTS, Group.PUZZLES, Group.TOURNAMENT, Group.LOOK, Group.SETTINGS, Group.MUSIC));
+                Group.ACHIEVEMENTS, Group.PUZZLES, Group.TOURNAMENT, Group.STATISTICS, Group.LOOK, Group.SETTINGS, Group.MUSIC));
     }
 }

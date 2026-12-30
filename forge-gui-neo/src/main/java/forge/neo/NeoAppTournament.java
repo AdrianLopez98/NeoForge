@@ -164,6 +164,7 @@ final class NeoAppTournament {
 
         final Thread engine = new Thread(() -> {
             boolean won = false;
+            forge.neo.stats.GameRecorder.setTournament(true);
             try {
                 final NeoGame.Result r = NeoGame.play(mine, 1, NeoMatchUI.Mode.HUMAN, 3600,
                         false, liveBinder, forge.neo.look.AiProfiles.orDefault(NeoSettings.get(NeoSettings.AI_PROFILE, null)),
@@ -174,6 +175,7 @@ final class NeoAppTournament {
                 System.err.println("[neo] la partida del torneo ha fallado: " + e);
                 e.printStackTrace();
             } finally {
+                forge.neo.stats.GameRecorder.setTournament(false);
                 final boolean result = won;
                 Platform.runLater(() -> {
                     app.binder = null;

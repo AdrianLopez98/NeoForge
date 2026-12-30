@@ -87,6 +87,10 @@ public class MainMenu extends BorderPane {
 
         void achievements();
 
+        /** Your games in numbers. */
+        default void statistics() {
+        }
+
         /** Las repeticiones: tus ultimas partidas, para volver a verlas. */
         default void replays() {
         }
@@ -326,6 +330,11 @@ public class MainMenu extends BorderPane {
         tile("achievements", modeCard(ModeArt.Mode.ACHIEVEMENTS, NeoText.get("menu.achievements"),
                 NeoText.get("menu.achievements.desc"),
                 achievementNote(), true, actions::achievements));
+
+        // The statistics: next to the achievements, since both look back at what you have played.
+        tile("statistics", modeCard(ModeArt.Mode.STATISTICS, NeoText.get("menu.statistics"),
+                NeoText.get("menu.statistics.desc"),
+                NeoText.get("menu.statistics.note"), true, actions::statistics));
 
         // EL ORDEN Y LAS QUE SE ESCONDEN, DEL JUGADOR (Discord, 24-10-2026:
         // "I will also never use the Tutorial so it'd be great to be able to

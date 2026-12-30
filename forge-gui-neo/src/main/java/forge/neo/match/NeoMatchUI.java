@@ -5120,6 +5120,54 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         return OPENED_VIEWS.get();
     }
 
+    /** For the statistics: the kind of game, such as "NORMAL", "LIMITED" or "ONLINE". Null if nobody has set it. */
+    private volatile String statsMode;
+
+    /** For the statistics: the format being played, or null if it is not known. */
+    private volatile NeoFormat statsFormat;
+
+    /** The deck as it was chosen: in a best of three, the one in play may be sideboarded. */
+    private volatile forge.deck.Deck statsDeck;
+
+    public void setStatsContext(final String what, final NeoFormat format, final forge.deck.Deck chosen) {
+        this.statsDeck = chosen;
+        this.statsMode = what;
+        this.statsFormat = format;
+    }
+
+    /**
+     * Only for online games: gets your current format and deck from the waiting room. Asked again at the start of
+     * every game, because you can change both between games.
+     */
+    private volatile java.util.function.Consumer<NeoMatchUI> statsFromRoom;
+
+    /** Only while you play an online game hosted by somebody else: saves its result. Otherwise null. */
+    private volatile forge.neo.stats.JoinedGame joinedGame;
+
+    public void setStatsFromRoom(final java.util.function.Consumer<NeoMatchUI> asksTheRoom) {
+        this.statsFromRoom = asksTheRoom;
+    }
+
+    /** Starts recording this game for the statistics, if it is one that counts. */
+    private void recordForStats(final forge.game.Game game, final TrackableCollection<PlayerView> myPlayers) {
+        final boolean yours = mode == Mode.HUMAN || Boolean.getBoolean("neo.stats.force");
+        joinedGame = null;
+        if (yours && statsFromRoom != null) {
+            statsFromRoom.accept(this);
+        }
+        if (yours && game == null && isNetGame() && myPlayers != null && myPlayers.size() == 1) {
+            // The engine runs on the host's computer, so only the result can be saved, not every event.
+            joinedGame = new forge.neo.stats.JoinedGame();
+        }
+        if (!yours || game == null || myPlayers == null || myPlayers.size() != 1 || manyPeople()
+                || game.getRules().getGameType() == forge.game.GameType.Puzzle) {
+            return;
+        }
+        final String what = statsMode != null ? statsMode : ending == Ending.NET ? "ONLINE" : ending.name();
+        forge.neo.stats.GameRecorder.attach(game, game.getPlayer(myPlayers.iterator().next()), what, statsFormat,
+                statsDeck);
+    }
+
     @Override
     public void openView(final TrackableCollection<PlayerView> myPlayers) {
         OPENED_VIEWS.incrementAndGet();
@@ -5150,6 +5198,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             HandLog.attach(getGameView().getGame());
             // Lo que ya has visto de la mano de un rival (KnownHand).
             knownHand = KnownHand.forGame(knownHand, getGameView().getGame());
+            // Statistics (forge.neo.stats): only what YOU play. Not the AI against itself, nor
+            // several people on this computer, nor puzzles and lessons.
+            recordForStats(getGameView().getGame(), myPlayers);
         }
         // "Le afecta" en la ampliacion y al pasar el raton (Discord,
         // 23-10-2026): se lee de ESTA partida (null en el invitado en red).
@@ -5555,6 +5606,10 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // ENCIMA de la pantalla de victoria. Ver TableScreen.markEngineDialog.
         uiRunLater(() -> table.forgetEngineDialogs());
         final GameView gv = getGameView();
+        final forge.neo.stats.JoinedGame joined = joinedGame;
+        if (joined != null && gv != null && gv.isGameOver()) {
+            joined.over(gv, localPlayerView(), localPlayerWon(), statsFormat, statsDeck);
+        }
         System.out.println();
         if (gv != null && gv.isGameOver()) {
             log("GAME OVER - winner: %s", gv.getWinningPlayerName());

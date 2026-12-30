@@ -1643,6 +1643,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                     playReplay(all.get(0).file);
                 }
             }
+        } else if (args.contains("--statistics")) {
+            // -Dneo.stats.tab=DECKS..., -Dneo.stats.page=deck|card|game|year: straight there, for screenshots.
+            showStatistics(null, this::showMainMenu);
         } else if (args.contains("--achievements")) {
             showAchievements();
         } else if (args.contains("--library")) {
@@ -4724,6 +4727,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             }
 
             @Override
+            public void statistics() {
+                showStatistics(null, NeoApp.this::showMainMenu);
+            }
+
+            @Override
             public void achievements() {
                 showAchievements();
             }
@@ -4873,6 +4881,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
      * salir con Escape) se vuelve a la lista.
      */
     private void playReplay(final java.io.File file) {
+        playReplay(file, this::showReplays);
+    }
+
+    /** @param back where to go when it is over or closed */
+    private void playReplay(final java.io.File file, final Runnable back) {
         if (forge.gamemodes.net.client.ReplayPlayer.isPlaying()) {
             return;
         }
@@ -4936,7 +4949,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 t.start();
             }
         });
-        gui.setOnClosed(() -> Platform.runLater(this::showReplays));
+        gui.setOnClosed(() -> Platform.runLater(back));
         try {
             System.out.println("[neo] Replay: " + file.getName());
             forge.gamemodes.net.client.ReplayPlayer.play(file, gui);
@@ -4947,6 +4960,17 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             binder = oldBinder;
             forge.neo.ui.Toast.show(NeoText.get("replays.broken"));
         }
+    }
+
+    /** The statistics. @param deckId straight to this deck, or null. */
+    private void showStatistics(final String deckId, final Runnable back) {
+        final forge.neo.ui.StatsScreen[] stats = new forge.neo.ui.StatsScreen[1];
+        stats[0] = new forge.neo.ui.StatsScreen(cardWidth, deckId, back, file -> playReplay(file, () -> {
+            scene.setRoot(stats[0]);
+            applyScale();
+        }));
+        scene.setRoot(stats[0]);
+        applyScale();
     }
 
     private void showAchievements() {
@@ -5237,6 +5261,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 () -> showNetDecks(format));
         // Un mazo importado desde el selector que no se puede guardar tal cual
         // (cartas que no valen): al constructor, con la lista dentro y sin guardar.
+        home.setOnStatistics(id -> showStatistics(id, () -> showHome(format)));
         home.setOnEditImported(editor -> {
             builder = new DeckBuilderScreen(editor, cardWidth, () -> {
                 builder = null;

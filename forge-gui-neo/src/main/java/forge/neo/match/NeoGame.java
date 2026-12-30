@@ -420,6 +420,9 @@ public final class NeoGame {
         final NeoMatchUI gui = new NeoMatchUI(mode, verbose);
         gui.setAutoPayMana(autoPayMana);
         gui.setEnding(ending);
+        gui.setStatsContext(seating instanceof forge.neo.horde.HordeBattle ? "HORDE"
+                : ending != NeoMatchUI.Ending.NORMAL ? ending.name()
+                : format == NeoFormat.DRAFT || format == NeoFormat.SELLADO ? "LIMITED" : "NORMAL", format, deck);
         // Solo comprobadores: la interfaz de la partida, para hacer de jugador.
         final java.util.function.Consumer<NeoMatchUI> forTest = onUiForTest;
         if (forTest != null) {

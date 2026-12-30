@@ -94,6 +94,18 @@ public final class CardZoom {
         show(anchor, 1, 0, i -> card);
     }
 
+    /** Shows the large card with its rules text already open, just this once: the player's own choice stays as it was. */
+    public static void showWithText(final Node anchor, final CardView card) {
+        textThisTime = true;
+        try {
+            show(anchor, card);
+        } finally {
+            textThisTime = false;
+        }
+    }
+
+    private static boolean textThisTime;
+
     /**
      * La carta grande, <b>dentro de una lista que se recorre con la rueda</b>
      * (y con las flechas).
@@ -1090,7 +1102,7 @@ public final class CardZoom {
         // Abierto si se dejo abierto la ultima vez, o si la carta no tiene
         // imagen (Discord, 11-11-2026): ya en la escena, que el TextFlow con
         // simbolos copia la letra del CSS. Abrirlo solo no cambia el ajuste.
-        if (forge.neo.NeoSettings.getBool(PLAIN_TEXT_OPEN, false) || noArt(card)) {
+        if (forge.neo.NeoSettings.getBool(PLAIN_TEXT_OPEN, false) || textThisTime || noArt(card)) {
             openWhenShown(box, scroll, toggle, opening);
         }
         return box;

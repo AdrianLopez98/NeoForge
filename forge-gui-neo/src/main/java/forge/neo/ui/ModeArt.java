@@ -75,6 +75,7 @@ public final class ModeArt {
         LIBRARY(U, new Color[] {W, U}),
         LOOK(GOLD, new Color[] {U, G}),
         ACHIEVEMENTS(GOLD, new Color[] {W, B}),
+        STATISTICS(U, new Color[] {W, U}),
         ROGUE(U, new Color[] {U, B, R}),
         HORDE(B, new Color[] {B, G}),
         CONQUEST(GOLD, new Color[] {W, U, G}),
@@ -137,6 +138,7 @@ public final class ModeArt {
             case LIBRARY -> book(t);
             case LOOK -> palette(t);
             case ACHIEVEMENTS -> trophy(t);
+            case STATISTICS -> chart(t);
             case ROGUE -> rogue(t);
             case HORDE -> crowd(t);
             case CONQUEST -> planet(t);
@@ -745,6 +747,22 @@ public final class ModeArt {
         poly(t, -0.20, 0.24, 0.20, 0.24, 0.20, 0.36, -0.20, 0.36);
         shape(t);
         sparkle(t, 0, -0.16, 0.10);
+    }
+
+    /** Statistics: bars going up, and the line over them. */
+    private static void chart(final Pen t) {
+        final double[] tops = {0.10, -0.02, 0.04, -0.20};
+        for (int i = 0; i < tops.length; i++) {
+            final double x = -0.36 + i * 0.20;
+            poly(t, x, tops[i], x + 0.13, tops[i], x + 0.13, 0.32, x, 0.32);
+            shape(t);
+        }
+        line(t, t.outline, -0.42, 0.34, 0.44, 0.34, t.s * 0.025);
+        for (int i = 1; i < tops.length; i++) {
+            line(t, t.outline(0.7), -0.295 + (i - 1) * 0.20, tops[i - 1] - 0.12, -0.295 + i * 0.20, tops[i] - 0.12,
+                    t.s * 0.02);
+        }
+        sparkle(t, 0.305, -0.33, 0.09);
     }
 
     /** Otros formatos: varios mazos en fila, cada uno con su pozo. */

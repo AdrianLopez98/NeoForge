@@ -5571,3 +5571,69 @@
 .custom-problem { -fx-text-fill: -neo-text; }
 .custom-warning { -fx-text-fill: -neo-warn; }
 .custom-saved { -fx-text-fill: -neo-valid; }
+
+/* ---------- statistics (StatsScreen) ---------- */
+
+.stats-panel {
+    -fx-background-color: rgba(27,33,42,0.92);
+    -fx-background-radius: 10;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 10;
+    -fx-padding: 14 16 14 16;
+}
+.stats .combo-box {
+    -fx-background-color: -neo-panel; -fx-background-radius: 5; -fx-border-color: -neo-line; -fx-border-radius: 5;
+    -fx-cursor: hand;
+}
+.stats .combo-box:hover { -fx-border-color: -neo-text-dim; }
+.stats .combo-box > .list-cell { -fx-text-fill: -neo-text; -fx-background-color: transparent; -fx-padding: 5 8 5 12; }
+.stats .combo-box > .arrow-button { -fx-background-color: transparent; }
+.stats .combo-box > .arrow-button > .arrow { -fx-background-color: -neo-text-dim; }
+.stats .combo-box-popup > .list-view { -fx-background-color: -neo-panel; -fx-border-color: -neo-line; }
+.stats .combo-box-popup > .list-view .list-cell { -fx-background-color: transparent; -fx-text-fill: -neo-text; -fx-padding: 6 12 6 12; }
+.stats .combo-box-popup > .list-view .list-cell:hover { -fx-background-color: -neo-panel-hi; }
+/* A page to read, not a table to play at: larger than the rest, so that nothing is under 13 px at 1080p. */
+.stats > * { -fx-font-size: 1.15em; } /* the screen itself has the size of the window, set by hand */
+.stats .caption { -fx-font-size: 0.87em; }
+.stats .btn-secondary { -fx-font-size: 0.92em; }
+.stats-number { -fx-text-fill: -neo-text; -fx-font-size: 2.3em; -fx-font-weight: bold; }
+.stats-year { -fx-font-size: 2.8em; }
+.stats-big { -fx-font-size: 1.15em; }
+.stats-strong { -fx-text-fill: -neo-text; -fx-font-weight: bold; }
+.stats-plain { -fx-text-fill: -neo-text; }
+.stats-dim { -fx-text-fill: -neo-text-dim; -fx-font-size: 0.92em; }
+.stats-unsure { -fx-opacity: 0.55; }
+.btn-secondary.stats-choice { -fx-padding: 4 10 4 10; -fx-font-size: 0.88em; }
+.stats-row { -fx-padding: 5 8 5 8; -fx-background-radius: 6; }
+.stats-card { -fx-background-color: rgba(27,33,42,0.92); -fx-padding: 9 14 9 10; -fx-background-radius: 8; }
+.stats-link.stats-row:hover, .stats-row.stats-lit, .stats-row.stats-moment:hover { -fx-background-color: -neo-panel-hi; }
+.stats-link.stats-panel:hover { -fx-border-color: -neo-accent; }
+.stats-art { -fx-background-color: linear-gradient(to bottom right, #26313F, #151A21); }
+.stats-chip {
+    -fx-font-size: 0.82em; -fx-font-weight: bold; -fx-alignment: center;
+    -fx-min-width: 1.75em; -fx-padding: 2 5 2 5; -fx-background-radius: 4;
+    -fx-text-fill: #0B0E13;
+}
+.stats-won { -fx-background-color: -neo-valid; }
+.stats-lost { -fx-background-color: -neo-danger; }
+.stats-drawn { -fx-background-color: -neo-text-dim; }
+.stats-up { -fx-text-fill: -neo-valid; -fx-font-size: 0.92em; }
+.stats-down { -fx-text-fill: -neo-danger; -fx-font-size: 0.92em; }
+.stats-turn { -fx-background-radius: 8; -fx-padding: 9 11 10 11; -fx-border-width: 3 0 0 0; -fx-border-radius: 2; }
+.stats-turn-theirs { -fx-background-color: rgba(255,255,255,0.035); -fx-border-color: -neo-line; }
+.stats-turn-mine { -fx-background-color: rgba(75,155,224,0.10); -fx-border-color: #4B9BE0; }
+.stats-turn-gone { -fx-opacity: 0.35; }
+.stats-ask { -fx-background-color: -neo-panel; }
+.stats-ask .check-box { -fx-text-fill: -neo-text; }
+.stats-commander { -fx-background-color: rgba(75,155,224,0.12); -fx-background-radius: 6; -fx-text-fill: -neo-text;
+    -fx-font-weight: bold; -fx-padding: 4 10 4 10; -fx-cursor: hand; }
+.stats-commander:hover, .stats-commander:focused { -fx-background-color: rgba(75,155,224,0.28); }
+.stats-say { -fx-text-fill: -neo-text; -fx-font-size: 0.92em; }
+.stats-hurt { -fx-text-fill: -neo-danger; }
+.stats-col { -fx-cursor: hand; }
+.stats-col:hover, .stats-col-on { -fx-text-fill: -neo-accent; }
+.stats-tip {
+    -fx-background-color: -neo-table-deep; -fx-text-fill: -neo-text; -fx-font-size: 0.9em;
+    -fx-background-radius: 6; -fx-border-color: -neo-line; -fx-border-radius: 6; -fx-padding: 7 10 7 10;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 12, 0.2, 0, 3);
+}

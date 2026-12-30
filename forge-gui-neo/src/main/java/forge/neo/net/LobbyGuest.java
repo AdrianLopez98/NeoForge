@@ -263,6 +263,7 @@ public final class LobbyGuest {
                 true);
 
         final CountingUi gui = new CountingUi();
+        gui.setStatsFromRoom(ui -> ui.setStatsContext("ONLINE", format, deck));
         final CountDownLatch lobbyKnown = new CountDownLatch(1);
         final CountDownLatch closed = new CountDownLatch(1);
 

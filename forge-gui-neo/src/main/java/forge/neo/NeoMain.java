@@ -936,6 +936,11 @@ public final class NeoMain {
                 banner("El record de cada mazo");
                 forge.neo.match.DeckRecordCheck.run();
                 break;
+            case "statscheck":
+                // The automated tests of the statistics, for developers. See StatsCheck.
+                banner("Statistics: that they tell the truth");
+                forge.neo.stats.StatsCheck.run(args.length > 1 ? args[1] : "", args.length > 2 ? args[2] : "200");
+                break;
             case "bo3check":
                 // Al mejor de 3 fuera del draft: Estandar con banquillo y
                 // Commander, enteros y sin ventana. Ver Bo3Check.

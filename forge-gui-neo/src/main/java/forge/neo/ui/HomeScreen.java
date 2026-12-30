@@ -723,6 +723,13 @@ et}) y no se tocan.
         this.onDeckArt = handler;
     }
 
+    /** To the statistics of a deck, by its identity (DeckIdentity). */
+    private java.util.function.Consumer<String> onStatistics;
+
+    public void setOnStatistics(final java.util.function.Consumer<String> handler) {
+        this.onStatistics = handler;
+    }
+
     public void setOnEditImported(final java.util.function.Consumer<forge.neo.deck.DeckEditor> handler) {
         this.onEditImported = handler;
     }
@@ -2107,6 +2114,13 @@ et}) y no se tocan.
                     NeoText.get("deck.notes") + "\u2026");
             notes.setOnAction(e -> askNotes(deck));
             menu.getItems().add(notes);
+        }
+        if (onStatistics != null) {
+            final javafx.scene.control.MenuItem stats = new javafx.scene.control.MenuItem(
+                    NeoText.get("deck.statistics") + "\u2026");
+            stats.setOnAction(e -> onStatistics.accept(
+                    forge.neo.stats.DeckIdentity.of(deck, format.name())));
+            menu.getItems().add(stats);
         }
         if (canCompare(deck)) {
             final javafx.scene.control.MenuItem compare = new javafx.scene.control.MenuItem(

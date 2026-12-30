@@ -3147,4 +3147,19 @@ public class LobbyScreen extends BorderPane
     public NeoFormat format() {
         return format;
     }
+
+    /** The deck chosen for your own seat, or null if there is none (the game deals it, or nobody chose). */
+    public Deck myDeck() {
+        final GameLobby l = lobby;
+        if (l == null || !NeoLobby.needsDeck(format)) {
+            return null;
+        }
+        final boolean guest = l instanceof forge.gamemodes.net.client.ClientGameLobby;
+        for (int i = 0; i < l.getNumberOfSlots(); i++) {
+            if (guest ? l.mayEdit(i) : l.getSlot(i).getType() == forge.gamemodes.match.LobbySlotType.LOCAL) {
+                return baseDecks.get(i);
+            }
+        }
+        return null;
+    }
 }

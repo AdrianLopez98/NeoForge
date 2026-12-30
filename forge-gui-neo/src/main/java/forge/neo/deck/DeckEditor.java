@@ -4058,6 +4058,7 @@ public final class DeckEditor {
             return false;
         }
         deck.setName(name.trim());
+        forge.neo.stats.DeckIdentity.forget(deck); // a copy starts its own statistics
         savedAs = null;
         save();
         return true;

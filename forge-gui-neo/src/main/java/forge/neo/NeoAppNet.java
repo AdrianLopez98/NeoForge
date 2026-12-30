@@ -423,6 +423,12 @@ final class NeoAppNet {
         // La pantalla del final no puede ofrecer "otra partida" ni "volver al
         // menu": en red las dos vuelven a la sala. Ver NeoMatchUI.Ending.NET.
         gui.setEnding(NeoMatchUI.Ending.NET);
+        gui.setStatsFromRoom(ui -> {
+            final forge.neo.ui.LobbyScreen room = lobbyScreen;
+            if (room != null) {
+                ui.setStatsContext("ONLINE", room.format(), room.myDeck());
+            }
+        });
         b.setMatchUi(gui);
 
         // El chat, tambien en la mesa: es por donde el servidor cuenta que
