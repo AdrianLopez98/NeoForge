@@ -143,7 +143,7 @@ public final class TokenArtDownload extends GuiDownloadService {
             final String cached = forge.gui.download.CdnUuidCache.getCdnUrlIfCached(stand(cn), code, "en",
                     back ? "back" : "", "normal");
             if (cached != null) {
-                return cached;
+                return ScryfallVersions.modern(cached);
             }
         } catch (final RuntimeException ignored) {
             // sin indice: a buscar

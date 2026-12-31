@@ -42,8 +42,8 @@ public final class ImproviseCheck {
     private static final String MOUNTAIN = "Mountain|Set:M21";
     private static final String BEARS = "Grizzly Bears|Set:6ED";
 
-    /** Lo que dura cada mesa: basta con la primera prioridad. */
-    private static final int SECONDS = 15;
+    /** El tope de cada mesa: se acaban solas mucho antes. */
+    private static final int SECONDS = 60;
 
     public static void run() {
         passed = 0;
@@ -146,7 +146,10 @@ public final class ImproviseCheck {
                 "humanlife=20", "ailife=20",
                 "humanbattlefield=" + battlefield,
                 "humanhand=" + hand,
-                "humanlibrary=" + (ISLAND + ";").repeat(6) + ISLAND,
+                // Dos cartas y que no den mana: la partida se acaba sola en unos turnos. Con siete
+                // tierras seguia viva al llegar el tope y sus ultimos turnos se colaban en la
+                // mesa siguiente, o se robaba la tierra que faltaba (rojos del 22 y del 31-12-2026).
+                "humanlibrary=" + BEARS + ";" + BEARS,
                 "humangraveyard=", "humanexile=", "humancommand=",
                 "aibattlefield=" + ISLAND, "aihand=",
                 "ailibrary=" + (ISLAND + ";").repeat(6) + ISLAND,

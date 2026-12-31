@@ -565,8 +565,11 @@ public final class DeckEditor {
      * 03-10-2026 (<i>"by quantities, mana cost, cardprice, alphabetical, or by
      * the time it's collected"</i>), y solo vale con coleccion
      * ({@link #isLimited}): fuera de ella todas son infinitas.
+     *
+     * <p>{@link Sort#PLAYED}, lo mas jugado con tu comandante
+     * ({@link PlayedWith}), solo donde hay comandante ({@link #usesCommander}).
      */
-    public enum Sort { NAME, COST, COLOR, TYPE, RARITY, SET, POWER, TOUGHNESS, COUNT, PRICE, NEWEST }
+    public enum Sort { NAME, COST, COLOR, TYPE, RARITY, SET, POWER, TOUGHNESS, COUNT, PRICE, NEWEST, PLAYED }
 
     public void setSort(final Sort s) {
         sort = s == null ? Sort.NAME : s;
@@ -721,6 +724,7 @@ public final class DeckEditor {
         switch (s == null ? Sort.NAME : s) {
             case PRICE:
             case NEWEST:
+            case PLAYED:
             case COUNT:
             case RARITY:
             case SET:
@@ -3647,6 +3651,18 @@ public final class DeckEditor {
                 missing = c -> format.owned(c) == Integer.MAX_VALUE;
                 key = Comparator.comparingInt((PaperCard c) -> format.owned(c)).reversed();
                 break;
+            case PLAYED: {
+                if (!usesCommander()) {
+                    return byNameFirst(q, reversed);
+                }
+                final PlayedWith with = PlayedWith.of(commanders());
+                // Las basicas las lleva todo el mundo: arriba no dicen nada.
+                missing = c -> c.getRules().getType().isBasicLand()
+                        || with.decksWith(c) == 0 && PlayedWith.decksOverall(c) == 0;
+                key = Comparator.comparingInt((PaperCard c) -> with.decksWith(c))
+                        .thenComparingInt(PlayedWith::decksOverall).reversed();
+                break;
+            }
             case COST:
                 key = Comparator.comparingInt(c -> c.getRules().getManaCost().getCMC());
                 break;
@@ -4058,6 +4074,7 @@ public final class DeckEditor {
             return false;
         }
         deck.setName(name.trim());
+        forge.neo.stats.DeckIdentity.forget(deck); // a copy starts its own statistics
         savedAs = null;
         save();
         return true;

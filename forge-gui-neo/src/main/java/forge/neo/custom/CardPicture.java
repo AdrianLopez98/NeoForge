@@ -27,7 +27,11 @@ public final class CardPicture {
     }
 
     public static double ratio(final CustomCard card) {
-        return card.wholePicture ? CARD_RATIO : ART_RATIO;
+        if (card.wholePicture) {
+            return CARD_RATIO;
+        }
+        final double[] hole = CardFrame.hole(card);
+        return hole[2] / hole[3];
     }
 
     /** El trozo que se ve de una foto de ese tamanyo: {@code x, y, ancho, alto}, en sus pixeles. */

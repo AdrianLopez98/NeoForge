@@ -1474,6 +1474,8 @@ lblWebEventsPackCount
 lblWebEventsPlayerCount
 lblWebEventsPrereleaseNotDrafted
 lblWebEventsSetPerPack
+lblWebExcludedSetsClearAgain
+lblWebExcludedSetsNoMatch
 lblWebFactBanned
 lblWebFactDeckAtLeast
 lblWebFactDeckNone
@@ -2194,6 +2196,7 @@ lblWebStackStorm
 lblWebStackStormTitle
 lblWebStackYieldUntilEmpty
 lblWebStackYieldUntilResolves
+lblWebTourneyActive
 lblWebTourneyAiLeft
 lblWebTourneyAiLeftIn
 lblWebTourneyAiLeftInOne
@@ -2215,6 +2218,7 @@ lblWebTourneyEliminated
 lblWebTourneyEnd
 lblWebTourneyEndAsk
 lblWebTourneyEndShort
+lblWebTourneyFinished
 lblWebTourneyFinishedLine
 lblWebTourneyForfeit
 lblWebTourneyGameProgress

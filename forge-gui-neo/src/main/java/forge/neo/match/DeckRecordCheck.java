@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import forge.deck.Deck;
 import forge.deck.DeckSection;
+import forge.neo.NeoSettings;
 import forge.neo.deck.DeckCollections;
 import forge.neo.deck.DeckRecord;
 
@@ -44,6 +45,19 @@ public final class DeckRecordCheck {
         DeckRecord.add(F, NAME, null);
         check(is(NAME, 2, 1), "dos ganadas, una perdida y un empate que no cuenta");
         check(DeckRecord.of(NeoFormat.COMMANDER, NAME).isEmpty(), "en otro formato no se mezcla");
+
+        final boolean before = NeoSettings.getBool(NeoSettings.SHOW_DECK_RECORDS, true);
+        final boolean seen = DeckRecord.shown(F, NAME) != null;
+        NeoSettings.setBool(NeoSettings.SHOW_DECK_RECORDS, false);
+        final boolean hidden = DeckRecord.shown(F, NAME) == null;
+        DeckRecord.add(F, NAME, true);
+        final boolean counts = is(NAME, 3, 1);
+        NeoSettings.setBool(NeoSettings.SHOW_DECK_RECORDS, before);
+        check(seen && hidden && counts, "apagado no se ve, pero sigue contando");
+        DeckRecord.clear(F, NAME);
+        DeckRecord.add(F, NAME, true);
+        DeckRecord.add(F, NAME, true);
+        DeckRecord.add(F, NAME, false);
 
         final Deck mine = new Deck(NAME);
         F.storage().add(mine);

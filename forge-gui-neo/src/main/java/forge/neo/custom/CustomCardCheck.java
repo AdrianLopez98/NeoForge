@@ -63,7 +63,8 @@ public final class CustomCardCheck {
         final File dir = Files.createTempDirectory("neo-cartas").toFile();
         System.setProperty("neo.custom.dir", dir.getPath());
         try {
-            everyPower();
+            undoing();
+        everyPower();
             measured();
             badOnes();
             realOnes();
@@ -78,6 +79,7 @@ public final class CustomCardCheck {
             photos();
             handTypes();
             picture();
+            frames();
             guide();
         } finally {
             CustomEverywhere.set(false);
@@ -108,6 +110,65 @@ public final class CustomCardCheck {
     private static CardPower power(final CardPower.When when, final CardPower.What what, final int n) {
         return new CardPower(when, what, n, what.needsToken() ? "w_1_1_soldier" : what.needsKeyword() ? "Flying" : "",
                 when == CardPower.When.PAY ? "2 R" : "", when == CardPower.When.PAY);
+    }
+
+    /** Deshacer, y la habilidad que salia dos veces (Discord, 31-12-2026: "haste haste"). */
+    private static void undoing() {
+        System.out.println("\n  Deshacer:");
+        final CustomCard twice = make("Creature");
+        twice.keyword("Haste", true);
+        twice.keyword("Haste", true);
+        check("dos toques seguidos no repiten la habilidad: " + twice.keywords, twice.keywords.equals(List.of("Haste")));
+        final CustomCard old = make("Creature");
+        old.keywords.addAll(List.of("Haste", "Haste"));
+        final CustomCard healed = CustomCard.parse(old.toFile());
+        check("y una guardada con la repetida se cura al abrirla: " + healed.keywords,
+                healed.advanced == null && healed.keywords.equals(List.of("Haste")));
+
+        final CardHistory h = new CardHistory();
+        CustomCard c = new CustomCard();
+        h.start(c);
+        check("recien abierta no hay nada que deshacer", !h.canUndo() && h.undo() == null);
+        final List<String> steps = new ArrayList<>();
+        long t = 10_000;
+        for (final String part : List.of("P", "Pr", "Pru", "Prueba")) {
+            c.name = part;
+            h.changed(c, t += 200);
+        }
+        steps.add(c.toFile());
+        c.cost = "1";
+        h.changed(c, t += 100);
+        steps.add(c.toFile());
+        c.cost = "1 G";
+        h.changed(c, t += 100);
+        steps.add(c.toFile());
+        c.keyword("Haste", true);
+        h.changed(c, t += 100);
+        h.changed(c, t += 100);
+        steps.add(c.toFile());
+        c.powers.add(power(CardPower.When.PAY, CardPower.What.DRAW, 2));
+        h.changed(c, t += 100);
+        steps.add(c.toFile());
+        c.kind = "Instant";
+        CardForm.tidy(c);
+        h.changed(c, t += 100);
+        steps.add(c.toFile());
+        c = c.toAdvanced();
+        h.changed(c, t += 100);
+        c.advanced += "\nK:Flying";
+        h.changed(c, t += 100);
+        c = h.undo();
+        check("lo escrito a mano se deshace y sigue a mano", c.advanced != null && !c.advanced.contains("Flying"));
+        String bad = "";
+        for (int i = steps.size() - 1; i >= 0; i--) {
+            c = h.undo();
+            if (c == null || c.advanced != null || !c.toFile().equals(steps.get(i))) {
+                bad += " " + i;
+            }
+        }
+        check("cada paso vuelve exactamente a como estaba, y a los botones" + bad, bad.isEmpty());
+        c = h.undo();
+        check("un nombre escrito de seguido es un solo paso", c != null && c.name.isEmpty() && !h.canUndo());
     }
 
     private static void everyPower() {
@@ -562,6 +623,29 @@ public final class CustomCardCheck {
         return n;
     }
 
+    /** Las tuyas que habia antes y no despues (o al reves), por nombre, expansion y arte. */
+    private static Map<String, Integer> lost(final Iterable<Map.Entry<PaperCard, Integer>> before,
+            final Iterable<Map.Entry<PaperCard, Integer>> after) {
+        final Map<String, Integer> out = new java.util.TreeMap<>();
+        for (final Map.Entry<PaperCard, Integer> e : before) {
+            if (CustomCards.EDITION.equals(e.getKey().getEdition())) {
+                out.merge(key(e.getKey()), e.getValue(), Integer::sum);
+            }
+        }
+        for (final Map.Entry<PaperCard, Integer> e : after) {
+            if (CustomCards.EDITION.equals(e.getKey().getEdition())) {
+                out.merge(key(e.getKey()), -e.getValue(), Integer::sum);
+            }
+        }
+        out.values().removeIf(n -> n == 0);
+        return out;
+    }
+
+    private static String key(final PaperCard c) {
+        return c.getName() + "|" + c.getEdition() + "|" + c.getArtIndex() + (c.isFoil() ? "|foil" : "")
+                + (CustomCards.isMine(c) ? "" : "|SUELTA");
+    }
+
     /** En la Liga y en la Quest salen en los sobres, y al volver a abrirlas siguen ahi (TheCleaner, Discord, 30-12-2026). */
     private static void campaigns() throws java.io.IOException {
         System.out.println("\n  En la Liga y en la Quest:");
@@ -576,8 +660,8 @@ public final class CustomCardCheck {
             }
             final forge.deck.CardPool before = l.cards();
             final forge.neo.league.League again = forge.neo.league.League.byId(l.id());
-            check("en los sobres de la Liga salen " + opened + ", y al reabrirla estan",
-                    opened > 0 && mineIn(before.toFlatList()) == mineIn(again.cards().toFlatList()));
+            final Map<String, Integer> lost = lost(before, again.cards());
+            check("en los sobres de la Liga salen " + opened + ", y al reabrirla estan " + lost, opened > 0 && lost.isEmpty());
             final PaperCard mine = again.cards().toFlatList().stream().filter(CustomCards::isMine).findFirst().orElse(null);
             final Deck d = new Deck("Con una mia");
             if (mine != null) {
@@ -599,8 +683,17 @@ public final class CustomCardCheck {
                 opened += mineIn(forge.neo.quest.NeoQuestShop.grantFree(
                         forge.item.BoosterPack.fromSet(StaticData.instance().getEditions().get("DOM"))).getCards());
             }
+            // Y una de cada una, que en los sobres salen las que toca.
+            final forge.deck.CardPool pool = new forge.deck.CardPool();
+            CustomCards.forPacks().forEach(c -> pool.add(c, 1));
+            forge.neo.quest.NeoQuest.engine().getCards().addAllCards(pool.toFlatList());
+            opened += pool.countAll();
+            final forge.deck.CardPool had = new forge.deck.CardPool();
+            forge.neo.quest.NeoQuest.engine().getCards().getCardpool().forEach(e -> had.add(e.getKey(), e.getValue()));
             forge.neo.quest.NeoQuest.save();
             forge.neo.quest.NeoQuest.load(name);
+            final Map<String, Integer> lost = lost(had, forge.neo.quest.NeoQuest.engine().getCards().getCardpool());
+            check("ninguna se pierde al reabrir la Quest " + lost, lost.isEmpty());
             int kept = 0;
             for (final Map.Entry<PaperCard, Integer> e : forge.neo.quest.NeoQuest.engine().getCards().getCardpool()) {
                 kept += CustomCards.isMine(e.getKey()) ? e.getValue() : 0;
@@ -889,6 +982,184 @@ public final class CustomCardCheck {
     }
 
     /** Las fotos de movil van tumbadas y dicen en su cabecera (EXIF) cuanto hay que girarlas. */
+    private static CardFrame.Pixels paper(final int ink, final double[]... holes) {
+        return (x, y) -> {
+            for (final double[] h : holes) {
+                if (x >= h[0] && y >= h[1] && x < h[0] + h[2] && y < h[1] + h[3]) {
+                    return 0;
+                }
+            }
+            return ink;
+        };
+    }
+
+    /** Los marcos (hugorocha8618, Discord, 31-12-2026). */
+    private static void frames() {
+        System.out.println("\n  Los marcos:");
+        final CustomCard c = make("Creature", power(CardPower.When.ENTERS, CardPower.What.DAMAGE_ALL, 2));
+        final String before = c.toFile();
+        check("sin tocarlo, ni una letra de mas en el fichero", !before.contains("frame"));
+        check("y el hueco de siempre", same(CardFrame.hole(c), new double[] {46, 102, 580, 416})
+                && CardPicture.ratio(c) == CardPicture.ART_RATIO);
+        for (final String f : CardFrame.OURS) {
+            CardFrame.use(c, f);
+            final CustomCard back = CustomCard.parse(c.toFile());
+            check("\"" + f + "\" va y vuelve", back.frame.equals(f) && back.toFile().equals(c.toFile())
+                    && c.copy().frame.equals(f) && same(CardFrame.hole(back), CardFrame.hole(c)));
+            final CustomCard hand = back.toAdvanced();
+            final CustomCard handBack = CustomCard.parse(hand.toFile());
+            check("y escrita a mano tambien", hand.frame.equals(f) && handBack.advanced != null && handBack.frame.equals(f));
+            final double[] h = CardFrame.hole(c);
+            final double[] v = CardPicture.region(c, 800, 1200);
+            check("la foto no se deforma", Math.abs(v[2] / v[3] - h[2] / h[3]) < 0.001);
+            // "Solo el arte" recorta de la carta entera este trozo: no puede pillar marco.
+            check("y llena lo que se recorta en la mesa", h[0] <= 672 * 0.072 && h[1] <= 936 * 0.16
+                    && h[0] + h[2] >= 672 * 0.93 && h[1] + h[3] >= 936 * 0.552);
+        }
+        CardFrame.use(c, CardFrame.STANDARD);
+        check("y de vuelta al de siempre, el mismo fichero que al principio", c.toFile().equals(before));
+        check("un marco de una version posterior: el de siempre", CustomCard.parse(before.replace("# neo:kind=",
+                "# neo:frame=hologram\n# neo:kind=")).frame.isEmpty());
+
+        final double[] window = CardFrame.findHole(paper(0xFFEEEEEE, new double[] {60, 120, 552, 400},
+                new double[] {0, 0, 20, 20}));
+        check("el hueco de un marco cargado se encuentra solo, sin contar las esquinas " + java.util.Arrays.toString(window),
+                window != null && Math.abs(window[0] - 60) <= 8 && Math.abs(window[1] - 120) <= 8
+                        && Math.abs(window[2] - 552) <= 16 && Math.abs(window[3] - 400) <= 16);
+        check("sin hueco, donde siempre", CardFrame.findHole(paper(0xFF222222)) == null);
+        CardFrame.useOwn(c, paper(0xFFEEEEEE, new double[] {60, 120, 552, 400}));
+        final CustomCard own = CustomCard.parse(c.toFile());
+        check("el cargado va y vuelve con su hueco", own.frame.equals(CardFrame.OWN)
+                && same(CardFrame.hole(own), CardFrame.hole(c)) && own.toFile().equals(c.toFile()));
+        check("con un hueco estropeado en el fichero, el de siempre", same(CardFrame.hole(CustomCard.parse(
+                c.toFile().replaceAll("frame=own .*", "frame=own 1 2 3 -4"))), new double[] {46, 102, 580, 416}));
+        check("sin su fichero se dibuja con el de siempre", CardFrame.drawable(own, false).frame.isEmpty()
+                && own.frame.equals(CardFrame.OWN) && CardFrame.drawable(own, true) == own);
+        check("sobre papel claro, tinta oscura; sobre oscuro, clara", CardFrame.inkOn(paper(0xFFEEEEEE), new double[] {40, 40, 500, 40}) == 0xFF14171C
+                && CardFrame.inkOn(paper(0xFF202020), new double[] {40, 40, 500, 40}) == 0xFFF3F1EA);
+        check("y si no se leeria, una placa", CardFrame.inkOn((x, y) -> (x / 8 + y / 8) % 2 == 0 ? 0xFFFFFFFF : 0xFF000000,
+                new double[] {40, 40, 500, 40}) == 0 && CardFrame.inkOn(paper(0), new double[] {40, 40, 500, 40}) == 0);
+
+        // Deshacer el marco es un paso suyo, tambien en una escrita a mano.
+        final CustomCard typed = make("Creature").toAdvanced();
+        final CardHistory h = new CardHistory();
+        h.start(typed);
+        CardPicture.drag(typed, 800, 1200, 0, 5);
+        h.changed(typed);
+        CardFrame.use(typed, CardFrame.DARK);
+        h.changed(typed);
+        final CustomCard one = h.undo();
+        check("deshacer quita el marco y deja la foto donde estaba", one.frame.isEmpty() && one.pictureY == typed.pictureY);
+
+        // Todo lo escrito cabe en la carta, con cualquier marco y en los alfabetos raros.
+        final CustomCard full = make("Creature", power(CardPower.When.ENTERS, CardPower.What.DAMAGE_ALL, 2),
+                power(CardPower.When.DIES, CardPower.What.DRAW, 3), power(CardPower.When.PAY, CardPower.What.PUMP_SELF, 1));
+        full.keywords.addAll(CardPower.KEYWORDS);
+        full.name = "The Extremely Long Name of a Creature That Never Ends";
+        final String chinese = "当此生物进战场时，它对每个生物各造成两点伤害。然后你抓三张牌，再弃掉一张牌，直到回合结束。";
+        final List<String> texts = List.of("", "Name:Prueba china\nManaCost:2 W U\nTypes:Creature\nPT:1/1\nOracle:" + chinese.repeat(4),
+                "Name:Prueba arabe\nManaCost:2 W U\nTypes:Creature\nPT:1/1\nOracle:" + "عندما تدخل هذه البطاقة ساحة المعركة {T} اسحب 3 بطاقات. ".repeat(6));
+        for (final String f : List.of(CardFrame.OLD, CardFrame.MODERN, CardFrame.FULL, CardFrame.DARK, CardFrame.OWN)) {
+            int written = 0;
+            for (final String t : texts) {
+                final CustomCard x = full.copy();
+                if (!t.isEmpty()) {
+                    x.advanced = t;
+                }
+                if (f.equals(CardFrame.OWN)) {
+                    CardFrame.useOwn(x, paper(0xFFEEEEEE, new double[] {60, 120, 552, 400}));
+                } else {
+                    CardFrame.use(x, f);
+                }
+                final Ruler r = new Ruler();
+                CardFrame.paint(x, r);
+                written += r.texts;
+                check((f + ": nada se sale de la carta " + (t.isEmpty() ? "" : t.substring(5, 18))).trim() + " " + r.bad, r.bad.isEmpty());
+            }
+            check(f + ": y se ha escrito", written > 20);
+        }
+
+        // El fichero del marco va con su carta: al cambiarle el nombre y al borrarla.
+        try {
+            final CustomCard saved = make("Creature");
+            saved.name = "Marco Guardado";
+            CardFrame.use(saved, CardFrame.OLD);
+            CustomCards.save(saved, null);
+            final CustomCards.Entry e = CustomCards.byName("Marco Guardado");
+            java.nio.file.Files.write(CustomCards.frameFile(e).toPath(), new byte[] {1});
+            saved.name = "Marco Renombrado";
+            CustomCards.save(saved, e);
+            final CustomCards.Entry now = CustomCards.byName("Marco Renombrado");
+            check("al renombrarla, su marco sigue", now != null && now.card.frame.equals(CardFrame.OLD)
+                    && CustomCards.frameFile(now).isFile());
+            CustomCards.delete(now);
+            check("y al borrarla, se borra", !CustomCards.frameFile(now).exists());
+        } catch (final java.io.IOException x) {
+            check("guardar con marco: " + x, false);
+        }
+    }
+
+    /** Un pincel que no pinta: mide y apunta lo que se sale. */
+    private static final class Ruler implements CardFrame.Brush {
+        private final List<String> bad = new java.util.ArrayList<>();
+        private int texts;
+
+        private void in(final String what, final double x, final double y, final double w, final double h) {
+            if (!(x >= -8 && y >= -8 && x + w <= CardFrame.W + 8 && y + h <= CardFrame.H + 8)) {
+                bad.add(String.format(Locale.ROOT, "%s %.0f,%.0f %.0fx%.0f", what, x, y, w, h));
+            }
+        }
+
+        @Override public void clip(final double x, final double y, final double w, final double h, final double r) {
+        }
+
+        @Override public void fill(final double x, final double y, final double w, final double h, final double r,
+                                   final int from, final int to, final boolean sideways) {
+            in("relleno", x, y, w, h);
+        }
+
+        @Override public void outline(final double x, final double y, final double w, final double h, final double r,
+                                      final double thick, final int argb) {
+            in("filo", x, y, w, h);
+        }
+
+        @Override public double width(final String text, final double size, final boolean bold) {
+            double w = 0;
+            for (final char c : text.toCharArray()) {
+                w += size * (c >= 0x2E80 && c < 0xFFF0 ? 1 : bold ? 0.6 : 0.54);
+            }
+            return w;
+        }
+
+        @Override public void text(final String text, final double x, final double baseline, final double size,
+                                   final boolean bold, final int argb) {
+            texts++;
+            in("texto \"" + text + "\"", x, baseline - size, width(text, size, bold), size);
+        }
+
+        @Override public void symbol(final forge.neo.card.ManaSymbols.Cell cell, final double x, final double y, final double size) {
+            in("simbolo", x, y, size, size);
+        }
+
+        @Override public void icon(final String svg, final double cx, final double cy, final double size, final int argb) {
+            in("dibujo", cx - size / 2, cy - size / 2, size, size);
+        }
+
+        @Override public double[] picture() {
+            return null;
+        }
+
+        @Override public void picture(final double[] from, final double[] to) {
+        }
+
+        @Override public void frame() {
+        }
+
+        @Override public CardFrame.Pixels pixels() {
+            return null;
+        }
+    }
+
     private static void photos() {
         // El principio de un JPEG de verdad, con el giro en el byte PHOTO_TURN.
         final int[][] turns = {{1, 0}, {3, 180}, {6, 90}, {8, 270}, {0, 0}, {99, 0}};

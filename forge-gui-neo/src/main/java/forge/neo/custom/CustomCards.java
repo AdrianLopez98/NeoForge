@@ -148,6 +148,21 @@ public final class CustomCards {
         return name == null ? null : ENTRIES.get(name);
     }
 
+    /**
+     * Las que pueden salir solas en sobres y en mazos de rivales: todas menos las que ahora
+     * comparten nombre con una de verdad. La Quest y la Liga guardan nombre y expansion, y al
+     * reabrirlas el motor encuentra antes la de verdad: la tuya desaparecia de la coleccion.
+     */
+    public static synchronized List<PaperCard> forPacks() {
+        final List<PaperCard> out = new ArrayList<>();
+        for (final Entry e : ENTRIES.values()) {
+            if (e.paper != null && e.problems.stream().noneMatch(p -> p.key.equals("nameNowReal"))) {
+                out.add(e.paper);
+            }
+        }
+        return out;
+    }
+
     /** Las que se pueden jugar, para el catalogo del editor de mazos. */
     public static synchronized List<PaperCard> cards() {
         final List<PaperCard> out = new ArrayList<>();
@@ -283,6 +298,7 @@ public final class CustomCards {
             return false;
         }
         pictureFile(e).delete();
+        frameFile(e).delete();
         faceFile(e).delete();
         ENTRIES.values().removeIf(x -> x.file.equals(e.file));
         changed();
@@ -348,6 +364,11 @@ public final class CustomCards {
     /** La foto que puso el jugador, al lado del fichero de la carta. */
     public static File pictureFile(final Entry e) {
         return beside(e, ".art.png");
+    }
+
+    /** El marco que cargo el jugador ({@link CardFrame#OWN}), ya al tamanyo de la carta. */
+    public static File frameFile(final Entry e) {
+        return beside(e, ".frame.png");
     }
 
     /** La cara de la carta ya dibujada, que es lo que se ve jugando. */

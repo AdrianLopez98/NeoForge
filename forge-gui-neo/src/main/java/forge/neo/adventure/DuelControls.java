@@ -133,6 +133,16 @@ public final class DuelControls {
             }
 
             @Override
+            public boolean canShowRemaining() {
+                return ui.canShowRemaining();
+            }
+
+            @Override
+            public void showRemaining() {
+                table.showRemaining(ui.localPlayerView());
+            }
+
+            @Override
             public boolean hasSavedOrders() {
                 return ui.hasSavedOrders();
             }

@@ -148,8 +148,10 @@ public final class TournamentRivals {
         }
         final String mineName = userDeck == null ? null : userDeck.getName();
         while (out.size() < count) {
-            final List<Deck> round = new ArrayList<>(ok);
-            Collections.shuffle(round, rnd);
+            final List<Deck> shuffled = new ArrayList<>(ok);
+            Collections.shuffle(shuffled, rnd);
+            // Los que repiten comandante, detras (RivalDecks, Discord 31-12-2026).
+            final List<Deck> round = forge.neo.deck.RivalDecks.spread(shuffled);
             // El tuyo, al final de la vuelta (sort estable).
             round.sort((a, b) -> Boolean.compare(a.getName().equals(mineName), b.getName().equals(mineName)));
             for (final Deck d : round) {

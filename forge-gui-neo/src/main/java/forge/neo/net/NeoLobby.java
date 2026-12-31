@@ -644,6 +644,48 @@ public final class NeoLobby {
     }
 
     // ------------------------------------------------------------------
+    // Tiny Leaders a 20 vidas en la sala (31-12-2026, Discord)
+    // ------------------------------------------------------------------
+
+    /**
+     * Las salas con la casilla puesta. Solo hace falta en el anfitrion: es el
+     * quien monta a todos los jugadores ({@link NetHostedMatch}), asi que vale
+     * tambien para un invitado con una version anterior o en el navegador. A
+     * ellos se les cuenta con una linea de chat ({@code NeoOnline.announceTinyLife}).
+     */
+    private static final java.util.Set<GameLobby> TINY_20 = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+    private static volatile java.lang.ref.WeakReference<GameLobby> tinyLobby = new java.lang.ref.WeakReference<>(null);
+
+    /** Si se puede elegir: en Tiny Leaders, y sin la Horda, que pone sus propias vidas. */
+    public static boolean tinyLifeAllowed(final GameLobby lobby) {
+        return lobby != null && hordeOf(lobby) == null && !NeoNetEvent.isLimited(lobby)
+                && forge.neo.match.TinyLife.appliesTo(formatOf(lobby));
+    }
+
+    /** Si esta sala va a empezar a 20. La casilla se recuerda al cambiar de modo, pero solo cuenta en Tiny Leaders. */
+    public static boolean tinyLifeOn(final GameLobby lobby) {
+        return tinyLifeAllowed(lobby) && TINY_20.contains(lobby);
+    }
+
+    /** <b>Solo el anfitrion.</b> */
+    public static void setTinyLife(final GameLobby lobby, final boolean on) {
+        if (on) {
+            TINY_20.add(lobby);
+            tinyLobby = new java.lang.ref.WeakReference<>(lobby);
+        } else {
+            TINY_20.remove(lobby);
+        }
+    }
+
+    /** La sala que hospedamos a 20 vidas, o null. Para {@link NetHostedMatch}. */
+    static GameLobby hostedTinyLobby() {
+        final GameLobby l = tinyLobby.get();
+        return isHostingLobby() && tinyLifeOn(l) ? l : null;
+    }
+
+    // ------------------------------------------------------------------
     // Two-Headed Giant en la sala (05-12-2026, Discord)
     // ------------------------------------------------------------------
 
@@ -1345,6 +1387,22 @@ public final class NeoLobby {
      * es null: la IA se queda sin mazo y se le elige a mano.
      */
     public static Deck randomAiDeck(final NeoFormat format) {
+        return randomAiDeck(format, List.of());
+    }
+
+    /** Para el asiento {@code seat} de esa sala: distinto, si se puede, de los que ya llevan los demas. */
+    public static Deck randomAiDeck(final NeoFormat format, final GameLobby lobby, final int seat) {
+        final List<Deck> taken = new ArrayList<>();
+        for (int i = 0; lobby != null && i < lobby.getNumberOfSlots(); i++) {
+            final LobbySlot s = lobby.getSlot(i);
+            if (i != seat && s != null && s.getDeck() != null) {
+                taken.add(s.getDeck());
+            }
+        }
+        return randomAiDeck(format, taken);
+    }
+
+    private static Deck randomAiDeck(final NeoFormat format, final List<Deck> taken) {
         if (!needsDeck(format)) {
             return null;   // el motor lo monta solo
         }
@@ -1370,7 +1428,7 @@ public final class NeoLobby {
                 return generated;
             }
         }
-        final List<Deck> pool = stock.isEmpty() ? any : stock;
+        final List<Deck> pool = forge.neo.deck.RivalDecks.different(stock.isEmpty() ? any : stock, taken);
         if (!pool.isEmpty()) {
             return pool.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(pool.size()));
         }

@@ -67,6 +67,11 @@ public final class ManaSymbols {
         }
     }
 
+    /** Un trozo de texto llano, para quien parte las lineas a mano. */
+    public static Piece plain(final String text) {
+        return new Piece(text, null);
+    }
+
     /** Si se pintan los simbolos (el ajuste, encendido de fabrica). */
     public static boolean enabled() {
         return forge.neo.NeoSettings.manaIcons();

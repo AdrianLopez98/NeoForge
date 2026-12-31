@@ -235,6 +235,9 @@ public final class AdventureLauncher {
         // 20-09-2026. Las partidas son de la Aventura; los ajustes de la
         // interfaz son del jugador y solo hay unos. Ver NeoSettings.file().
         l.props.add("neo.settingsFile=" + forge.neo.NeoSettings.path());
+        // Y las estadisticas, por lo mismo: sin esto sus duelos se guardarian en
+        // la carpeta de la Aventura, donde la pantalla de estadisticas no mira.
+        l.props.add("neo.stats.dir=" + forge.neo.stats.GameStore.mine().dir().getAbsolutePath());
         // Lo que hace portable a la copia de D: (user.home, temporales y cache
         // de JavaFX dentro del disco) tiene que valer tambien aqui: si no,
         // libGDX y JavaFX escribirian en C: del ordenador donde se enchufe.

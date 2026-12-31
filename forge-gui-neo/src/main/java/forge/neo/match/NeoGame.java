@@ -420,6 +420,7 @@ public final class NeoGame {
         final NeoMatchUI gui = new NeoMatchUI(mode, verbose);
         gui.setAutoPayMana(autoPayMana);
         gui.setEnding(ending);
+        gui.setStatsContext(forge.neo.stats.StatsMode.of(seating, ending == null ? null : ending.name(), format), format, deck);
         // Solo comprobadores: la interfaz de la partida, para hacer de jugador.
         final java.util.function.Consumer<NeoMatchUI> forTest = onUiForTest;
         if (forTest != null) {

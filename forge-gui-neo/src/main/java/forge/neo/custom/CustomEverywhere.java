@@ -46,7 +46,7 @@ public final class CustomEverywhere {
 
     /** Si ahora mismo hay algo que meter. */
     public static boolean active() {
-        return isOn() && !CustomCards.cards().isEmpty();
+        return isOn() && !CustomCards.forPacks().isEmpty();
     }
 
     /**
@@ -61,7 +61,7 @@ public final class CustomEverywhere {
         if (r.nextInt(ONE_IN) != 0) {
             return;
         }
-        final List<PaperCard> mine = CustomCards.cards();
+        final List<PaperCard> mine = CustomCards.forPacks();
         for (int tries = 0; tries < 20; tries++) {
             final int at = r.nextInt(pack.size());
             final PaperCard old = pack.get(at);
@@ -81,7 +81,7 @@ public final class CustomEverywhere {
             return deck;
         }
         final Random r = MyRandom.getRandom();
-        final List<PaperCard> mine = new ArrayList<>(CustomCards.cards());
+        final List<PaperCard> mine = new ArrayList<>(CustomCards.forPacks());
         Collections.shuffle(mine, r);
         final CardPool main = deck.getMain();
         byte identity = 0;

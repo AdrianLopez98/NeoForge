@@ -13,6 +13,7 @@ import forge.card.ColorSet;
 import forge.card.MagicColor;
 import forge.neo.NeoText;
 import forge.neo.custom.CardForm;
+import forge.neo.custom.CardFrame;
 import forge.neo.custom.CardPicture;
 import forge.neo.custom.CustomCard;
 import forge.neo.custom.CustomCards;
@@ -78,7 +79,7 @@ public final class CustomFace {
     public static File save(final CustomCards.Entry e) {
         final File out = CustomCards.faceFile(e);
         try {
-            final BufferedImage img = toAwt(render(e.card, picture(e)));
+            final BufferedImage img = toAwt(render(e.card, picture(e), frame(e)));
             final File tmp = new File(out.getPath() + ".tmp");
             if (!ImageIO.write(img, "png", tmp)) {
                 return null;
@@ -98,7 +99,32 @@ public final class CustomFace {
 
     /** La foto que puso el jugador, o null. */
     public static Image picture(final CustomCards.Entry e) {
-        final File f = CustomCards.pictureFile(e);
+        return read(CustomCards.pictureFile(e));
+    }
+
+    /** El marco que ha cargado el jugador, o null. */
+    public static Image frame(final CustomCards.Entry e) {
+        return read(CustomCards.frameFile(e));
+    }
+
+    /** Un marco elegido, al tamanyo de la carta: uno a 4K por carta llenaria la memoria. */
+    public static Image frame(final Image chosen) {
+        final ImageView v = new ImageView(chosen);
+        v.setFitWidth(W);
+        v.setFitHeight(H);
+        v.setSmooth(true);
+        final SnapshotParameters p = new SnapshotParameters();
+        p.setFill(Color.TRANSPARENT);
+        return v.snapshot(p, new WritableImage(W, H));
+    }
+
+    /** Para buscarle el hueco ({@link CardFrame#useOwn}). */
+    public static CardFrame.Pixels pixels(final Image frame) {
+        final PixelReader r = frame.getPixelReader();
+        return r::getArgb;
+    }
+
+    private static Image read(final File f) {
         if (!f.isFile()) {
             return null;
         }
@@ -108,7 +134,14 @@ public final class CustomFace {
 
     /** Guarda la foto elegida al lado de la carta (o la quita, si es null). */
     public static void savePicture(final CustomCards.Entry e, final Image picture) {
-        final File f = CustomCards.pictureFile(e);
+        write(e, picture, CustomCards.pictureFile(e));
+    }
+
+    public static void saveFrame(final CustomCards.Entry e, final Image frame) {
+        write(e, frame, CustomCards.frameFile(e));
+    }
+
+    private static void write(final CustomCards.Entry e, final Image picture, final File f) {
         if (picture == null) {
             f.delete();
             return;
@@ -127,8 +160,10 @@ public final class CustomFace {
     }
 
     /** La carta entera, a su tamanyo. */
-    public static WritableImage render(final CustomCard card, final Image picture) {
-        final Node face = card.wholePicture && picture != null ? whole(card, picture) : framed(card, picture);
+    public static WritableImage render(final CustomCard any, final Image picture, final Image frame) {
+        final CustomCard card = CardFrame.drawable(any, frame != null);
+        final Node face = card.wholePicture && picture != null ? whole(card, picture)
+                : CardFrame.isStandard(card) ? framed(card, picture) : drawn(card, picture, frame);
         final SnapshotParameters p = new SnapshotParameters();
         p.setFill(Color.TRANSPARENT);
         p.setViewport(new Rectangle2D(0, 0, W, H));
@@ -137,8 +172,112 @@ public final class CustomFace {
 
     /** Donde se ve la foto en la carta, en tanto por uno de la carta. */
     public static Rectangle2D pictureArea(final CustomCard card) {
-        return card.wholePicture ? new Rectangle2D(0, 0, 1, 1)
-                : new Rectangle2D(ART.getMinX() / W, ART.getMinY() / H, ART.getWidth() / W, ART.getHeight() / H);
+        if (card.wholePicture) {
+            return new Rectangle2D(0, 0, 1, 1);
+        }
+        final double[] h = CardFrame.hole(card);
+        return new Rectangle2D(h[0] / W, h[1] / H, h[2] / W, h[3] / H);
+    }
+
+    // ------------------------------------------------------------- los demas marcos
+
+    /** Con uno de los otros marcos: lo dibuja {@link CardFrame}, igual que en Android; aqui solo el pincel. */
+    private static Node drawn(final CustomCard card, final Image picture, final Image frame) {
+        final javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(W, H);
+        final javafx.scene.canvas.GraphicsContext g = canvas.getGraphicsContext2D();
+        g.setImageSmoothing(true);
+        CardFrame.paint(card, new CardFrame.Brush() {
+            private final javafx.scene.text.Text ruler = new javafx.scene.text.Text();
+
+            private Font font(final double size, final boolean bold) {
+                return Font.font("System", bold ? FontWeight.BOLD : FontWeight.NORMAL, size);
+            }
+
+            private Color colour(final int argb) {
+                return Color.rgb(argb >> 16 & 255, argb >> 8 & 255, argb & 255, (argb >>> 24) / 255.0);
+            }
+
+            @Override
+            public void clip(final double x, final double y, final double w, final double h, final double radius) {
+                canvas.setClip(round(x, y, w, h, radius));
+            }
+
+            @Override
+            public void fill(final double x, final double y, final double w, final double h, final double radius,
+                             final int from, final int to, final boolean sideways) {
+                g.setFill(from == to ? colour(from) : new LinearGradient(0, 0, sideways ? 1 : 0, sideways ? 0 : 1, true,
+                        CycleMethod.NO_CYCLE, new Stop(0, colour(from)), new Stop(1, colour(to))));
+                if (radius == 0) {
+                    g.fillRect(x, y, w, h);
+                } else {
+                    g.fillRoundRect(x, y, w, h, radius * 2, radius * 2);
+                }
+            }
+
+            @Override
+            public void outline(final double x, final double y, final double w, final double h, final double radius,
+                                final double thick, final int argb) {
+                g.setStroke(colour(argb));
+                g.setLineWidth(thick);
+                g.strokeRoundRect(x, y, w, h, radius * 2, radius * 2);
+            }
+
+            @Override
+            public double width(final String text, final double size, final boolean bold) {
+                ruler.setFont(font(size, bold));
+                ruler.setText(text);
+                return ruler.getLayoutBounds().getWidth();
+            }
+
+            @Override
+            public void text(final String text, final double x, final double baseline, final double size,
+                             final boolean bold, final int argb) {
+                g.setFont(font(size, bold));
+                g.setFill(colour(argb));
+                g.fillText(text, x, baseline);
+            }
+
+            @Override
+            public void symbol(final ManaSymbols.Cell cell, final double x, final double y, final double size) {
+                final Image img = ManaIcons.icon(cell);
+                if (img != null) {
+                    g.drawImage(img, x, y, size, size);
+                }
+            }
+
+            @Override
+            public void icon(final String svg, final double cx, final double cy, final double size, final int argb) {
+                g.save();
+                g.translate(cx - size / 2, cy - size / 2);
+                g.scale(size / TypeIcons.BOX, size / TypeIcons.BOX);
+                g.beginPath();
+                g.appendSVGPath(svg);
+                g.setFill(colour(argb));
+                g.fill();
+                g.restore();
+            }
+
+            @Override
+            public double[] picture() {
+                return picture == null ? null : new double[] {picture.getWidth(), picture.getHeight()};
+            }
+
+            @Override
+            public void picture(final double[] from, final double[] to) {
+                g.drawImage(picture, from[0], from[1], from[2], from[3], to[0], to[1], to[2], to[3]);
+            }
+
+            @Override
+            public void frame() {
+                g.drawImage(frame, 0, 0, W, H);
+            }
+
+            @Override
+            public CardFrame.Pixels pixels() {
+                return frame == null ? null : CustomFace.pixels(frame);
+            }
+        });
+        return new Pane(canvas);
     }
 
     /** Su imagen ya es la carta entera, con su marco y su texto. */

@@ -89,6 +89,7 @@ public final class NeoDuelBridge {
                     ? NeoMatchUI.Mode.AUTO_PLAY : NeoMatchUI.Mode.HUMAN, false);
             gui.setAutoPayMana(NeoSettings.autoPayMana());
             gui.setEnding(NeoMatchUI.Ending.QUEST);
+            gui.setStatsContext(forge.neo.stats.StatsMode.ADVENTURE, null, null);
             gui.setBinder(binder);
             gui.setTable(table);
             binder.setMatchUi(gui);

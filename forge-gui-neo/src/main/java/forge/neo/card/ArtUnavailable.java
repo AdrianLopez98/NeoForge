@@ -65,8 +65,19 @@ public final class ArtUnavailable {
     private ArtUnavailable() {
     }
 
+    /**
+     * El "-2" es a proposito: la lista de antes puede llevar cartas que si estan.
+     * La 1.0.85 y la 1.0.86 las pedian a una direccion que no existe y las
+     * apuntaban ({@link ScryfallVersions#modern}). Empezar otra cuesta volver a
+     * preguntar una vez por los huecos de verdad.
+     */
     private static File file() {
-        return new File(ForgeConstants.CACHE_DIR, "pics" + File.separator + "no-disponibles.txt");
+        final File pics = new File(ForgeConstants.CACHE_DIR, "pics");
+        final File old = new File(pics, "no-disponibles.txt");
+        if (old.isFile()) {
+            old.delete();
+        }
+        return new File(pics, "no-disponibles-2.txt");
     }
 
     private static long today() {
@@ -242,8 +253,12 @@ public final class ArtUnavailable {
      * como pendiente, y por eso manda a la hora de apuntar.
      */
     private static boolean counted(final String key) {
-        return new File(key).exists()
-                || key.contains(".full.") && new File(key.replace(".full.", ".fullborder.")).exists();
+        // O en .webp, que es como guarda el motor la calidad alta: sin mirarlo, lo
+        // recien bajado se apuntaba como no disponible, y como la clave no lleva la
+        // calidad, tampoco se pedia luego en las otras dos.
+        return ScryfallVersions.existing(new File(key)) != null
+                || key.contains(".full.")
+                && ScryfallVersions.existing(new File(key.replace(".full.", ".fullborder."))) != null;
     }
 
     /**

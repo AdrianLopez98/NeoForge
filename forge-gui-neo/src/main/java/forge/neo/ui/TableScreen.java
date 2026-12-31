@@ -4036,6 +4036,19 @@ public class TableScreen extends Pane {
     }
 
     /**
+     * Lo que le queda por ver de su mazo, sin orden ({@code RemainingCards}).
+     * En el visor de zonas: es consultar, y no puede tapar una pregunta del
+     * motor. Se ensenyan todas: son cartas de papel, no las de la biblioteca.
+     */
+    public void showRemaining(final PlayerView me) {
+        final List<CardView> left = forge.neo.match.RemainingCards.of(me);
+        final ZoneViewer viewer = new ZoneViewer(null, forge.game.zone.ZoneType.Battlefield,
+                left, c -> true, cardWidth * 1.15, menuOverlay::hide);
+        viewer.setHeading(NeoText.get("deckLeft.title", left.size()));
+        menuOverlay.show(viewer);
+    }
+
+    /**
      * Se ha clicado una carta dentro del visor de una zona.
      *
      * <p>Se cierra el visor antes de contestar: el motor puede pedir lo

@@ -230,9 +230,37 @@ public final class NeoOnline implements IOnlineLobby, IOnlineChatInterface {
         if (!isHost() || l == null || r == null) {
             return;
         }
+        announceTinyLife(l, r);
         final MessageEvent line = hordeAnnouncer.next(l);
         if (line != null) {
             r.send(line);
+        }
+    }
+
+    private boolean tinySaid;
+    private int tinyGuests;
+
+    /**
+     * Tiny Leaders a 20 vidas ({@link NeoLobby#tinyLifeOn}): se dice en el chat, con todas las letras,
+     * al cambiarlo y cuando entra alguien. Una linea normal y no un mensaje nuestro escondido: asi lo
+     * lee tambien quien juega desde el navegador o con una version anterior.
+     */
+    private void announceTinyLife(final GameLobby l, final IRemote r) {
+        final boolean on = NeoLobby.tinyLifeOn(l);
+        int guests = 0;
+        for (int i = 0; i < l.getNumberOfSlots(); i++) {
+            final forge.gamemodes.match.LobbySlot s = l.getSlot(i);
+            if (s != null && s.getType() == forge.gamemodes.match.LobbySlotType.REMOTE) {
+                guests++;
+            }
+        }
+        final boolean say = on != tinySaid || on && guests > tinyGuests;
+        tinySaid = on;
+        tinyGuests = guests;
+        // Al pasar a otro modo no hace falta decir que se quita: ya no viene a cuento.
+        if (say && (on || NeoLobby.tinyLifeAllowed(l))) {
+            r.send(new MessageEvent(l.getSlot(0).getName(),
+                    forge.neo.NeoText.get(on ? "home.tiny20.tip" : "lobby.tiny20.off")));
         }
     }
 

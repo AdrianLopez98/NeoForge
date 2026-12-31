@@ -236,6 +236,7 @@ final class NeoAppSeries {
         final Thread engine = new Thread(() -> {
             boolean won = false;
             boolean played = false;
+            forge.neo.stats.StatsMode.playing(forge.neo.stats.StatsMode.SERIES);
             try {
                 final NeoGame.Result r = NeoGame.play(mine, 1, mode, 3600, false, binder,
                         AiProfiles.orDefault(NeoSettings.get(NeoSettings.AI_PROFILE, null)), autoMana,
@@ -245,6 +246,8 @@ final class NeoAppSeries {
             } catch (final Exception e) {
                 System.err.println("[neo] la partida de la serie ha fallado: " + e);
                 e.printStackTrace();
+            } finally {
+                forge.neo.stats.StatsMode.playing(null);
             }
             // Si la partida ha reventado no cuenta: la ronda se puede volver a jugar.
             final List<PaperCard> pity = played ? s.record(won) : List.of();

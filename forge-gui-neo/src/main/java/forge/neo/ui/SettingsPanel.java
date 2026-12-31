@@ -68,6 +68,10 @@ public class SettingsPanel extends VBox {
 
     /** Lo que el panel necesita de quien lo abre. */
     public interface Host {
+        /** Ver o no las ganadas y perdidas de cada mazo: la lista puede estar debajo. */
+        default void deckRecordsChanged() {
+        }
+
         /** Pagar el mana solo al lanzar; puede no haber partida abierta. */
         void setAutoPayMana(boolean on);
 
@@ -685,6 +689,19 @@ public class SettingsPanel extends VBox {
                     NeoSettings.setBool(NeoSettings.AUTO_MANA_QUICK, on);
                     NeoSettings.save();
                 }));
+
+        // Las cartas que quedan en tu mazo, en ese mismo menu (Discord, 31-12-2026).
+        getChildren().add(toggleRow(NeoText.get("settings.deckLeft"),
+                NeoSettings.deckLeft(), on -> {
+                    NeoSettings.setBool(NeoSettings.DECK_LEFT, on);
+                    NeoSettings.save();
+                }));
+        final Label deckLeftNote = new Label(NeoText.get("settings.deckLeft.note"));
+        deckLeftNote.getStyleClass().add("settings-note");
+        deckLeftNote.setWrapText(true);
+        deckLeftNote.setMaxWidth(UiScale.px(560));
+        deckLeftNote.setMinHeight(Region.USE_PREF_SIZE);
+        getChildren().add(deckLeftNote);
 
         // --- fuentes que el motor no sabe usar ---
         //
@@ -1510,6 +1527,33 @@ public class SettingsPanel extends VBox {
                     NeoSettings.setBool(NeoSettings.BUILDER_HOVER_CARD, on);
                     NeoSettings.save();
                 }));
+
+        // --- ganadas y perdidas sobre cada mazo (Discord, 30-12-2026) ---
+        final Label recordsNote = new Label(NeoText.get("settings.deckRecords.note"));
+        recordsNote.getStyleClass().add("settings-note");
+        recordsNote.setWrapText(true);
+        recordsNote.setMaxWidth(UiScale.px(560));
+        recordsNote.setMinHeight(Region.USE_PREF_SIZE);
+        getChildren().add(new VBox(10, toggleRow(NeoText.get("settings.deckRecords"),
+                NeoSettings.getBool(NeoSettings.SHOW_DECK_RECORDS, true),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.SHOW_DECK_RECORDS, on);
+                    NeoSettings.save();
+                    host.deckRecordsChanged();
+                }), recordsNote));
+
+        // --- apuntar las partidas para las estadisticas (muellerd, 30-12-2026) ---
+        final Label statsNote = new Label(NeoText.get("settings.recordStats.note"));
+        statsNote.getStyleClass().add("settings-note");
+        statsNote.setWrapText(true);
+        statsNote.setMaxWidth(UiScale.px(560));
+        statsNote.setMinHeight(Region.USE_PREF_SIZE);
+        getChildren().add(new VBox(10, toggleRow(NeoText.get("settings.recordStats"),
+                NeoSettings.getBool(NeoSettings.RECORD_STATS, true),
+                on -> {
+                    NeoSettings.setBool(NeoSettings.RECORD_STATS, on);
+                    NeoSettings.save();
+                }), statsNote));
 
         // --- la barra en rojo cuando te toca (Discord, 12-11-2026) ---
         //

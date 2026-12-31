@@ -146,8 +146,17 @@ public final class HordeBattle implements NeoGame.Seating {
     public static HordeBattle raid(final Horde horde, final int setupTurns, final int cards, final int life,
                                    final NeoFormat format, final String name, final Random random,
                                    final List<PaperCard> relics) {
-        return new HordeBattle(horde, Level.NORMAL, setupTurns, true, cards, life, format, name, random,
+        final HordeBattle b = new HordeBattle(horde, Level.NORMAL, setupTurns, true, cards, life, format, name, random,
                 Collections.<Deck>emptyList(), relics);
+        b.raid = true;
+        return b;
+    }
+
+    /** La de {@link #raid}: es una casilla de Ascenso, no una Horda suelta. */
+    private boolean raid;
+
+    public boolean isRaid() {
+        return raid;
     }
 
     private HordeBattle(final Horde horde, final Level level, final int setupTurns, final boolean untouchable,
@@ -195,13 +204,18 @@ public final class HordeBattle implements NeoGame.Seating {
 
     /** Un mazo al azar para un aliado: los de fabrica del formato, y si no tiene, los tuyos. */
     public static Deck randomAlly(final NeoFormat format, final Random random) {
+        return randomAlly(format, random, List.of());
+    }
+
+    /** Y que no repita, si se puede, los mazos que ya estan en la mesa. */
+    public static Deck randomAlly(final NeoFormat format, final Random random, final Iterable<Deck> taken) {
         final List<Deck> stock = new ArrayList<>();
         final List<Deck> mine = new ArrayList<>();
         // Sin los que has marcado para que no le toquen a la IA (RivalDecks).
         for (final Deck d : forge.neo.deck.RivalDecks.allowedOrAll(format, format.decks())) {
             (format.isMine(d) ? mine : stock).add(d);
         }
-        final List<Deck> from = stock.isEmpty() ? mine : stock;
+        final List<Deck> from = forge.neo.deck.RivalDecks.different(stock.isEmpty() ? mine : stock, taken);
         return from.isEmpty() ? null : from.get(random.nextInt(from.size()));
     }
 

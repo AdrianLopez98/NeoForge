@@ -116,8 +116,11 @@ final class NeoAppHorde {
             try {
                 final Random random = new Random();
                 final java.util.List<Deck> rolled = new java.util.ArrayList<>();
+                final java.util.List<Deck> seated = new java.util.ArrayList<>(allies);
+                seated.add(deck);
                 for (final Deck a : allies) {
-                    final Deck d = a != null ? a : HordeBattle.randomAlly(format, random);
+                    final Deck d = a != null ? a : HordeBattle.randomAlly(format, random, seated);
+                    seated.add(d);
                     if (d != null) {
                         rolled.add(d);
                     }

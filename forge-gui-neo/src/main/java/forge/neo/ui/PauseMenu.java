@@ -66,7 +66,12 @@ public class PauseMenu extends StackPane {
             return null;
         }
 
-        /** Dev: las cartas de tu mazo que aun no has visto, sin orden. Bloquea: ver {@code RemainingCards}. */
+        /** Si sale «Cartas que quedan en tu mazo»: ver {@code RemainingCards.available}. */
+        default boolean canShowRemaining() {
+            return false;
+        }
+
+        /** Las cartas de tu mazo que aun no has visto, sin orden, en el visor de zonas. */
         default void showRemaining() {
         }
     }
@@ -224,6 +229,12 @@ public class PauseMenu extends StackPane {
                     }));
         }
 
+        // Lo que queda en tu mazo, si se ha pedido en Ajustes.
+        if (!replay && actions.canShowRemaining()) {
+            root.getChildren().add(item(NeoText.get("pause.deckLeft"), "btn-secondary",
+                    actions::showRemaining));
+        }
+
         // EL MODO DESARROLLADOR: solo si la partida lo admite (Actions.devCheats).
         if (!replay && actions.devCheats() != null) {
             root.getChildren().add(item(NeoText.get("pause.dev"), "btn-secondary", this::showDev));
@@ -345,7 +356,6 @@ public class PauseMenu extends StackPane {
             {"dev.life", (Runnable) cheats::setPlayerLife},
             {"dev.addCounters", (Runnable) cheats::addCountersToPermanent},
             {"dev.removeCounters", (Runnable) cheats::removeCountersFromPermanent},
-            {"dev.remaining", (Runnable) actions::showRemaining},
             {"dev.tutor", (Runnable) cheats::tutorForCard},
             {"dev.toHand", (Runnable) cheats::addCardToHand},
             {"dev.toBattlefield", (Runnable) cheats::addCardToBattlefield},
@@ -360,6 +370,11 @@ public class PauseMenu extends StackPane {
             {"dev.removeFromGame", (Runnable) cheats::removeCardsFromGame},
             {"dev.win", (Runnable) cheats::winGame},
         };
+        // Aqui se queda aunque el ajuste este apagado: ya estaba en la 1.0.86. No
+        // va en su hilo como las trampas: solo abre el visor, no pregunta nada.
+        final Button left = item(NeoText.get("pause.deckLeft"), "btn-secondary", actions::showRemaining);
+        left.setMaxWidth(Double.MAX_VALUE);
+        buttons.add(left);
         for (final Object[] a : all) {
             buttons.add(devButton(NeoText.get((String) a[0]), (Runnable) a[1]));
         }

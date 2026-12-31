@@ -5,21 +5,24 @@ import java.util.Comparator;
 import java.util.List;
 
 import forge.StaticData;
+import forge.game.GameType;
+import forge.game.GameView;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.player.PlayerView;
 import forge.game.zone.ZoneType;
-import forge.gamemodes.match.AbstractGuiGame;
 import forge.item.PaperCard;
-import forge.neo.NeoText;
-import forge.player.PlayerControllerHuman;
+import forge.neo.NeoSettings;
 import forge.util.ImageUtil;
 
 /**
  * <b>Lo que te queda por ver de tu mazo</b>, SIN el orden (Discord, 30-12-2026:
  * <i>"I don't want to see the order of cards though. Just what's left based on
- * known cards"</i>). Solo en el menu Dev, por decision del autor: ni en la
- * biblioteca (clicarla es para jugar de ella) ni en los modos competitivos.
+ * known cards"</i>). Nacio en el menu Dev y sale de ahi el 31-12-2026 (Discord:
+ * <i>"definitely would be useful for modes other than just ones against
+ * ai"</i>): un boton en el menu de la partida, en TODOS los modos y tambien en
+ * red, si se enciende en Ajustes. En la mesa no, por decision del autor: no quita
+ * sitio para esto; ni en la biblioteca, que clicarla es para jugar de ella.
  *
  * <p>"Buscar en la biblioteca" ({@code tutorForCard}) no vale para esto: ensenya
  * las cartas en su orden de verdad. Aqui van por tipo y por nombre, y pintadas
@@ -29,28 +32,29 @@ import forge.util.ImageUtil;
  * <p>Las tuyas que no puedes ver en otra zona (exiliadas boca abajo) van en la
  * lista mezcladas con las demas: si faltaran, se sabria cuales son.
  *
- * <p>Se lee de las vistas ({@code PlayerView}), no del motor: corre en el hilo
- * del menu Dev. Sin JavaFX: la usa Android por el jar.
+ * <p>Se lee de las vistas ({@code PlayerView}), no del motor: por eso vale para
+ * el invitado de una partida en red, que no tiene motor. Se ensenya en el visor
+ * de zonas (consultar) y no en un dialogo: abierto con una pregunta del motor
+ * pendiente, la borraria (principio 10). Sin JavaFX: la usa Android por el jar.
  */
 public final class RemainingCards {
 
     private RemainingCards() {
     }
 
-    /** Ensenya la lista y espera a que se cierre. Nunca desde el hilo de interfaz. */
-    public static void show(final AbstractGuiGame gui) {
-        if (gui == null || !(gui.getGameController() instanceof PlayerControllerHuman pc)) {
-            return;
-        }
-        final List<CardView> left = of(pc.getPlayer().getView());
-        final String title = NeoText.get("dev.remaining.title", left.size());
-        if (left.isEmpty()) {
-            gui.message(title, NeoText.get("dev.remaining"));
-            return;
-        }
-        // getChoices y no reveal: ese se salta el dialogo si lo que se resuelve
-        // esta en automatico (AutoReveal), y aqui lo has pedido tu.
-        gui.getChoices(title, -1, -1, left);
+    /**
+     * Si sale el boton: encendido en Ajustes y jugando tu. En un puzzle no: el
+     * mazo puede ser parte del enigma, y ahi nadie lo ha montado.
+     *
+     * @param me el jugador local tal y como esta AHORA (en red, el del
+     *           {@code GameView}: la copia de {@code openView} no se mueve)
+     */
+    public static boolean available(final GameView game, final PlayerView me) {
+        return game != null && available(game.getGameType(), me);
+    }
+
+    static boolean available(final GameType type, final PlayerView me) {
+        return NeoSettings.deckLeft() && me != null && type != GameType.Puzzle;
     }
 
     /** Las cartas de ese jugador que aun no ha visto, por tipo y nombre. */

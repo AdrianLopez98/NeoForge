@@ -301,7 +301,8 @@ public final class DeckCollections {
         if (store.contains(to)) {
             return "deck.rename.taken";
         }
-        store.add(new Deck(deck, to));
+        // A copy starts its own statistics.
+        store.add(forge.neo.stats.DeckIdentity.forget(new Deck(deck, to)));
         if (!store.contains(to)) {
             return "home.collection.error.disk";
         }

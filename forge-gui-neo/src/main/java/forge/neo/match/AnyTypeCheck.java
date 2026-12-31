@@ -30,7 +30,9 @@ public final class AnyTypeCheck {
     private static final String SWAMP = "Swamp|Set:M21";
     private static final String CAT = "Black Cat, Cunning Thief:TrigDig->ai";
 
-    private static final int SECONDS = 15;
+    private static final String BEARS = "Grizzly Bears|Set:6ED";
+
+    private static final int SECONDS = 60;
 
     public static void run() {
         passed = 0;
@@ -66,7 +68,10 @@ public final class AnyTypeCheck {
                 "humanlife=20", "ailife=20",
                 "humanbattlefield=" + battlefield,
                 "humanhand=",
-                "humanlibrary=" + (SWAMP + ";").repeat(6) + SWAMP,
+                // Dos cartas y que no den mana: la partida se acaba sola en unos turnos. Con siete
+                // tierras seguia viva al llegar el tope y sus ultimos turnos se colaban en la
+                // mesa siguiente, o se robaba la tierra que faltaba (rojos del 22 y del 31-12-2026).
+                "humanlibrary=" + BEARS + ";" + BEARS,
                 "humangraveyard=", "humanexile=", "humancommand=",
                 "aibattlefield=" + SWAMP, "aihand=",
                 "ailibrary=" + (ARROGANCE + ";").repeat(9) + ARROGANCE,

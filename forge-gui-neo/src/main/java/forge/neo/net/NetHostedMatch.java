@@ -44,7 +44,17 @@ public class NetHostedMatch extends HostedMatch {
         // el que jugar un Bo3, y a cuatro nadie espera una segunda.
         rules.setGamesPerMatch(1);
         NeoGame.applyNeoRules(rules);
-        startMatch(rules, appliedVariants, withHorde(players), guis == null ? null : safeGuis(guis), null);
+        startMatch(rules, appliedVariants, withHorde(withTinyLife(players, NeoLobby.hostedTinyLobby())), guis == null ? null : safeGuis(guis), null);
+    }
+
+    /** Tiny Leaders a 20 vidas ({@link NeoLobby#tinyLifeOn}): a TODOS los de la mesa, invitados e IA. */
+    static List<RegisteredPlayer> withTinyLife(final List<RegisteredPlayer> players, final GameLobby lobby) {
+        if (lobby != null) {
+            for (final RegisteredPlayer p : players) {
+                forge.neo.match.TinyLife.seat(p, NeoLobby.formatOf(lobby), true);
+            }
+        }
+        return players;
     }
 
     /**

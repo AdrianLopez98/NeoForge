@@ -45,6 +45,10 @@ public final class CustomCard {
     public double pictureX = CardPicture.MIDDLE;
     public double pictureY = CardPicture.HIGH;
     public double pictureZoom = 1;
+    /** Su marco ({@link CardFrame}); vacio, el de siempre. */
+    public String frame = CardFrame.STANDARD;
+    /** El hueco de la foto en el marco que ha cargado el jugador, o null. */
+    double[] frameHole;
     /** El guion entero, si esta escrita a mano; null si va con botones. */
     public String advanced;
 
@@ -208,21 +212,7 @@ public final class CustomCard {
         final StringBuilder sb = new StringBuilder();
         final List<String> script = script();
         if (advanced == null) {
-            line(sb, "name=" + name.trim());
-            line(sb, "cost=" + cost.trim());
-            line(sb, "kind=" + kind);
-            line(sb, "artifact=" + artifact);
-            line(sb, "legendary=" + legendary);
-            line(sb, "subtypes=" + subtypes.trim());
-            line(sb, "pt=" + power.trim() + "/" + toughness.trim());
-            line(sb, "keywords=" + String.join(",", keywords));
-            for (final CardPower p : powers) {
-                line(sb, "power=" + p.encode());
-            }
-            line(sb, "whole=" + wholePicture);
-            if (CardPicture.isMoved(this)) {
-                line(sb, "crop=" + CardPicture.encode(this));
-            }
+            settings().forEach(s -> line(sb, s));
             line(sb, "print=" + print(script));
             script.forEach(l -> sb.append(l).append('\n'));
         } else {
@@ -232,9 +222,44 @@ public final class CustomCard {
             if (CardPicture.isMoved(this)) {
                 line(sb, "crop=" + CardPicture.encode(this));
             }
+            if (!CardFrame.isStandard(this)) {
+                line(sb, "frame=" + CardFrame.encode(this));
+            }
             sb.append(advanced.strip()).append('\n');
         }
         return sb.toString();
+    }
+
+    /** Lo elegido con los botones, una linea por cosa. */
+    List<String> settings() {
+        final List<String> out = new ArrayList<>();
+        out.add("name=" + name.trim());
+        out.add("cost=" + cost.trim());
+        out.add("kind=" + kind);
+        out.add("artifact=" + artifact);
+        out.add("legendary=" + legendary);
+        out.add("subtypes=" + subtypes.trim());
+        out.add("pt=" + power.trim() + "/" + toughness.trim());
+        out.add("keywords=" + String.join(",", keywords));
+        for (final CardPower p : powers) {
+            out.add("power=" + p.encode());
+        }
+        out.add("whole=" + wholePicture);
+        if (CardPicture.isMoved(this)) {
+            out.add("crop=" + CardPicture.encode(this));
+        }
+        if (!CardFrame.isStandard(this)) {
+            out.add("frame=" + CardFrame.encode(this));
+        }
+        return out;
+    }
+
+    /** Pone o quita una habilidad. Nunca dos veces la misma: dos toques muy seguidos la dejaban repetida. */
+    public void keyword(final String k, final boolean on) {
+        keywords.removeIf(k::equals);
+        if (on) {
+            keywords.add(k);
+        }
     }
 
     private static void line(final StringBuilder sb, final String s) {
@@ -280,7 +305,7 @@ public final class CustomCard {
                 case "keywords":
                     for (final String k : v.split(",")) {
                         if (!k.isBlank()) {
-                            c.keywords.add(k.trim());
+                            c.keyword(k.trim(), true);
                         }
                     }
                     break;
@@ -294,6 +319,7 @@ public final class CustomCard {
                     break;
                 case "whole": c.wholePicture = Boolean.parseBoolean(v); break;
                 case "crop": CardPicture.decode(c, v); break;
+                case "frame": CardFrame.decode(c, v); break;
                 case "print": print = v; break;
                 default: break;
             }
@@ -304,6 +330,7 @@ public final class CustomCard {
             hand.name = hand.cardName();
             hand.wholePicture = c.wholePicture;
             CardPicture.copy(c, hand);
+            CardFrame.copy(c, hand);
             return hand;
         }
         return c;
@@ -316,6 +343,7 @@ public final class CustomCard {
         c.name = cardName();
         c.wholePicture = wholePicture;
         CardPicture.copy(this, c);
+        CardFrame.copy(this, c);
         return c;
     }
 
@@ -359,7 +387,7 @@ public final class CustomCard {
                 case "K":
                     keep.add(line);
                     simple &= CardPower.KEYWORDS.contains(value);
-                    c.keywords.add(value);
+                    c.keyword(value, true);
                     break;
                 case "Oracle":
                     keep.add(line);

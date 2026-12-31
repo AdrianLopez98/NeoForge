@@ -157,6 +157,7 @@ public final class LobbyCheck {
                 ForgeNetPreferences.FNetPref.NET_PORT, String.valueOf(PORT));
 
         Process guestProc = null;
+        Runnable tidy = () -> { };
         try {
             // ---- mazos ----
             final NeoFormat format = liveFormat();
@@ -189,6 +190,14 @@ public final class LobbyCheck {
                 final boolean generatedOne = stored < 2;
                 hostDeck = decks.get(generatedOne ? 1 : 0);
                 guestDeck = decks.get(generatedOne ? 0 : 1);
+                if (stored == 0) {
+                    // Tiny Leaders no trae ninguno: el del invitado tambien es
+                    // generado, y se le deja en sus datos mientras dura la prueba.
+                    final Deck lent = new Deck(guestDeck, "neo-lobby-check-guest");
+                    format.storage().add(lent);
+                    guestDeck = lent;
+                    tidy = () -> format.storage().delete(lent.getName());
+                }
                 System.out.printf(Locale.ROOT, "  Anfitrion: %s | Invitado: %s%n",
                         hostDeck.getName(), guestDeck.getName());
             } else {
@@ -386,6 +395,7 @@ public final class LobbyCheck {
                 ok &= check("sin personalizar, igual que antes (sin perfil y la cara de siempre)",
                         plain.getAiProfile() == null && plain.getAvatarIndex() == -1);
             } finally {
+            tidy.run();
                 for (int k = 0; k < rivalKeys.length; k++) {
                     forge.neo.NeoSettings.set(rivalKeys[k], rivalBefore[k]);
                 }
@@ -515,6 +525,12 @@ public final class LobbyCheck {
             if (horde) {
                 ok &= check("caben los supervivientes", NeoLobby.hordeSeatsOk(lobby));
             }
+            // -Dneo.lobby.check.tiny20=true (31-12-2026): Tiny Leaders a 20, los tres de la mesa.
+            final boolean tiny20 = Boolean.getBoolean("neo.lobby.check.tiny20");
+            if (tiny20) {
+                NeoLobby.setTinyLife(lobby, true);
+                ok &= check("20 vidas puestas en la sala", NeoLobby.tinyLifeOn(lobby));
+            }
 
             System.out.printf(Locale.ROOT, "  Lobby listo: %s%n", NeoLobby.describe(lobby));
             ok &= check("todos listos", lobby.findFirstUnreadySlot() == null);
@@ -542,6 +558,16 @@ public final class LobbyCheck {
                     seated == (teams || twoHeaded || horde ? 4 : 3));
             if (horde) {
                 ok &= checkHordeReachedGame(hostUi);
+            }
+            if (format == NeoFormat.TINY_LEADERS) {
+                final StringBuilder lives = new StringBuilder();
+                boolean same = true;
+                for (final PlayerView p : hostUi.getGameView().getPlayers()) {
+                    final int from = hostUi.getGameView().getGame().getPlayer(p).getStartingLife();
+                    lives.append(p.getName()).append(' ').append(from).append("  ");
+                    same &= from == (tiny20 ? 20 : 25);
+                }
+                ok &= check("todos empiezan a " + (tiny20 ? 20 : 25) + " (" + lives.toString().trim() + ")", same);
             }
             if (twoHeaded) {
                 ok &= checkTwoHeadedReachedGame(hostUi, format == NeoFormat.COMMANDER,
@@ -606,6 +632,9 @@ public final class LobbyCheck {
                 // otro, que el arreglo hace falta.
                 ok &= check("el invitado SI ve su propio mazo (era 0: la barra vacia)",
                         positiveField(res, "miMazo"));
+                ok &= check("y su lista de «Cartas que quedan en tu mazo» sale entera ("
+                                + field(res, "porVerCompletas", "?") + " veces)",
+                        positiveField(res, "porVerCompletas"));
                 if (field(res, "miMazoCrudo") == 0) {
                     System.out.println("        (y la copia de openView sigue a 0, "
                             + "que es justo el fallo que se esquiva)");
@@ -676,6 +705,7 @@ public final class LobbyCheck {
             ok &= checkPlanechaseRules();
             ok &= checkTwoHeadedRules();
             ok &= checkHordeRules();
+            ok &= checkTinyLife();
             ok &= checkKinds();
             ok &= checkServerPhrases();
             ok &= checkBuildStamp();
@@ -1096,6 +1126,39 @@ public final class LobbyCheck {
                         && (seated.get(1).getExtraCardsInCommandZone() == null
                                 || !seated.get(1).getExtraCardsInCommandZone().iterator().hasNext()));
         return ok;
+    }
+
+    /** Tiny Leaders a 20 vidas (31-12-2026, Discord): apagado de salida, solo en ese modo, y a todos. */
+    private static boolean checkTinyLife() {
+        final ServerGameLobby l = new ServerGameLobby();
+        l.getSlot(1).setType(LobbySlotType.AI);
+        NeoLobby.setFormat(l, NeoFormat.TINY_LEADERS);
+        boolean ok = check("Tiny Leaders: a 25 de salida", NeoLobby.tinyLifeAllowed(l) && !NeoLobby.tinyLifeOn(l));
+        ok &= check("y asi nadie cambia de vida", "25,25,25".equals(tinyLives(null)));
+        NeoLobby.setTinyLife(l, true);
+        ok &= check("puesta, los tres a 20 (" + tinyLives(l) + ")", NeoLobby.tinyLifeOn(l) && "20,20,20".equals(tinyLives(l)));
+        NeoLobby.setHorde(l, NetHorde.defaults());
+        ok &= check("con la Horda no cuenta: pone las suyas", !NeoLobby.tinyLifeOn(l));
+        NeoLobby.setHorde(l, null);
+        NeoLobby.setFormat(l, NeoFormat.COMMANDER);
+        ok &= check("en Commander ni se ofrece ni cuenta", !NeoLobby.tinyLifeAllowed(l) && !NeoLobby.tinyLifeOn(l));
+        NeoLobby.setFormat(l, NeoFormat.TINY_LEADERS);
+        ok &= check("y al volver sigue puesta", NeoLobby.tinyLifeOn(l));
+        NeoLobby.setTinyLife(l, false);
+        ok &= check("y se quita", !NeoLobby.tinyLifeOn(l));
+        return ok;
+    }
+
+    private static String tinyLives(final GameLobby l) {
+        final List<forge.game.player.RegisteredPlayer> players = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            players.add(NeoFormat.TINY_LEADERS.register(hordeTestDeck(), 3));
+        }
+        final StringBuilder sb = new StringBuilder();
+        for (final forge.game.player.RegisteredPlayer p : NetHostedMatch.withTinyLife(players, l)) {
+            sb.append(sb.length() == 0 ? "" : ",").append(p.getStartingLife());
+        }
+        return sb.toString();
     }
 
     /**

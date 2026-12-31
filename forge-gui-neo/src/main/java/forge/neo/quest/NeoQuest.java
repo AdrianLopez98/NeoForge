@@ -1215,7 +1215,7 @@ public final class NeoQuest {
             n++;
         }
         final String name = base + " (" + n + ")";
-        FModel.getQuest().getMyDecks().add(new Deck(original, name));
+        FModel.getQuest().getMyDecks().add(forge.neo.stats.DeckIdentity.forget(new Deck(original, name)));
         save();
         return FModel.getQuest().getMyDecks().get(name) != null ? name : null;
     }

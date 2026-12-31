@@ -2636,6 +2636,27 @@ public final class DeckRulesCheck {
         final Deck third = RivalDecks.firstFree(java.util.List.of(half, full), t, used, seen);
         check("Rival al azar (uno a uno): el legal primero, luego el que queda, y sin repetir",
                 first == full && second == half && third == null && !seen.containsKey(behind));
+
+        // Dos rivales con el mismo comandante y otro nombre (Discord, 31-12-2026).
+        final Deck twin = new Deck(full, "el mismo con otro nombre");
+        Deck other = null;
+        for (int i = 0; i < 20 && other == null; i++) {
+            final Deck d = GeneratedDecks.commanderDeck(true, t);
+            if (!d.getCommanders().get(0).getName().equals(full.getCommanders().get(0).getName())) {
+                other = new Deck(d, "otro comandante");
+            }
+        }
+        used.clear();
+        final java.util.List<Deck> bag = java.util.List.of(full, twin, other);
+        final java.util.Map<Deck, Boolean> known = new java.util.IdentityHashMap<>();
+        check("Rival al azar: antes otro comandante que el mismo con otro nombre, y si no queda otro, ese",
+                RivalDecks.firstFree(bag, t, used, known) == full && RivalDecks.firstFree(bag, t, used, known) == other
+                        && RivalDecks.firstFree(bag, t, used, known) == twin);
+        check("Rival al azar: el torneo deja los repetidos para el final",
+                RivalDecks.spread(bag).equals(java.util.List.of(full, other, twin)));
+        check("Rival al azar: en la sala y con los aliados de la Horda, tampoco; y si solo quedan repetidos, sale uno",
+                RivalDecks.different(bag, java.util.List.of(full)).equals(java.util.List.of(other))
+                        && RivalDecks.different(java.util.List.of(twin), java.util.List.of(full)).equals(java.util.List.of(twin)));
     }
 
     /**
@@ -3094,6 +3115,39 @@ public final class DeckRulesCheck {
         final List<String> colour = names(adv.find("", false, null, 10, false).cards);
         check("Orden por color: el incoloro al final -> " + colour,
                 colour.indexOf("Sol Ring") > colour.indexOf("Counterspell"));
+
+        // Lo mas jugado con tu comandante (PlayedWith, 30-12-2026): con uno que
+        // Forge conoce manda el, y con uno que no, lo mas jugado en general.
+        final PaperCard atraxa = card("Atraxa, Praetors' Voice");
+        PaperCard unknown = null;
+        for (final PaperCard c : forge.model.FModel.getMagicDb().getCommonCards().getUniqueCards()) {
+            if (unknown == null && forge.deck.DeckFormat.Commander.isLegalCommander(c.getRules())
+                    && !forge.neo.ascent.AscentSynergy.knows(c)) {
+                unknown = c;
+            }
+        }
+        for (final PaperCard leader : new PaperCard[] {atraxa, unknown}) {
+            final Deck led = new Deck("__neocheck-played__");
+            led.getOrCreate(DeckSection.Commander).add(leader);
+            final DeckEditor cmd = new DeckEditor(NeoFormat.COMMANDER, led);
+            cmd.setSort(DeckEditor.Sort.PLAYED);
+            final long t0 = System.nanoTime();
+            final List<PaperCard> top = cmd.find("", true, null, 40, false).cards;
+            final long ms = (System.nanoTime() - t0) / 1_000_000;
+            final PlayedWith with = PlayedWith.of(cmd.commanders());
+            boolean down = top.size() == 40;
+            for (int i = 1; i < top.size(); i++) {
+                final int a = with.decksWith(top.get(i - 1));
+                final int b = with.decksWith(top.get(i));
+                down &= !top.get(i).getRules().getType().isBasicLand();
+                down &= a > b || a == b && PlayedWith.decksOverall(top.get(i - 1)) >= PlayedWith.decksOverall(top.get(i));
+            }
+            check("Mas jugadas con " + leader.getName() + ", de mas a menos (" + ms + " ms) -> "
+                    + names(top.subList(0, Math.min(6, top.size()))), down
+                    && (leader == atraxa ? with.decksWith(top.get(0)) > 0 : PlayedWith.decksOverall(top.get(0)) > 100));
+        }
+        check("Mas jugadas no se ofrece donde no hay comandante",
+                !new DeckEditor(NeoFormat.ESTANDAR, new Deck("x")).usesCommander());
 
         // AL REVES (itch.io, 03-10-2026: "You can't change sort ascending or
         // decending"). Se invierte el criterio, no la lista: lo que no aplica

@@ -48,7 +48,9 @@ public final class CommanderDraftCheck {
             if (pack.isEmpty()) {
                 break;
             }
-            draft.pick(pack.get(0));
+            // Un comandante si lo hay: cogiendo siempre la primera, de vez en cuando no salia ninguno.
+            draft.pick(pack.stream().filter(c -> forge.deck.DeckFormat.Commander.isLegalCommander(c.getRules()))
+                    .findFirst().orElse(pack.get(0)));
             picks++;
         }
         check(draft != null && draft.isDone(), "el draft se acaba (" + picks + " picks)");

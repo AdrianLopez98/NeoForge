@@ -473,6 +473,18 @@ public final class NeoSettings {
      */
     public static final String AUTO_MANA_QUICK = "autoManaQuick";
 
+    /**
+     * El boton de «Cartas que quedan en tu mazo» en el menu de la partida, en
+     * todos los modos (Discord, 31-12-2026). Apagado de fabrica, como todo lo
+     * que sale nuevo en ese menu. La misma clave en Android. Ver
+     * {@code forge.neo.match.RemainingCards}.
+     */
+    public static final String DECK_LEFT = "deckLeft";
+
+    public static boolean deckLeft() {
+        return getBool(DECK_LEFT, false);
+    }
+
     public static boolean autoManaQuick() {
         return getBool(AUTO_MANA_QUICK, false);
     }
@@ -743,6 +755,12 @@ public final class NeoSettings {
      * Ver {@code TableScreen.showBigCard}.
      */
     public static final String BIG_HOVER_CARD = "bigHoverCard";
+
+    /** Ganadas y perdidas sobre cada mazo ({@code forge.neo.deck.DeckRecord}). Encendido de fabrica. */
+    public static final String SHOW_DECK_RECORDS = "showDeckRecords";
+
+    /** Apuntar tus partidas para las estadisticas ({@code forge.neo.stats}). Encendido de fabrica. */
+    public static final String RECORD_STATS = "recordStats";
 
     /** La carta grande al pasar el raton EN EL CONSTRUCTOR (itch.io, 23-10-2026). Encendido de fabrica. */
     public static final String BUILDER_HOVER_CARD = "builderHoverCard";

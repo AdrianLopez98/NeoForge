@@ -16,7 +16,9 @@ import forge.neo.card.CardText;
 import forge.neo.card.CustomFace;
 import forge.neo.custom.CardDoctor;
 import forge.neo.custom.CardForm;
+import forge.neo.custom.CardFrame;
 import forge.neo.custom.CardGuide;
+import forge.neo.custom.CardHistory;
 import forge.neo.custom.CardPicture;
 import forge.neo.custom.CardPower;
 import forge.neo.custom.CustomCard;
@@ -84,7 +86,12 @@ public final class CardCreatorScreen extends StackPane {
     private Image picture;
     /** Si la foto ha cambiado desde que se abrio la carta. */
     private boolean pictureChanged;
+    /** El marco que ha cargado, a tamanyo de carta; null si no ha cargado ninguno. */
+    private Image frame;
+    private boolean frameChanged;
     private boolean dirty;
+    private final CardHistory history = new CardHistory();
+    private final Button undo = new Button(NeoText.get("shortcuts.action.undo"));
     /** Lo cerca que esta la foto; null si la carta no lleva. */
     private javafx.scene.control.Slider pictureZoom;
     private boolean repainting;
@@ -166,7 +173,11 @@ public final class CardCreatorScreen extends StackPane {
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
         // Volver y la accion principal, abajo a la derecha; borrar, lejos (principio 12).
-        final HBox foot = new HBox(12, delete, gap, saved, backButton, save);
+        undo.setId("custom-undo");
+        undo.getStyleClass().add("btn-secondary");
+        undo.setMinWidth(Region.USE_PREF_SIZE);
+        undo.setOnAction(e -> undo());
+        final HBox foot = new HBox(12, undo, delete, gap, saved, backButton, save);
         foot.setAlignment(Pos.CENTER_LEFT);
         foot.getStyleClass().add("home-footer");
         foot.setPadding(new Insets(10, 30, 14, 30));
@@ -197,6 +208,15 @@ public final class CardCreatorScreen extends StackPane {
         if (System.getProperty("neo.custom.picture") != null) {
             card.wholePicture = Boolean.getBoolean("neo.custom.whole");
             usePicture(new File(System.getProperty("neo.custom.picture")));
+        }
+        // Solo capturas: -Dneo.custom.frame=old|modern|full|dark, o un fichero.
+        final String wanted = System.getProperty("neo.custom.frame");
+        if (wanted != null && CardFrame.OURS.contains(wanted)) {
+            CardFrame.use(card, wanted);
+            changed();
+            fillForm();
+        } else if (wanted != null) {
+            useFrame(new File(wanted));
         }
         // Solo capturas: -Dneo.custom.drag=DX,DY,RUEDA mueve la foto con el raton (tanto por uno de la carta).
         final String drag = System.getProperty("neo.custom.drag");
@@ -253,7 +273,13 @@ public final class CardCreatorScreen extends StackPane {
         editing = entry;
         picture = entry == null ? null : CustomFace.picture(entry);
         pictureChanged = false;
+        frame = entry == null ? null : CustomFace.frame(entry);
+        frameChanged = false;
+        // Su marco cargado ya no esta (te la han pasado sin el): el de siempre.
+        card = CardFrame.drawable(c, frame != null);
         dirty = false;
+        history.start(card);
+        undo.setDisable(true);
         saved.setText("");
         delete.setVisible(entry != null);
         fillList();
@@ -298,8 +324,28 @@ public final class CardCreatorScreen extends StackPane {
     // ------------------------------------------------------------- el formulario
 
     private void changed() {
+        touched();
+        settle.playFromStart();
+    }
+
+    private void touched() {
         dirty = true;
         saved.setText("");
+        history.changed(card);
+        undo.setDisable(!history.canUndo());
+    }
+
+    /** Un paso atras. La foto se queda; lo demas, como estaba. */
+    public void undo() {
+        final CustomCard was = history.undo();
+        if (was == null) {
+            return;
+        }
+        card = was;
+        dirty = true;
+        saved.setText("");
+        undo.setDisable(!history.canUndo());
+        fillForm();
         settle.playFromStart();
     }
 
@@ -308,6 +354,7 @@ public final class CardCreatorScreen extends StackPane {
         if (card.advanced != null) {
             byHand();
             form.getChildren().add(pictureRow());
+            addFrameRow();
             return;
         }
         final TextField name = field(card.name, 26, v -> card.name = v);
@@ -355,12 +402,7 @@ public final class CardCreatorScreen extends StackPane {
         if (!card.isSpell()) {
             final FlowPane keys = new FlowPane(6, 6);
             for (final String k : CardPower.KEYWORDS) {
-                keys.getChildren().add(toggle(CardPower.keywordName(k), card.keywords.contains(k), on -> {
-                    card.keywords.remove(k);
-                    if (on) {
-                        card.keywords.add(k);
-                    }
-                }));
+                keys.getChildren().add(toggle(CardPower.keywordName(k), card.keywords.contains(k), on -> card.keyword(k, on)));
             }
             form.getChildren().add(block("custom.keywords", keys));
         }
@@ -380,6 +422,7 @@ public final class CardCreatorScreen extends StackPane {
         effects.getChildren().add(add);
         form.getChildren().add(block("custom.powers", effects));
         form.getChildren().add(pictureRow());
+            addFrameRow();
 
         final Button hand = new Button(NeoText.get("custom.hand"));
         hand.setId("custom-hand");
@@ -686,8 +729,7 @@ public final class CardCreatorScreen extends StackPane {
 
     /** Solo se repinta la carta, una vez por fotograma: mover la foto no puede estropear lo escrito. */
     private void pictureMoved() {
-        dirty = true;
-        saved.setText("");
+        touched();
         if (pictureZoom != null && pictureZoom.getValue() != card.pictureZoom) {
             pictureZoom.setValue(card.pictureZoom);
         }
@@ -733,7 +775,11 @@ public final class CardCreatorScreen extends StackPane {
         final HBox row = new HBox(8, pick);
         row.setAlignment(Pos.CENTER_LEFT);
         if (picture != null) {
-            row.getChildren().add(toggle(NeoText.get("custom.picture.whole"), card.wholePicture, v -> card.wholePicture = v));
+            row.getChildren().add(toggle(NeoText.get("custom.picture.whole"), card.wholePicture, v -> {
+                card.wholePicture = v;
+                // Con la carta entera no hay marco que elegir.
+                Platform.runLater(this::fillForm);
+            }));
             final Button none = new Button(NeoText.get("custom.picture.remove"));
             none.getStyleClass().add("btn-secondary");
             none.setOnAction(e -> {
@@ -750,13 +796,72 @@ public final class CardCreatorScreen extends StackPane {
     }
 
     private void pickPicture() {
-        final javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
-        fc.setTitle(NeoText.get("custom.picture"));
-        fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("JPG / PNG", "*.jpg", "*.jpeg", "*.png"));
-        final File f = fc.showOpenDialog(getScene() == null ? null : getScene().getWindow());
+        final File f = chooseImage("custom.picture");
         if (f != null) {
             usePicture(f);
         }
+    }
+
+    private File chooseImage(final String title) {
+        final javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+        fc.setTitle(NeoText.get(title));
+        fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("JPG / PNG", "*.jpg", "*.jpeg", "*.png"));
+        return fc.showOpenDialog(getScene() == null ? null : getScene().getWindow());
+    }
+
+    /** El marco: uno de los nuestros o el que cargue (hugorocha8618, Discord, 31-12-2026). */
+    private void addFrameRow() {
+        if (card.wholePicture && picture != null) {
+            return;
+        }
+        final FlowPane row = new FlowPane(6, 6);
+        final List<String> all = new ArrayList<>(CardFrame.OURS);
+        if (frame != null) {
+            all.add(CardFrame.OWN);
+        }
+        for (final String f : all) {
+            final Button b = new Button(CardFrame.label(f));
+            b.setId("custom-frame-" + (f.isEmpty() ? "standard" : f));
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            b.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("selected"), f.equals(card.frame));
+            b.setOnAction(e -> {
+                if (f.equals(CardFrame.OWN)) {
+                    CardFrame.useOwn(card, CustomFace.pixels(frame));
+                } else {
+                    CardFrame.use(card, f);
+                }
+                changed();
+                fillForm();
+            });
+            row.getChildren().add(b);
+        }
+        final Button load = new Button(NeoText.get("custom.frame.load"));
+        load.setId("custom-frame-load");
+        load.getStyleClass().add("btn-secondary");
+        load.setMinWidth(Region.USE_PREF_SIZE);
+        load.setOnAction(e -> {
+            final File f = chooseImage("custom.frame.load");
+            if (f != null) {
+                useFrame(f);
+            }
+        });
+        row.getChildren().add(load);
+        form.getChildren().add(block("custom.frame", new VBox(6, row, note(NeoText.get("custom.frame.note")))));
+    }
+
+    /** Pone ese fichero de marco. */
+    public void useFrame(final File f) {
+        final Image img = upright(new Image(f.toURI().toString(), 2000, 2000, true, true, false), f);
+        if (img.isError() || img.getWidth() < 1) {
+            ask(NeoText.get("custom.frame"), NeoText.get("custom.picture.failed"), List.of(NeoText.get("common.accept")), i -> { });
+            return;
+        }
+        frame = CustomFace.frame(img);
+        frameChanged = true;
+        CardFrame.useOwn(card, CustomFace.pixels(frame));
+        changed();
+        fillForm();
     }
 
     /** Pone esa foto. Una de movil de 48 megapixeles se lee ya reducida. */
@@ -793,7 +898,7 @@ public final class CardCreatorScreen extends StackPane {
 
     private void paint() {
         try {
-            preview.setImage(CustomFace.render(card, picture));
+            preview.setImage(CustomFace.render(card, picture, frame));
         } catch (final RuntimeException e) {
             System.err.println("[neo] vista previa: " + e);
         }
@@ -851,6 +956,9 @@ public final class CardCreatorScreen extends StackPane {
         final CustomCards.Entry now = CustomCards.byName(card.cardName());
         if (pictureChanged) {
             CustomFace.savePicture(now, picture);
+        }
+        if (frameChanged) {
+            CustomFace.saveFrame(now, frame);
         }
         CardImages.customChanged(now);
         open(now);

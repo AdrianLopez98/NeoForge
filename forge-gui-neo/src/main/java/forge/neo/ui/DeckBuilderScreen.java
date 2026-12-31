@@ -1091,6 +1091,7 @@ public class DeckBuilderScreen extends StackPane {
         for (final DeckEditor.Sort s : DeckEditor.Sort.values()) {
             if ((s != DeckEditor.Sort.NEWEST || editor.tracksAcquisition())
                     && (s != DeckEditor.Sort.PRICE || editor.hasPrices())
+                    && (s != DeckEditor.Sort.PLAYED || editor.usesCommander())
                     && (s != DeckEditor.Sort.COUNT || editor.isLimited())) {
                 box.getItems().add(s);
             }
@@ -1116,7 +1117,7 @@ public class DeckBuilderScreen extends StackPane {
             start = DeckEditor.Sort.NAME;
         }
         box.setValue(start);
-        editor.setSort(start);
+        applySort(start);
         editor.setSortReversed(sortReversedChosen);
         sortDirection.setId("builder-sort-direction");
         sortDirection.getStyleClass().add("segment");
@@ -1125,19 +1126,22 @@ public class DeckBuilderScreen extends StackPane {
         sortDirection.setOnAction(e -> {
             sortReversedChosen = !sortReversedChosen;
             editor.setSortReversed(sortReversedChosen);
-            showDirection(sortDirection, editor.getSort(), sortReversedChosen);
+            showDirection(sortDirection, box.getValue(), sortReversedChosen);
             refreshCatalogue();
         });
-        if (editor.tracksAcquisition()) {
-            box.setTooltip(new javafx.scene.control.Tooltip(NeoText.get(editor.getFormat().acquisitionTip())));
-        }
+        final Runnable tip = () -> box.setTooltip(box.getValue() == DeckEditor.Sort.PLAYED
+                ? new javafx.scene.control.Tooltip(NeoText.get("deck.sort.played.tip"))
+                : editor.tracksAcquisition()
+                        ? new javafx.scene.control.Tooltip(NeoText.get(editor.getFormat().acquisitionTip())) : null);
+        tip.run();
         box.valueProperty().addListener((o, was, is) -> {
             if (is == null) {
                 return;
             }
             sortChosen = is;
             newestFirstChosen = is == DeckEditor.Sort.NEWEST;
-            editor.setSort(is);
+            tip.run();
+            applySort(is);
             // Otro orden empieza al derecho, como una columna de tabla.
             sortReversedChosen = false;
             editor.setSortReversed(false);
@@ -1147,8 +1151,32 @@ public class DeckBuilderScreen extends StackPane {
         return box;
     }
 
+    /**
+     * Pone el orden. El de "mas jugadas" la primera vez lee sus datos del disco:
+     * se hace aparte y se pinta al acabar, para que la pantalla no se pare.
+     */
+    private void applySort(final DeckEditor.Sort s) {
+        if (s != DeckEditor.Sort.PLAYED || forge.neo.deck.PlayedWith.isReady()) {
+            editor.setSort(s);
+            return;
+        }
+        final Thread t = new Thread(() -> {
+            forge.neo.deck.PlayedWith.warm();
+            javafx.application.Platform.runLater(() -> {
+                if (sortChosen == s) { // no ha elegido otro mientras tanto
+                    editor.setSort(s);
+                    refreshCatalogue();
+                }
+            });
+        }, "neo-played-with");
+        t.setDaemon(true);
+        t.start();
+    }
+
     private static String sortName(final DeckEditor.Sort s) {
         switch (s) {
+            case PLAYED:
+                return NeoText.get("deck.sort.played");
             case NEWEST:
                 return NeoText.get("deck.sort.acquired");
             case COST:

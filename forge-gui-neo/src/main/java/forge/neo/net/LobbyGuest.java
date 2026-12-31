@@ -263,6 +263,7 @@ public final class LobbyGuest {
                 true);
 
         final CountingUi gui = new CountingUi();
+        gui.setStatsFromRoom(ui -> ui.setStatsContext("ONLINE", format, deck));
         final CountDownLatch lobbyKnown = new CountDownLatch(1);
         final CountDownLatch closed = new CountDownLatch(1);
 
@@ -353,7 +354,7 @@ public final class LobbyGuest {
                             + " miNombre=%s rivalNombre=%s fin=%s finishGame=%s registro=%d"
                             + " grises=%d bocaAbajo=%d carasVaciadas=%d maxNuevos=%d(%s) jugadoresReemplazados=%d"
                             + " companyeros=%d turnosDeEquipo=%d vidaDistinta=%d vidaEquipo=%d"
-                            + " hordaSala=%s hordaVista=%d motivo=%s%n",
+                            + " porVerCompletas=%d hordaSala=%s hordaVista=%d motivo=%s%n",
                     RESULT_PREFIX, ok, gui.deltas.get(), gui.getDecisionCount(), turns,
                     gui.maxLive.get(), gui.maxRaw.get(),
                     forge.neo.match.PlayerName.of(live),
@@ -364,7 +365,7 @@ public final class LobbyGuest {
                             : gui.getGameView().getGameLog().getAllEntries().size(),
                     gui.maxBlank.get(), gui.maxFaceDown.get(),
                     gui.csvClears.get(), gui.maxNew.get(), gui.maxNewWhen, gui.replacedPlayers.get(),
-                    teammates, teamTurns, lifeMismatch, teamLife, hordeRoom, hordeSeen,
+                    teammates, teamTurns, lifeMismatch, teamLife, leftFull, hordeRoom, hordeSeen,
                     why.isEmpty() ? "-" : why);
             if (!gui.blankSeen.isEmpty()) {
                 System.out.println("[invitado] cartas en gris: " + gui.blankSeen);
@@ -387,11 +388,22 @@ public final class LobbyGuest {
     private static volatile String hordeRoom = "-";
     private static int hordeSeen;
 
+    /**
+     * Cuantas veces la lista de «Cartas que quedan en tu mazo» (RemainingCards)
+     * salia con tantas cartas como su biblioteca: el invitado no tiene motor, y
+     * la lista tiene que salirle de lo que llega por el cable.
+     */
+    private static int leftFull;
+
     private static void sampleTeam(final CountingUi gui) {
         final forge.game.GameView gv = gui.getGameView();
         final PlayerView me = gui.liveSeat();
         if (gv == null || me == null || gv.getPlayers() == null || gv.isGameOver()) {
             return;
+        }
+        final int library = me.getZoneSize(forge.game.zone.ZoneType.Library);
+        if (library > 0 && forge.neo.match.RemainingCards.of(me).size() >= library) {
+            leftFull++;
         }
         int mates = 0;
         for (final PlayerView p : gv.getPlayers()) {

@@ -7,11 +7,13 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import forge.game.Game;
+import forge.game.GameType;
 import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 import forge.gamemodes.match.input.InputPassPriority;
 import forge.interfaces.IDevModeCheats;
+import forge.neo.NeoSettings;
 import forge.neo.tutorial.TutorialLesson;
 import forge.neo.tutorial.TutorialState;
 import forge.player.PlayerControllerHuman;
@@ -65,7 +67,10 @@ public final class DevModeCheck {
 
                             // 1. Mana: 7 de cada color y 7 incoloro.
                             final boolean manaBack = runOff(cheats::generateMana);
-                            Thread.sleep(500);
+                            // Con la bateria a la vez, medio segundo no siempre basta.
+                            for (int i = 0; i < 100 && me.getManaPool().totalMana() < 42; i++) {
+                                Thread.sleep(100);
+                            }
                             final int pool = me.getManaPool().totalMana();
                             results.add(ok(manaBack && pool >= 42, "Anadir mana: " + pool + " en la reserva"));
 
@@ -104,8 +109,15 @@ public final class DevModeCheck {
                             real.stream().filter("Plains"::equals).forEach(want::add);
                             results.add(ok(real.size() >= 3 && left.equals(want), "Cartas por ver: " + left + " (biblioteca: " + real + ")"));
 
-                            // 5. Y la lista en pantalla vuelve.
-                            results.add(ok(runOff(() -> RemainingCards.show(gui)), "Cartas por ver: vuelve"));
+                            // 5. El boton del menu: solo si se enciende en Ajustes.
+                            NeoSettings.setBool(NeoSettings.DECK_LEFT, false);
+                            final boolean off = RemainingCards.available(GameType.Commander, me.getView());
+                            NeoSettings.setBool(NeoSettings.DECK_LEFT, true);
+                            // Esta mesa es un puzzle: ahi no sale ni encendido.
+                            results.add(ok(!off && RemainingCards.available(GameType.Commander, me.getView())
+                                            && !gui.canShowRemaining(),
+                                    "Cartas por ver: el boton, solo con el ajuste encendido y no en un puzzle"));
+                            NeoSettings.setBool(NeoSettings.DECK_LEFT, false);
                         } catch (final InterruptedException e) {
                             Thread.currentThread().interrupt();
                         } catch (final RuntimeException e) {

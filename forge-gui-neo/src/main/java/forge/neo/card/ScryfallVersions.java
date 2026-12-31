@@ -77,6 +77,10 @@ public final class ScryfallVersions {
             out = swapParam(out, v[0], v[1]);
         }
         out = swapCdn(out, "/grid/", ".webp", "/normal/", ".jpg");
+        // Desde el #12983 de Forge (28-12-2026) CdnUuidCache.cdnUrl acaba SIEMPRE en
+        // .webp, tambien si se le pide "normal": esa direccion no existe (404), y no
+        // bajaba ni una carta en bloque (Reddit, 30-12-2026, calidad maxima).
+        out = swapCdn(out, "/normal/", ".webp", "/normal/", ".jpg");
         for (final String[] c : CDN) {
             out = swapCdn(out, c[0], c[1], c[2], c[3]);
         }

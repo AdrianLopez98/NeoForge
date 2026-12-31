@@ -188,6 +188,11 @@ public class LobbyScreen extends BorderPane
     private final VBox planechaseBox = new VBox(6);
     private boolean lastPlanechase;
 
+    /** Tiny Leaders a 20 vidas (ver {@link #tinyRow}): solo la ve el anfitrion. */
+    private final Button tinyOff = new Button(NeoText.get("lobby.archenemy.off"));
+    private final Button tinyOn = new Button(NeoText.get("lobby.planechase.on"));
+    private final VBox tinyBox = new VBox(6);
+
     /** La fila de la Horda (ver {@link #hordeRow}): si o no, y debajo sus cuatro ajustes. */
     private final Button hordeOff = new Button(NeoText.get("lobby.archenemy.off"));
     private final Button hordeOn = new Button(NeoText.get("lobby.planechase.on"));
@@ -289,7 +294,7 @@ public class LobbyScreen extends BorderPane
         // lo que pide ese tipo (como mucho uno de los tres) y Planechase si
         // combina. La cabecera no tiene scroll: cada fila de mas aprieta los
         // asientos.
-        final HBox variants = new HBox(36, archenemyRow(), twoHeadedRow(), hordeRow(), planechaseRow());
+        final HBox variants = new HBox(36, archenemyRow(), twoHeadedRow(), hordeRow(), planechaseRow(), tinyRow());
         variants.setAlignment(Pos.TOP_LEFT);
         final VBox game = new VBox(10, words, kindRow(), formatRow());
         final VBox box = new VBox(10);
@@ -543,6 +548,44 @@ public class LobbyScreen extends BorderPane
         planechaseOn.setDisable(failed || busy(l));
         planechaseNote.setVisible(on);
         planechaseNote.setManaged(on);
+    }
+
+    /** <b>Tiny Leaders a 20 vidas</b> (Discord, 31-12-2026). Vive en {@link NeoLobby#setTinyLife}; al invitado se lo dice el chat. */
+    private Region tinyRow() {
+        final Label caption = new Label(NeoText.get("home.tiny20"));
+        caption.getStyleClass().add("caption");
+        final HBox picks = new HBox(6);
+        picks.setAlignment(Pos.CENTER_LEFT);
+        for (final Button b : new Button[] {tinyOff, tinyOn}) {
+            final boolean on = b == tinyOn;
+            b.getStyleClass().add("segment");
+            b.setMinWidth(Region.USE_PREF_SIZE);
+            if (on) {
+                b.setId("lobby-tiny20");
+                b.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("home.tiny20.tip")));
+            }
+            b.setOnAction(e -> {
+                final GameLobby l = lobby;
+                if (l != null && !busy(l) && NeoLobby.tinyLifeOn(l) != on) {
+                    NeoLobby.setTinyLife(l, on);
+                    refresh();
+                }
+            });
+            picks.getChildren().add(b);
+        }
+        tinyBox.getChildren().setAll(caption, picks);
+        return tinyBox;
+    }
+
+    private void showTiny(final GameLobby l) {
+        final boolean show = host && NeoLobby.tinyLifeAllowed(l) && shownKind(l) != NeoLobby.Kind.EVENT;
+        final boolean on = NeoLobby.tinyLifeOn(l);
+        tinyBox.setVisible(show);
+        tinyBox.setManaged(show);
+        tinyOff.pseudoClassStateChanged(SELECTED, !on);
+        tinyOn.pseudoClassStateChanged(SELECTED, on);
+        tinyOff.setDisable(failed || busy(l));
+        tinyOn.setDisable(failed || busy(l));
     }
 
     /** Lo que se anuncia en el chat cuando cambia, en el idioma de cada lado. */
@@ -945,7 +988,7 @@ public class LobbyScreen extends BorderPane
             if (s == null || s.getType() != LobbySlotType.AI) {
                 continue;
             }
-            final Deck deck = NeoLobby.randomAiDeck(wanted);
+            final Deck deck = NeoLobby.randomAiDeck(wanted, l, i);
             if (deck != null) {
                 sendDeck(i, deck);
             }
@@ -2486,7 +2529,7 @@ public class LobbyScreen extends BorderPane
                 send(i, UpdateLobbyPlayerEvent.nameUpdate(name));
             }
             if (isRandomSeat(s) && NeoLobby.needsDeck(format)) {
-                final Deck deck = NeoLobby.randomAiDeck(format);
+                final Deck deck = NeoLobby.randomAiDeck(format, l, i);
                 if (deck != null) {
                     sendDeck(i, deck);
                 }
@@ -2562,7 +2605,7 @@ public class LobbyScreen extends BorderPane
             // Y se sienta ya con un mazo DEL MODO y lista: sentar una IA y
             // tener que elegirle mazo Y marcarla lista era lo que mas pasos
             // costaba de la sala. El mazo se le cambia igual con su boton.
-            final Deck deck = NeoLobby.randomAiDeck(format);
+            final Deck deck = NeoLobby.randomAiDeck(format, l, index);
             if (deck != null) {
                 // Se sienta "al azar en cada partida": su mazo ya era al azar.
                 // Elegirle uno concreto con su boton lo deja fijo.
@@ -2770,6 +2813,7 @@ public class LobbyScreen extends BorderPane
             showFormat(l);
             showArchenemy(l);
             showPlanechase(l);
+            showTiny(l);
             showTwoHeaded(l);
             showHorde(l);
             showEvent(l);
@@ -2792,7 +2836,7 @@ public class LobbyScreen extends BorderPane
                         // "Draft o sellado" elegido y sin montar: empezar aqui
                         // seria jugar otra cosa de la que pone arriba.
                         || shownKind(l) == NeoLobby.Kind.EVENT && !forge.neo.net.NeoNetEvent.isLimited(l));
-                // La Horda no viaja con la sala: se dice por el chat (NetHorde).
+                // La Horda y las 20 vidas no viajan con la sala: se dicen por el chat.
                 final NeoOnline o = online;
                 if (o != null) {
                     o.announceHorde(l);
@@ -3146,5 +3190,20 @@ public class LobbyScreen extends BorderPane
      */
     public NeoFormat format() {
         return format;
+    }
+
+    /** The deck chosen for your own seat, or null if there is none (the game deals it, or nobody chose). */
+    public Deck myDeck() {
+        final GameLobby l = lobby;
+        if (l == null || !NeoLobby.needsDeck(format)) {
+            return null;
+        }
+        final boolean guest = l instanceof forge.gamemodes.net.client.ClientGameLobby;
+        for (int i = 0; i < l.getNumberOfSlots(); i++) {
+            if (guest ? l.mayEdit(i) : l.getSlot(i).getType() == forge.gamemodes.match.LobbySlotType.LOCAL) {
+                return baseDecks.get(i);
+            }
+        }
+        return null;
     }
 }

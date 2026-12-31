@@ -445,6 +445,15 @@ public final class ImageScaleCheck {
                         && String.format(cdn, "normal", "jpg").equals(
                         forge.neo.card.ScryfallVersions.modern(String.format(cdn, "normal", "jpg"))),
                 "la CDN igual (con su .webp), y la carta entera sigue en /normal/...jpg");
+        // Lo que da de verdad el motor, no una direccion escrita aqui: si vuelve a cambiarla, salta.
+        final String engine = forge.gui.download.CdnUuidCache.cdnUrl("78x", "front", "normal");
+        final String at = "https://cards.scryfall.io/%s/front/7/8/78x.%s";
+        check(String.format(at, "normal", "jpg").equals(forge.neo.card.ImageQuality.NORMAL.rewrite(engine))
+                        && String.format(at, "display", "webp").equals(
+                        forge.neo.card.ImageQuality.LARGE.rewrite(engine))
+                        && String.format(at, "png", "png").equals(
+                        forge.neo.card.ImageQuality.PNG.rewrite(engine)),
+                "la direccion que da Forge baja en las tres calidades: " + engine);
         check((api + "normal").equals(forge.neo.card.ScryfallVersions.legacy(api + "jpeg"))
                         && (api + "art_crop").equals(forge.neo.card.ScryfallVersions.legacy(api + "art"))
                         && String.format(cdn, "large", "jpg").equals(

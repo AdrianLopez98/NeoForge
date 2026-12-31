@@ -74,6 +74,20 @@ public final class DeckRecord {
         return new DeckRecord(0, 0);
     }
 
+    /**
+     * El que se ENSENYA: null si no hay partidas o si el jugador ha apagado
+     * verlo (Ajustes; Discord, 30-12-2026). Es lo que piden las pantallas, la
+     * pastilla y el "poner a cero". Por debajo se sigue contando: al volver a
+     * encenderlo no falta nada.
+     */
+    public static DeckRecord shown(final NeoFormat format, final String deckName) {
+        if (!NeoSettings.getBool(NeoSettings.SHOW_DECK_RECORDS, true)) {
+            return null;
+        }
+        final DeckRecord r = of(format, deckName);
+        return r.isEmpty() ? null : r;
+    }
+
     private static void put(final NeoFormat format, final String deckName, final int won, final int lost) {
         NeoSettings.set(key(format, deckName), won == 0 && lost == 0 ? null : won + "-" + lost);
         NeoSettings.save();

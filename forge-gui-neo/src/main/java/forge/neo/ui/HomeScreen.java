@@ -723,6 +723,13 @@ et}) y no se tocan.
         this.onDeckArt = handler;
     }
 
+    /** To the statistics of a deck, by its identity (DeckIdentity). */
+    private java.util.function.Consumer<String> onStatistics;
+
+    public void setOnStatistics(final java.util.function.Consumer<String> handler) {
+        this.onStatistics = handler;
+    }
+
     public void setOnEditImported(final java.util.function.Consumer<forge.neo.deck.DeckEditor> handler) {
         this.onEditImported = handler;
     }
@@ -1778,7 +1785,7 @@ et}) y no se tocan.
             if (forge.neo.deck.RivalDecks.banned(format, deck)) {
                 tile.setRivalBanned();
             }
-            tile.setRecord(forge.neo.deck.DeckRecord.of(format, deck.getName()));
+            tile.setRecord(forge.neo.deck.DeckRecord.shown(format, deck.getName()));
             tile.setOnMouseClicked(e -> {
                 select(deck);
                 // Doble click = elegir y empezar, como en cualquier lanzador.
@@ -2108,6 +2115,13 @@ et}) y no se tocan.
             notes.setOnAction(e -> askNotes(deck));
             menu.getItems().add(notes);
         }
+        if (onStatistics != null) {
+            final javafx.scene.control.MenuItem stats = new javafx.scene.control.MenuItem(
+                    NeoText.get("deck.statistics") + "\u2026");
+            stats.setOnAction(e -> onStatistics.accept(
+                    forge.neo.stats.DeckIdentity.of(deck, format.name())));
+            menu.getItems().add(stats);
+        }
         if (canCompare(deck)) {
             final javafx.scene.control.MenuItem compare = new javafx.scene.control.MenuItem(
                     NeoText.get("deck.compare") + "\u2026");
@@ -2127,8 +2141,8 @@ et}) y no se tocan.
             });
             menu.getItems().add(ban);
         }
-        final forge.neo.deck.DeckRecord record = forge.neo.deck.DeckRecord.of(format, deck.getName());
-        if (!record.isEmpty()) {
+        final forge.neo.deck.DeckRecord record = forge.neo.deck.DeckRecord.shown(format, deck.getName());
+        if (record != null) {
             final javafx.scene.control.MenuItem reset = new javafx.scene.control.MenuItem(
                     NeoText.get("deck.record.reset") + "\u2026");
             reset.setId("deck-record-reset");
@@ -3213,6 +3227,12 @@ et}) y no se tocan.
         final forge.game.GameType type = format.getGameType();
         final java.util.Map<Deck, Boolean> checked = new java.util.IdentityHashMap<>();
         final java.util.Set<String> used = new java.util.HashSet<>();
+        // El tuyo y los elegidos a mano ya estan en la mesa: el azar no los
+        // repite, ni por nombre ni por comandante (Discord, 31-12-2026).
+        forge.neo.deck.RivalDecks.take(used, mine);
+        for (int i = 0; i < Math.min(opponents, opponentDecks.size()); i++) {
+            forge.neo.deck.RivalDecks.take(used, opponentDecks.get(i));
+        }
 
         for (int i = 0; i < opponents; i++) {
             final Deck chosen = i < opponentDecks.size() ? opponentDecks.get(i) : null;
@@ -3752,6 +3772,13 @@ et}) y no se tocan.
 
     private static final javafx.css.PseudoClass INVALID =
             javafx.css.PseudoClass.getPseudoClass("invalid");
+
+    /** Al encender o apagar las ganadas y perdidas en Ajustes, con la lista debajo. */
+    public void refreshRecords() {
+        if (!tiles.isEmpty()) {
+            fillGrid();
+        }
+    }
 
     /** Vuelve a leer las imagenes que hayan llegado de Scryfall. */
     public void refreshArt() {
