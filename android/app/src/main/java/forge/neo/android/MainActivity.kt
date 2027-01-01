@@ -125,6 +125,8 @@ class MainActivity : ComponentActivity() {
         /** La Horda (decision 819). */
         data object Horda : Pantalla
         data object Liga : Pantalla
+        /** L.U.T.E. (decision 960).  `--ez neo.lute true` entra directo (pruebas). */
+        data object Lute : Pantalla
         /** El tutorial (decision 478). */
         data object Tutorial : Pantalla
 
@@ -209,6 +211,7 @@ class MainActivity : ComponentActivity() {
         is Pantalla.Conquest -> "conquest"
         is Pantalla.Horda -> "horda"
         is Pantalla.Liga -> "liga"
+        is Pantalla.Lute -> "lute"
         is Pantalla.Puzzles -> "puzzles"
         is Pantalla.Limitado -> "limitado." + p.tipo.name
         else -> null
@@ -222,6 +225,7 @@ class MainActivity : ComponentActivity() {
         "conquest" -> Pantalla.Conquest
         "horda" -> Pantalla.Horda
         "liga" -> Pantalla.Liga
+        "lute" -> Pantalla.Lute
         "puzzles" -> Pantalla.Puzzles
         else -> forge.neo.draft.DraftRun.Kind.values()
             .firstOrNull { id == "limitado." + it.name }?.let { Pantalla.Limitado(it) }
@@ -823,6 +827,10 @@ class MainActivity : ComponentActivity() {
                                         Pruebas.abrirLiga = false
                                         pantalla = Pantalla.Liga
                                     }
+                                    if (Pruebas.abrirLute) {
+                                        Pruebas.abrirLute = false
+                                        pantalla = Pantalla.Lute
+                                    }
                                     if (Pruebas.abrirConquest) {
                                         Pruebas.abrirConquest = false
                                         pantalla = Pantalla.Conquest
@@ -898,6 +906,8 @@ class MainActivity : ComponentActivity() {
                                             pantalla = Pantalla.Rogue
                                         } else if (modo == Modo.LIGA) {
                                             pantalla = Pantalla.Liga
+                                        } else if (modo == Modo.LUTE) {
+                                            pantalla = Pantalla.Lute
                                         } else if (modo == Modo.HORDA) {
                                             pantalla = Pantalla.Horda
                                         } else if (modo == Modo.SELLADO) {
@@ -1257,6 +1267,7 @@ class MainActivity : ComponentActivity() {
                         )
 
                         is Pantalla.Liga -> forge.neo.android.ui.LigaFlow(onSalir = { pantalla = Pantalla.Menu })
+                        is Pantalla.Lute -> forge.neo.android.ui.LuteFlow(onSalir = { pantalla = Pantalla.Menu })
 
                         is Pantalla.Conquest -> forge.neo.android.ui.ConquestFlow(
                             onSalir = { pantalla = Pantalla.Menu },

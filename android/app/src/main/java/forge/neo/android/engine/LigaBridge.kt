@@ -14,6 +14,7 @@ import forge.neo.android.ui.Personalizacion
 import forge.neo.ascent.AscentPool
 import forge.neo.league.League
 import forge.neo.league.LeagueCraft
+import forge.neo.league.LeagueFinder
 import forge.neo.league.LeagueDeckContext
 import forge.neo.league.LeagueMarks
 import forge.neo.league.LeagueMatch
@@ -21,6 +22,7 @@ import forge.neo.league.LeagueMission
 import forge.neo.league.LeagueMock
 import forge.neo.league.LeagueRival
 import forge.neo.league.LeagueSeason
+import forge.neo.league.LeagueSeating
 import forge.neo.league.LeagueSeason.Fixture
 import forge.neo.league.LeagueText
 import java.util.Locale
@@ -40,7 +42,7 @@ object LigaBridge {
 
     enum class Pantalla { CARGANDO, INICIO, NUEVA, LIGA, SOBRES, FABRICA, EDITOR, TEMPORADA, MESA }
 
-    class Guardada(val id: String, val numero: Int, val division: Int, val detalle: String)
+    class Guardada(val id: String, val titulo: String, val etiqueta: String, val division: Int, val detalle: String)
 
     /** @param cara la de `Personalizacion.opcionDeCara` */
     class Quien(val id: Int, val nombre: String, val cara: String?)
@@ -150,7 +152,7 @@ object LigaBridge {
     }) { aLaLiga(it) }
 
     fun inicio() = hacer({ League.all().map { l ->
-        Guardada(l.id(), l.number(), l.division(), listOf(
+        Guardada(l.id(), l.title(), l.label(), l.division(), listOf(
             NeoText.get(if (l.isCommander) "league.kind.commander" else "league.kind.standard"),
             NeoText.get("league.season", l.seasonNumber()), jornadaDe(l), NeoText.get("league.position", l.position()),
         ).joinToString("  \u00b7  "))
@@ -164,6 +166,8 @@ object LigaBridge {
     }
 
     fun borrar(id: String) = hacer({ League.byId(id)?.delete() }) { inicio() }
+
+    fun renombrar(id: String, nombre: String) = hacer({ League.byId(id)?.rename(nombre) }) { inicio() }
 
     private fun aLaLiga(f: Foto) {
         foto = f
@@ -198,7 +202,7 @@ object LigaBridge {
 
     fun comandantes(spec: String, texto: String, cuantos: Int, onListo: (List<Carta>, Int) -> Unit) = suelto({
         val q = texto.trim().lowercase(Locale.ROOT)
-        val todos = League.commanders(AscentPool.parse(spec)).filter { q.isEmpty() || seLlama(it, q) }
+        val todos = forge.neo.custom.CustomEverywhere.withCommanders(League.commanders(AscentPool.parse(spec))).filter { q.isEmpty() || seLlama(it, q) }
         todos.take(cuantos).map(::carta) to todos.size
     }) { onListo(it.first, it.second) }
 
@@ -301,7 +305,7 @@ object LigaBridge {
         salido = false
         val tres = l.bestOfThree(l.myMatch())
         pantalla = Pantalla.MESA
-        LigaMatch.jugar(l, r, d.first, d.second, tres, onListo = ::arrancada) { m ->
+        LigaMatch.jugar(LeagueSeating(l, r), l.format(), forge.neo.stats.StatsMode.LEAGUE, d.first, d.second, tres, onListo = ::arrancada) { m ->
             MatchHub.abandonar()
             // Sin nada que leer y habiendote ido tu, es una derrota; si lo ha roto el motor, se puede repetir.
             val como = m ?: if (salido) LeagueMatch.lost(0, tres) else null
@@ -327,7 +331,7 @@ object LigaBridge {
         val (l, r, d) = x
         queSeMira = p.f
         pantalla = Pantalla.MESA
-        LigaMatch.mirar(l, r.first, r.second, d.first, d.second, l.bestOfThree(p.f), ::arrancada)
+        LigaMatch.mirar(LeagueSeating(l, r.first, r.second), l.format(), d.first, d.second, l.bestOfThree(p.f), ::arrancada)
     }
 
     private fun arrancada(fallo: String?) {
@@ -375,6 +379,21 @@ object LigaBridge {
         pantalla = Pantalla.SOBRES
     }
 
+    /** Una expansion de la busqueda y, si sale por una carta, cual y cada cuantos sobres. */
+    class EnSobre(val expansion: Expansion, val nota: String)
+
+    /** Por el nombre de la expansion o por una carta que salga en su sobre (decision 953). */
+    fun buscarSobres(texto: String, onListo: (List<EnSobre>) -> Unit) = suelto({
+        val l = liga ?: return@suelto null
+        val anyo = expansiones.associateBy { it.codigo }
+        LeagueFinder.find(l.boosterSets(), texto).mapNotNull { h ->
+            val e = anyo[h.set().code] ?: return@mapNotNull null
+            EnSobre(e, h.card()?.let { c ->
+                forge.util.CardTranslation.getTranslatedName(c.name) + "  \u00b7  " + NeoText.get("shop.odds.oneIn", h.oneIn())
+            }.orEmpty())
+        }
+    }) { if (it != null) onListo(it) }
+
     /** Lo que puede tocar en un sobre de la elegida, con lo que ya tienes en ESTA liga (decision 921). */
     fun verQueSale() = conLiga({ l ->
         val tengo = HashMap<String, Int>()
@@ -414,22 +433,25 @@ object LigaBridge {
         pantalla = Pantalla.FABRICA
     }
 
-    /** @param rareza null = todas; [colores] 0 = todos */
-    fun buscarEnLaFabrica(deshacer: Boolean, texto: String, rareza: CardRarity?, colores: Int, soloLasQueFaltan: Boolean,
+    /** @param rareza null = todas; [colores] 0 = todos; [coste] -1 = cualquiera */
+    fun buscarEnLaFabrica(deshacer: Boolean, texto: String, rareza: CardRarity?, colores: Int,
+                          tipo: LeagueFinder.Kind, coste: Int, soloLasQueFaltan: Boolean,
                           cuantas: Int, onListo: () -> Unit) = suelto({
         val l = liga ?: return@suelto null
-        fabricar(l, deshacer, texto, rareza, colores, soloLasQueFaltan, cuantas)
+        fabricar(l, deshacer, texto, rareza, colores, tipo, coste, soloLasQueFaltan, cuantas)
     }) {
         if (it != null) fabrica = it
         onListo()
     }
 
-    private fun fabricar(l: League, deshacer: Boolean, texto: String, rareza: CardRarity?, colores: Int, faltan: Boolean,
+    private fun fabricar(l: League, deshacer: Boolean, texto: String, rareza: CardRarity?, colores: Int,
+                         tipo: LeagueFinder.Kind, coste: Int, faltan: Boolean,
                          caben: Int): Fabrica {
         val tengo = HashMap<String, Int>()
         for (e in l.cards()) tengo.merge(e.key.name, e.value, Int::plus)
         val vale = { c: PaperCard ->
             (rareza == null || c.rarity == rareza || rareza == CardRarity.Rare && c.rarity == CardRarity.Special) &&
+                tipo.`is`(c) && LeagueFinder.costs(c, coste) &&
                 (colores == 0 || c.rules.colorIdentity.color.toInt() and colores != 0) &&
                 (deshacer || !faltan || c.name !in tengo)
         }

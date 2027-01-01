@@ -368,6 +368,33 @@ fun DeckEditorScreen(
     }
 
     val actual = retrato
+    // ATRAS, LO MISMO QUE «< VOLVER» (decision 961): cierra lo que haya abierto y, si
+    // no hay nada, sale preguntando si hay cambios.  Antes no hacia nada, y en los
+    // mazos del menu se iba de la aplicacion con el mazo a medias.
+    androidx.activity.compose.BackHandler(enabled = Zoom.carta == null) {
+        when {
+            mensaje != null -> mensaje = null
+            panelInfo != null -> panelInfo = null
+            confirmarSalida -> confirmarSalida = false
+            confirmarActualizar -> confirmarActualizar = false
+            confirmarBorrado -> confirmarBorrado = false
+            confirmarMontarSolo -> confirmarMontarSolo = false
+            confirmarLimpieza != null -> confirmarLimpieza = null
+            confirmarFaltan != null -> confirmarFaltan = null
+            planAutoventa != null -> planAutoventa = null
+            completarHasta != null -> completarHasta = null
+            nombreDeCopia != null -> nombreDeCopia = null
+            notasAbiertas != null -> notasAbiertas = null
+            artesDelMazo != null -> artesDelMazo = null
+            mostrarImportar -> mostrarImportar = false
+            mostrarAcciones -> mostrarAcciones = false
+            mostrarCurva -> mostrarCurva = false
+            mostrarFiltros -> mostrarFiltros = false
+            guardando || actual == null -> Unit
+            actual.sinGuardar -> confirmarSalida = true
+            else -> onVolver()
+        }
+    }
     val aLaDerecha = remember { Ajustes.leerBool(EDITOR_A_LA_DERECHA, false) }
 
     Box(Modifier.fillMaxSize().background(Neo.Mesa)) {

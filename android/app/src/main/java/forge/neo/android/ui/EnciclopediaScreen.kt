@@ -150,6 +150,13 @@ fun EnciclopediaScreen(onVolver: () -> Unit) {
         }
     }
     val verSusArtes: (Int) -> Pair<String, () -> Unit> = { i -> tr("Ver sus artes") to { abrirArtes(i) } }
+    // Todas las suyas: los demas filtros se quitan, o con una expansion puesta
+    // saldrian dos cartas de doscientas.
+    val verLasDe: (String) -> Unit = { credito ->
+        LibraryBridge.artistaDeLaLista(credito) { nombre ->
+            if (nombre != null) consulta = LibraryBridge.Consulta(artista = nombre, orden = consulta.orden)
+        }
+    }
     val ponerArte: (Int, Int) -> Unit = { i, id ->
         artes = null
         LibraryBridge.elegirArte(i, id) { nueva ->
@@ -225,7 +232,8 @@ fun EnciclopediaScreen(onVolver: () -> Unit) {
                     total == a.total -> tr("{0} cartas", miles(total))
                     total == 1 -> tr("1 carta")
                     else -> tr("{0} de {1}", miles(total), miles(a.total))
-                },
+                } + (consulta.artista?.takeIf { !consulta.fichas }
+                    ?.let { "  ·  " + forge.neo.NeoText.get("zoom.artist", it) } ?: ""),
                 color = Neo.TextoSuave,
                 style = TextStyle(fontSize = 11.sp),
                 modifier = Modifier.padding(start = 18.dp, top = 6.dp, bottom = 2.dp),
@@ -247,7 +255,10 @@ fun EnciclopediaScreen(onVolver: () -> Unit) {
                         CartaTocable(
                             carta = carta, serie = cartas, enSerie = i,
                             // Una ficha no tiene artes que elegir: se amplia y ya.
-                            onTocar = { Zoom.mostrarEnSerie(cartas, i, if (consulta.fichas) null else verSusArtes) },
+                            onTocar = {
+                                Zoom.mostrarEnSerie(cartas, i, if (consulta.fichas) null else verSusArtes)
+                                if (!consulta.fichas) Zoom.conArtista(verLasDe)
+                            },
                         )
                     }
                 }
@@ -283,7 +294,7 @@ fun EnciclopediaScreen(onVolver: () -> Unit) {
 private fun filtrosActivos(c: LibraryBridge.Consulta): Int =
     listOf(
         c.colores != 0, c.rarezas.isNotEmpty(), c.tipos.isNotEmpty(), c.costes.isNotEmpty(),
-        c.edicion != null, c.formato != null, c.propiedad != CardLibrary.Ownership.ALL, !c.enReglas,
+        c.edicion != null, c.formato != null, c.artista != null, c.propiedad != CardLibrary.Ownership.ALL, !c.enReglas,
     ).count { it }
 
 /**
@@ -383,6 +394,15 @@ private fun PanelDeFiltros(
                     },
                 )
             }
+            Etiqueta(forge.neo.NeoText.get("library.artist"))
+            BotonPlano(c.artista ?: forge.neo.NeoText.get("library.artist.any")) {
+                onElegir(
+                    Eleccion(
+                        forge.neo.NeoText.get("library.artist"),
+                        listOf(forge.neo.NeoText.get("library.artist.any")) + arranque.artistas,
+                    ) { q, i -> q.copy(artista = if (i == 0) null else arranque.artistas[i - 1]) },
+                )
+            }
         }
 
         FilaQueSalta {
@@ -441,6 +461,9 @@ private fun Etiqueta(texto: String) {
     )
 }
 
+private fun sinAcentos(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+    .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.lowercase()
+
 /** Una lista larga con buscador, encima de todo.  Tambien la usa el constructor (decision 343). */
 @Composable
 internal fun ListaParaElegir(
@@ -450,9 +473,11 @@ internal fun ListaParaElegir(
     onCerrar: () -> Unit,
 ) {
     var filtro by remember { mutableStateOf("") }
+    // Sin acentos: "loic" encuentra a Loïc.
+    val llanas = remember(opciones) { opciones.map { sinAcentos(it) } }
     val visibles = remember(filtro, opciones) {
-        val f = filtro.trim().lowercase()
-        opciones.indices.filter { f.isEmpty() || opciones[it].lowercase().contains(f) }
+        val f = sinAcentos(filtro.trim())
+        opciones.indices.filter { f.isEmpty() || llanas[it].contains(f) }
     }
     Box(
         Modifier

@@ -164,9 +164,8 @@ fun LigaFlow(onSalir: () -> Unit) {
 
 /** Una raya arriba si lo que se ha pedido tarda (montar el mazo de un rival). */
 @Composable
-private fun LigaTrabajando() {
+internal fun LigaTrabajando(ocupado: Boolean = LigaBridge.ocupado) {
     var tarda by remember { mutableStateOf(false) }
-    val ocupado = LigaBridge.ocupado
     LaunchedEffect(ocupado) {
         tarda = false
         if (ocupado) {
@@ -248,6 +247,8 @@ internal fun PanelDeLiga(titulo: String?, modifier: Modifier = Modifier, color: 
 private fun LigaInicio(onVolver: () -> Unit, preguntar: (PreguntaDeConquista) -> Unit) {
     val estrecha = LocalPantallaEstrecha.current
     val libre = !LigaBridge.ocupado
+    var aRenombrar by remember { mutableStateOf<LigaBridge.Guardada?>(null) }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         CabeceraDeModo(NeoText.get("menu.league"), NeoText.get("league.subtitle"), onVolver = onVolver, compacta = true) {
             BotonGrande(NeoText.get("league.new"), libre) { LigaBridge.pantalla = Pantalla.NUEVA }
@@ -260,9 +261,9 @@ private fun LigaInicio(onVolver: () -> Unit, preguntar: (PreguntaDeConquista) ->
             if (LigaBridge.guardadas.isNotEmpty()) {
                 PanelDeLiga(NeoText.get("league.yours"), Modifier.widthIn(max = 980.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (g in LigaBridge.guardadas) Guardada(g, libre) {
-                            preguntar(PreguntaDeConquista(NeoText.get("league.name", g.numero),
-                                NeoText.get("league.delete.ask", g.numero), NeoText.get("league.delete")) { LigaBridge.borrar(g.id) })
+                        for (g in LigaBridge.guardadas) Guardada(g, libre, { aRenombrar = g }) {
+                            preguntar(PreguntaDeConquista(g.titulo,
+                                NeoText.get("league.delete.ask", g.etiqueta), NeoText.get("league.delete")) { LigaBridge.borrar(g.id) })
                         }
                     }
                 }
@@ -287,22 +288,37 @@ private fun LigaInicio(onVolver: () -> Unit, preguntar: (PreguntaDeConquista) ->
             }
         }
     }
-}
-
-@Composable
-private fun Explica(clave: String) = PanelDeLiga(NeoText.get("$clave.title")) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        for (i in 1..4) Text(NeoText.get("$clave.$i"), color = Neo.Texto, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+    // Lo ultimo: se pinta encima.
+    aRenombrar?.let { g ->
+        DialogoDeNombre(
+            titulo = NeoText.get("deck.rename"),
+            inicial = g.titulo,
+            marcador = g.titulo,
+            onCerrar = { aRenombrar = null },
+            onAceptar = { nuevo, _ ->
+                aRenombrar = null
+                if (nuevo.trim() != g.titulo) LigaBridge.renombrar(g.id, nuevo)
+            },
+        )
+    }
     }
 }
 
 @Composable
-private fun Guardada(g: LigaBridge.Guardada, libre: Boolean, onBorrar: () -> Unit) {
+internal fun Explica(clave: String, renglones: Int = 4, titulo: String = NeoText.get("$clave.title")) = PanelDeLiga(titulo) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (i in 1..renglones) Text(NeoText.get("$clave.$i"), color = Neo.Texto, style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp))
+    }
+}
+
+@Composable
+private fun Guardada(g: LigaBridge.Guardada, libre: Boolean, onRenombrar: () -> Unit, onBorrar: () -> Unit) {
     val estrecha = LocalPantallaEstrecha.current
     val forma = RoundedCornerShape(10.dp)
     val botones: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BotonPlano(NeoText.get("league.delete"), libre, onPulsar = onBorrar)
+            BotonPlano(NeoText.get("deck.rename"), libre, onPulsar = onRenombrar)
             BotonGrande(NeoText.get("league.continue"), libre) { LigaBridge.abrir(g.id) }
         }
     }
@@ -312,7 +328,7 @@ private fun Guardada(g: LigaBridge.Guardada, libre: Boolean, onBorrar: () -> Uni
             EmblemaDeLiga(g.division, 46.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(NeoText.get("league.name", g.numero) + "  \u00b7  " + LeagueText.division(g.division), color = Neo.Texto,
+                Text(g.titulo + "  \u00b7  " + LeagueText.division(g.division), color = Neo.Texto,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold))
                 Text(g.detalle, color = Neo.TextoSuave, style = TextStyle(fontSize = 12.sp))
             }
@@ -447,7 +463,7 @@ private fun LigaNueva(onVolver: () -> Unit) {
 }
 
 @Composable
-private fun Titulillo(clave: String) {
+internal fun Titulillo(clave: String) {
     Text(NeoText.get(clave), color = Neo.Texto, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium))
     Spacer(Modifier.height(8.dp))
 }

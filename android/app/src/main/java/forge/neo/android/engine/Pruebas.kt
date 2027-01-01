@@ -153,6 +153,17 @@ object Pruebas {
     @Volatile
     var ligaMock: String? = null
 
+    /** Entrar en L.U.T.E. al llegar al menu.  `--ez neo.lute true`. */
+    @Volatile
+    var abrirLute: Boolean = false
+
+    /**
+     * Entrar en L.U.T.E. con un torneo de muestra (`LuteMock`): que, estilo, jugadores y
+     * formato.  `--es neo.luteMock "ante:ANTE:8:SWISS"`; que = room, round2, ante, over.
+     */
+    @Volatile
+    var luteMock: String? = null
+
     /** Entrar en Planar Conquest al llegar al menu.  `--ez neo.conquest true`. */
     @Volatile
     var abrirConquest: Boolean = false
@@ -372,6 +383,12 @@ object Pruebas {
         }
         if (extras.containsKey("neo.ligaMock")) {
             ligaMock = extras.getString("neo.ligaMock")
+        }
+        if (extras.containsKey("neo.luteMock")) {
+            luteMock = extras.getString("neo.luteMock")
+        }
+        if (extras.containsKey("neo.lute")) {
+            abrirLute = extras.getBoolean("neo.lute", false)
         }
         if (extras.containsKey("neo.limitadoCommander")) {
             limitadoCommander = extras.getBoolean("neo.limitadoCommander", false)

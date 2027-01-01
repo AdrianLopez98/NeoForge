@@ -496,8 +496,8 @@ android {
         // Es tambien el minSdk del Forge oficial de Android.
         minSdk = 26
         targetSdk = 37
-        versionCode = 187
-        versionName = "1.0.87"
+        versionCode = 188
+        versionName = "1.0.88"
     }
 
     // LA FIRMA DEL APK PUBLICADO (24-09-2026).

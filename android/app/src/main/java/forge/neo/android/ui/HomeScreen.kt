@@ -309,6 +309,7 @@ val Modo.idDeMenu: String
         Modo.CONQUEST -> "conquest"
         Modo.HORDA -> "horde"
         Modo.LIGA -> "league"
+        Modo.LUTE -> "lute"
         Modo.DRAFT -> "draft"
         Modo.SELLADO -> "sealed"
         Modo.PUZZLE -> "puzzles"
@@ -558,6 +559,13 @@ enum class Modo(
         true,
         carpetas = listOf("sealed", "blockdata"),
     ),
+    // L.U.T.E. (decision 960), de Zero6288: torneos de sellado.  Con los textos del jar.
+    LUTE(
+        "L.U.T.E.",
+        "Torneos de sellado: tu mazo mejora de ronda en ronda",
+        Mana.BLANCO or Mana.VERDE,
+        true,
+    ),
     PUZZLE(
         marca("Puzzles"),
         marca("Posiciones de Forge con un turno para ganarlas. Empiezas t\u00fa y no hay mulligan."),
@@ -683,6 +691,7 @@ val Modo.titulo: String get() = when (this) {
     Modo.CONQUEST -> forge.neo.NeoText.get("menu.conquest")
     Modo.HORDA -> forge.neo.NeoText.get("menu.horde")
     Modo.LIGA -> forge.neo.NeoText.get("menu.league")
+    Modo.LUTE -> forge.neo.NeoText.get("menu.lute")
     Modo.CARTAS -> forge.neo.NeoText.get("menu.custom")
     Modo.ESTADISTICAS -> forge.neo.NeoText.get("menu.statistics")
     else -> tr(tituloEs)
@@ -692,6 +701,7 @@ val Modo.descripcion: String get() = when (this) {
     Modo.CONQUEST -> forge.neo.NeoText.get("menu.conquest.desc")
     Modo.HORDA -> forge.neo.NeoText.get("menu.horde.desc")
     Modo.LIGA -> forge.neo.NeoText.get("menu.league.desc")
+    Modo.LUTE -> forge.neo.NeoText.get("menu.lute.desc")
     Modo.CARTAS -> forge.neo.NeoText.get("menu.custom.desc")
     Modo.ESTADISTICAS -> forge.neo.NeoText.get("menu.statistics.desc")
     else -> tr(descripcionEs)
@@ -709,6 +719,7 @@ val Modo.etiqueta: String
         Modo.CONQUEST -> forge.neo.NeoText.get("menu.conquest.note")
         Modo.HORDA -> forge.neo.NeoText.get("menu.horde.note")
         Modo.LIGA -> forge.neo.NeoText.get("menu.league.note")
+        Modo.LUTE -> forge.neo.NeoText.get("menu.league.note")
         Modo.DRAFT -> tr("Limitado \u00b7 8 jugadores")
         Modo.SELLADO -> tr("Limitado \u00b7 6 sobres")
         // Los que hay de verdad: era un "372" fijo y Forge ya trae mas (decision 813).
@@ -746,6 +757,7 @@ val Modo.tintaDeDibujo: Color
         Modo.CONQUEST -> Mana.Oro
         Modo.HORDA -> Mana.B
         Modo.LIGA -> Mana.W
+        Modo.LUTE -> Mana.Oro
         Modo.DRAFT -> Mana.G
         Modo.SELLADO -> Mana.R
         Modo.PUZZLE -> Mana.U

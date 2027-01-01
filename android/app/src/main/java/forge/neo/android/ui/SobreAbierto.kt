@@ -63,7 +63,9 @@ internal fun SobreAbierto(
                     Column(Modifier.weight(1f)) {
                         Text(if (paso == 2) tr("Tu apertura") else titulo, color = Neo.Texto,
                             style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                        Text(tr("{0} cartas \u00b7 {1} nuevas", abierto.cartas.size, abierto.cuantasNuevas),
+                        // Sin saber cuales son nuevas (los sobres de L.U.T.E.), solo cuantas son.
+                        Text(if (abierto.nuevas.isEmpty()) forge.neo.NeoText.get("league.decks.count", abierto.cartas.size)
+                            else tr("{0} cartas \u00b7 {1} nuevas", abierto.cartas.size, abierto.cuantasNuevas),
                             color = Neo.Valido, style = MaterialTheme.typography.bodyMedium)
                     }
                     if (paso < 2) BotonPlano(tr("Revelar todas")) { paso = 2 }
@@ -150,7 +152,7 @@ internal fun SobreAbierto(
                                 else tr("Premio \u00b7 Saldo: {0}", abierto.creditosRestantes),
                                 color = Neo.TextoSuave, modifier = Modifier.weight(1f), maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
-                            BotonPlano(if (soloNuevas) tr("Ver todas") else tr("Solo nuevas")) { soloNuevas = !soloNuevas }
+                            if (abierto.nuevas.isNotEmpty()) BotonPlano(if (soloNuevas) tr("Ver todas") else tr("Solo nuevas")) { soloNuevas = !soloNuevas }
                         }
                         abierto.avisoMazos?.let {
                             Text(it, color = Neo.Aviso, style = MaterialTheme.typography.bodyMedium,

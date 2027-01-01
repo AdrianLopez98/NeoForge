@@ -115,8 +115,8 @@ internal fun ArenaMesa(
      * izquierda, arriba a la derecha.  Con dos rivales, los dos arriba y tu
      * abajo entero.  Vacio (o uno solo) = el de siempre: solo [arriba].
      *
-     * Hubo tambien "en filas" (una franja por rival arriba) y se quito: Ana,
-     * jugandolo, "no se entiende".
+     * Hubo tambien "en filas" (una franja por rival arriba) y se quito:
+     * jugandolo no convencia.
      */
     todosLosRivales: List<PlayerSnapshot> = emptyList(),
 ) {

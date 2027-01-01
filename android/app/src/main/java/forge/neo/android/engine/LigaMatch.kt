@@ -6,15 +6,14 @@ import forge.game.GameRules
 import forge.game.player.RegisteredPlayer
 import forge.gamemodes.match.HostedMatch
 import forge.gui.interfaces.IGuiGame
-import forge.neo.league.League
 import forge.neo.league.LeagueMatch
-import forge.neo.league.LeagueRival
-import forge.neo.league.LeagueSeating
+import forge.neo.match.NeoFormat
+import forge.neo.match.NeoGame
 import forge.neo.match.SafeAi
 import forge.player.GamePlayerUtil
 
 /**
- * LA MESA DE LA LIGA EN ANDROID (decision 909): tu partido, o el de otros dos.
+ * LA MESA DE LA LIGA (decision 909) Y DE L.U.T.E. (960) EN ANDROID: tu partido, o el de otros dos.
  *
  * No va por `MatchLauncher`: aquel solo dice si has ganado, y las misiones piden
  * los turnos, la vida y lo que has hecho; y mirando, sienta abajo a "tu nombre" y
@@ -34,8 +33,8 @@ internal object LigaMatch {
      * Tu partido.  [onFin], una vez y en el hilo de la pantalla, con como ha acabado, o
      * null si lo ha roto el motor.  Rendirse o salir llega aqui como derrota.
      */
-    fun jugar(l: League, r: LeagueRival, mio: Deck, suyo: Deck, tres: Boolean, onListo: (String?) -> Unit, onFin: (LeagueMatch?) -> Unit) {
-        val asientos = LeagueSeating(l, r)
+    fun jugar(asientos: NeoGame.Seating, formato: NeoFormat, modo: String, mio: Deck, suyo: Deck, tres: Boolean,
+              onListo: (String?) -> Unit, onFin: (LeagueMatch?) -> Unit) {
         arrancar(onListo) {
             MatchLauncher.prepararAlJugador()
             val yo = asientos.human(mio, 2).setPlayer(GamePlayerUtil.getGuiPlayer())
@@ -45,7 +44,7 @@ internal object LigaMatch {
                 Log.w(TAG, "GANCHO DE PRUEBA: el rival lleva ocho cartas")
             }
             val gui = AndroidMatchUI()
-            gui.modoStats = forge.neo.stats.StatsMode.LEAGUE
+            gui.modoStats = modo
             val match = HostedMatch()
             MatchHub.asociar(match)
             match.setOnMatchOver {
@@ -60,13 +59,12 @@ internal object LigaMatch {
                     NeoThreads.runLater { onFin(m) }
                 }
             }
-            empezar(match, gui, asientos, l, tres, listOf(yo, rival), yo)
+            empezar(match, gui, asientos, formato, tres, listOf(yo, rival), yo)
         }
     }
 
     /** El partido de otros dos.  Al salir, [resultadoMirado]. */
-    fun mirar(l: League, casa: LeagueRival, fuera: LeagueRival, mazoCasa: Deck, mazoFuera: Deck, tres: Boolean, onListo: (String?) -> Unit) {
-        val asientos = LeagueSeating(l, casa, fuera)
+    fun mirar(asientos: NeoGame.Seating, formato: NeoFormat, mazoCasa: Deck, mazoFuera: Deck, tres: Boolean, onListo: (String?) -> Unit) {
         arrancar(onListo) {
             val a = asientos.opponent(0, mazoCasa, 2).setPlayer(asientos.player(0, null))
             val b = asientos.opponent(1, mazoFuera, 2).setPlayer(asientos.player(1, null))
@@ -74,7 +72,7 @@ internal object LigaMatch {
             val match = HostedMatch()
             MatchHub.asociar(match)
             mirado = Mirado(match, a, b)
-            empezar(match, AndroidMatchUI(), asientos, l, tres, listOf(a, b), null)
+            empezar(match, AndroidMatchUI(), asientos, formato, tres, listOf(a, b), null)
         }
     }
 
@@ -112,14 +110,14 @@ internal object LigaMatch {
         }
     }
 
-    private fun empezar(match: HostedMatch, gui: AndroidMatchUI, asientos: LeagueSeating, l: League, tres: Boolean,
+    private fun empezar(match: HostedMatch, gui: AndroidMatchUI, asientos: NeoGame.Seating, formato: NeoFormat, tres: Boolean,
                         jugadores: List<RegisteredPlayer>, yo: RegisteredPlayer?) {
-        val reglas = GameRules(l.format().gameType)
+        val reglas = GameRules(formato.gameType)
         reglas.gamesPerMatch = if (tres) 3 else 1
         reglas.setAppliedVariants(asientos.variants())
         reglas.setWarnAboutAICards(asientos.warnsAboutAICards())
         reglas.setAllowCheatShuffle(forge.neo.NeoSettings.getBool(forge.neo.NeoSettings.AI_CHEAT_SHUFFLE, false))
-        forge.neo.match.ChaosOrbErrata.forFormat(l.format())
+        forge.neo.match.ChaosOrbErrata.forFormat(formato)
         forge.neo.match.FriendlyAttacks.disarm()
         match.setStartGameHook(SafeAi.hook(match, null))
         // Sin nadie sentado, la mesa se la pide el motor a la fabrica.

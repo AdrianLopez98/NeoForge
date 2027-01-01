@@ -2075,6 +2075,10 @@ class AndroidMatchUI : forge.gamemodes.net.NetworkGuiGame(), forge.neo.match.Ove
                         emptyList()
                     }
             },
+            mutadas = if (profundidad > 0) emptyList() else {
+                runCatching { forge.neo.card.MutatePile.under(c) }.getOrDefault(emptyList())
+                    .map { retratar(it, combate, null, 2) }
+            },
             contadores = contadoresDe(c),
             // SOLO DE LAS CRIATURAS, y no por ahorrar: en una tierra o en un
             // encantamiento no hay ninguna decision de combate que tomar, y
@@ -4262,8 +4266,9 @@ class AndroidMatchUI : forge.gamemodes.net.NetworkGuiGame(), forge.neo.match.Ove
 
     private fun cambiarFrente(asiento: PlayerView) {
         frente = asiento
-        cortinaDe = vivoDe(asiento).name
-        Log.i(TAG, "hot seat: delante " + cortinaDe)
+        // Quien juega por los dos la puede quitar en Ajustes (decision 956).
+        cortinaDe = if (forge.neo.NeoSettings.hotSeatCurtain()) vivoDe(asiento).name else null
+        Log.i(TAG, "hot seat: delante " + vivoDe(asiento).name)
         // El "Te toca / Juega X" se escribio al llegar la pregunta, 300 ms
         // ANTES de girar la mesa: con el de antes delante.  Se rehace, o la
         // persona que coge el movil lee "Te toca" en el turno del otro.
@@ -5533,6 +5538,8 @@ class AndroidMatchUI : forge.gamemodes.net.NetworkGuiGame(), forge.neo.match.Ove
     }
 
     override fun finishGame() {
+        // Antes de leer los logros de abajo (decision 957).
+        forge.localinstance.achievements.RoomWinAchievement.award(originalGameControllers)
         Log.i(TAG, "partida terminada: " + (gameView?.winningPlayerName ?: "sin ganador"))
         detalle?.let { d -> runCatching { d.end(gameView) } }
         vistaFinal = gameView
@@ -7265,7 +7272,8 @@ class AndroidMatchUI : forge.gamemodes.net.NetworkGuiGame(), forge.neo.match.Ove
         zones: MutableCollection<ZoneType>?,
         players: MutableMap<PlayerView, Any>?,
     ) {
-        if (zones.isNullOrEmpty() || players.isNullOrEmpty()) return
+        // Mirando a dos IAs no hay nada que elegir: se abria sola el exilio de una.
+        if (!interactivo() || zones.isNullOrEmpty() || players.isNullOrEmpty()) return
         val actualizaciones = PlayerZoneUpdates()
         for (jugador in players.keys) {
             for (zona in zones) {

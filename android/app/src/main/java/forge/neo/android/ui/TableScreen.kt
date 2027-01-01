@@ -356,6 +356,19 @@ private fun MesaDeJuego(
     LaunchedEffect(mesa.pagoAMano) {
         tierrasAbiertas = mesa.pagoAMano && Ajustes.leerBool(Ajustes.LAND_PANEL_ON_PAY, true)
     }
+    // ATRAS ABRE EL MENU DE LA PARTIDA (decision 961), y nunca sale ni concede.  Va
+    // el PRIMERO de la mesa: lo que se abra encima tiene el suyo, se registra
+    // despues y gana.  Siempre puesto, para que no llegue a los del modo ni a
+    // Android (en una partida suelta se iba de la aplicacion).  Una repeticion no:
+    // ahi atras la cierra, que no hay nada que perder.
+    BackHandler(enabled = !mesa.repeticion) {
+        when {
+            Zoom.carta != null -> Zoom.cerrar()
+            // Una pregunta del motor tapa la mesa: el menu saldria debajo.
+            forge.neo.android.engine.MatchHub.pregunta != null || mesa.terminada || arrancando -> Unit
+            else -> menuAbierto = true
+        }
+    }
     BackHandler(enabled = tierrasAbiertas) { tierrasAbiertas = false }
     BackHandler(enabled = tierrasDeRival != null) { tierrasDeRival = null }
     LaunchedEffect(mesa.jugadores, tierrasDeRival) {
@@ -4518,7 +4531,7 @@ internal fun ampliarDeMesa(c: CardOnTable, serie: List<CardOnTable>) {
     val i = vistas.indexOfFirst { it.id == c.id }
     if (i < 0 || vistas.size < 2) {
         Zoom.mostrar(c.carta, c.enganchadas.map { it.carta }, estadoDe(c), elegibles = elegiblesEncima(c),
-            conContadores = c.contadores)
+            conContadores = c.contadores, conMutadas = c.mutadas.map { it.carta })
         return
     }
     Zoom.mostrarEnSerieDeMesa(
@@ -4527,6 +4540,7 @@ internal fun ampliarDeMesa(c: CardOnTable, serie: List<CardOnTable>) {
         estadoPara = { k -> estadoDe(vistas[k]) },
         elegiblesPara = { k -> elegiblesEncima(vistas[k]) },
         contadoresPara = { k -> vistas[k].contadores },
+        mutadasPara = { k -> vistas[k].mutadas.map { it.carta } },
     )
 }
 
@@ -4614,6 +4628,10 @@ private fun textoParaCopiar(lineas: List<LineaDeRegistro>): String {
     }.trim()
 }
 
+/** "NeoForge log 2027-01-01 1254.txt": con los dos puntos no lo aceptan todas las tarjetas. */
+private fun nombreDelRegistro(): String = "NeoForge log " +
+    java.text.SimpleDateFormat("yyyy-MM-dd HHmm", java.util.Locale.ROOT).format(java.util.Date()) + ".txt"
+
 @Composable
 private fun PanelDeRegistro(lineas: List<LineaDeRegistro>, paraCopiar: String?, onCerrar: () -> Unit) {
     val corta = LocalPantallaCorta.current
@@ -4654,6 +4672,10 @@ private fun PanelDeRegistro(lineas: List<LineaDeRegistro>, paraCopiar: String?, 
                 .padding(if (corta) 12.dp else 18.dp),
         ) {
             Column(Modifier.fillMaxWidth()) {
+                var fallo by remember { mutableStateOf<String?>(null) }
+                // Debajo del titulo y no en el boton: asi no crece ni empuja a los demas.
+                var guardado by remember { mutableStateOf<String?>(null) }
+                var ultimoNombre by remember { mutableStateOf("") }
                 val titulo: @Composable (Modifier) -> Unit = { m ->
                     Column(m) {
                         Text(
@@ -4662,8 +4684,8 @@ private fun PanelDeRegistro(lineas: List<LineaDeRegistro>, paraCopiar: String?, 
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            tr("Lo m\u00e1s reciente, arriba. Lo tuyo, en color."),
-                            color = Neo.TextoSuave,
+                            fallo?.let { tr("No se ha podido: {0}", it) } ?: guardado?.let { "\u2713  $it" } ?: tr("Lo m\u00e1s reciente, arriba. Lo tuyo, en color."),
+                            color = if (fallo == null) Neo.TextoSuave else Neo.Aviso,
                             style = TextStyle(fontSize = 11.sp),
                         )
                     }
@@ -4674,29 +4696,63 @@ private fun PanelDeRegistro(lineas: List<LineaDeRegistro>, paraCopiar: String?, 
                 // to copy log too"): lo que se ve, en orden de partida.
                 val texto = paraCopiar ?: textoParaCopiar(lineas)
                 var copiado by remember { mutableStateOf(false) }
+                // EN UN ARCHIVO (decision 962; Discord, 01-01-2027: *"the copy all
+                // button doesn't really work for a longer game"*): lo que se copia
+                // tiene tope en Android y una partida de treinta turnos lo pasa.
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val textoAlDia by androidx.compose.runtime.rememberUpdatedState(texto)
+                // En la Aventura no hay quien atienda el selector (decision 927): alli, solo compartir.
+                val guardar = if (androidx.activity.compose.LocalActivityResultRegistryOwner.current == null) null
+                else androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain"),
+                ) { uri ->
+                    if (uri != null) {
+                        forge.neo.android.engine.CompartirImagen.guardarTexto(context, textoAlDia, uri) {
+                            fallo = it
+                            guardado = if (it == null) ultimoNombre else null
+                        }
+                    }
+                }
                 val botones: @Composable () -> Unit = {
                     if (texto.isNotEmpty()) {
                         BotonPlano(
                             if (copiado) forge.neo.NeoText.get("log.copied") else tr("Copiar todo"),
                             onPulsar = {
-                                portapapeles.setText(androidx.compose.ui.text.AnnotatedString(texto))
-                                copiado = true
+                                runCatching { portapapeles.setText(androidx.compose.ui.text.AnnotatedString(texto)) }
+                                    .onSuccess { copiado = true }
+                                    .onFailure { fallo = it.message ?: it.javaClass.simpleName }
                             },
                         )
-                        Spacer(Modifier.width(8.dp))
+                        if (guardar != null) BotonPlano(
+                            tr("Guardar"),
+                            onPulsar = {
+                                ultimoNombre = nombreDelRegistro()
+                                runCatching { guardar.launch(ultimoNombre) }
+                                    .onFailure { fallo = it.message ?: it.javaClass.simpleName }
+                            },
+                        )
+                        BotonPlano(forge.neo.NeoText.get("replays.share"), onPulsar = {
+                            forge.neo.android.engine.CompartirImagen.mandarTexto(context, texto, nombreDelRegistro()) { ok ->
+                                fallo = if (ok) null else "-"
+                            }
+                        })
                     }
                     BotonPlano(tr("Cerrar"), onPulsar = onCerrar)
                 }
                 if (estrecha) {
                     titulo(Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    Row(
+                    androidx.compose.foundation.layout.FlowRow(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) { botones() }
                 } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         titulo(Modifier.weight(1f))
                         botones()
                     }

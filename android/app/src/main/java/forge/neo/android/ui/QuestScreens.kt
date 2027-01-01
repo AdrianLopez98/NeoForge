@@ -1943,6 +1943,9 @@ fun Confirmacion(
     // una accion de verdad (el bloquear de la decision 432), fuera no hace nada.
     onFondo: () -> Unit = onCancelar,
 ) {
+    // Atras, lo mismo que tocar fuera (decision 961): en la mesa, si no, abriria
+    // el menu de la partida por debajo de la pregunta.
+    androidx.activity.compose.BackHandler(enabled = Zoom.carta == null, onBack = onFondo)
     Box(
         Modifier
             .fillMaxSize()

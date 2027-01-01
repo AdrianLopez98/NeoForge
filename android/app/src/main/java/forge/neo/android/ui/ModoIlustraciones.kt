@@ -64,6 +64,7 @@ fun DrawScope.ilustracionDeModo(
             Modo.CONQUEST -> planeta(t)
             Modo.HORDA -> multitud(t)
             Modo.LIGA -> podio(t)
+            Modo.LUTE -> laud(t)
             Modo.DRAFT -> abanico(t)
             Modo.SELLADO -> sobre(t)
             Modo.PUZZLE -> pieza(t)
@@ -321,6 +322,24 @@ private fun DrawScope.podio(t: Trazo) {
     }
     estrella.close()
     drawPath(estrella, t.contorno)
+}
+
+/** L.U.T.E.: el laud de Zero6288, que es quien ideo el modo.  El mismo dibujo que el PC (`ModeArt.lute`). */
+private fun DrawScope.laud(t: Trazo) = rotate(35f, pivot = Offset.Zero) {
+    forma(t, Path().apply {
+        moveTo(-0.06f * t.s, -0.04f * t.s)
+        cubicTo(-0.26f * t.s, 0.04f * t.s, -0.31f * t.s, 0.27f * t.s, -0.16f * t.s, 0.38f * t.s)
+        cubicTo(-0.04f * t.s, 0.48f * t.s, 0.16f * t.s, 0.43f * t.s, 0.23f * t.s, 0.31f * t.s)
+        cubicTo(0.32f * t.s, 0.15f * t.s, 0.15f * t.s, 0.02f * t.s, 0.06f * t.s, -0.04f * t.s)
+        close()
+    })
+    forma(t, poli(t, -0.055f, -0.42f, 0.055f, -0.42f, 0.055f, 0.09f, -0.055f, 0.09f))
+    forma(t, poli(t, -0.095f, -0.49f, 0.095f, -0.49f, 0.095f, -0.39f, -0.095f, -0.39f))
+    drawCircle(t.contorno, t.s * 0.067f, t.p(0f, 0.18f), style = t.lineaFina)
+    for (x in floatArrayOf(-0.034f, -0.011f, 0.011f, 0.034f)) {
+        drawLine(t.contorno, t.p(x, -0.45f), t.p(x, 0.32f), t.lineaFina.width * 0.65f)
+    }
+    drawLine(t.contorno, t.p(-0.085f, 0.32f), t.p(0.085f, 0.32f), t.linea.width, StrokeCap.Round)
 }
 
 /**

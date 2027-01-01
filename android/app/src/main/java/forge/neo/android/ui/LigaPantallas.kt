@@ -50,6 +50,7 @@ import forge.neo.NeoText
 import forge.neo.android.engine.LigaBridge
 import forge.neo.league.League
 import forge.neo.league.LeagueCraft
+import forge.neo.league.LeagueFinder
 import forge.neo.league.LeagueMarks
 import forge.neo.league.LeagueSeason
 import forge.neo.league.LeagueText
@@ -177,7 +178,7 @@ private fun Tabla(filas: List<LigaBridge.Fila>, libre: Boolean) {
 }
 
 @Composable
-private fun Numero(t: String, color: Color = Neo.Texto, ancho: Dp = 26.dp) {
+internal fun Numero(t: String, color: Color = Neo.Texto, ancho: Dp = 26.dp) {
     Text(t, color = color, style = NORMAL, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = Modifier.width(ancho))
 }
 
@@ -448,14 +449,25 @@ internal fun LigaMazos(mazos: List<LigaBridge.Mazo>, preguntar: (PreguntaDeConqu
 internal fun LigaSobres(f: LigaBridge.Foto, onVolver: () -> Unit) {
     var texto by rememberSaveable { mutableStateOf("") }
     val libre = !LigaBridge.ocupado
-    val vistas = remember(LigaBridge.expansiones, texto) {
-        LigaBridge.expansiones.filter { it.nombre.contains(texto.trim(), true) || it.codigo.equals(texto.trim(), true) }
+    // Las que se llaman asi, al momento; las que llevan esa carta en el sobre, al parar de escribir (decision 953).
+    val porNombre = remember(LigaBridge.expansiones, texto) {
+        LigaBridge.expansiones.filter { it.nombre.contains(texto.trim(), true) || it.codigo.contains(texto.trim(), true) }
+            .map { LigaBridge.EnSobre(it, "") }
     }
+    var halladas by remember(texto) { mutableStateOf<List<LigaBridge.EnSobre>?>(null) }
+    LaunchedEffect(LigaBridge.expansiones, texto) {
+        if (texto.isBlank()) return@LaunchedEffect
+        delay(250)
+        LigaBridge.buscarSobres(texto) { halladas = it }
+    }
+    val vistas = halladas ?: porNombre
     val lista: @Composable (Modifier) -> Unit = { m ->
         Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (LigaBridge.expansiones.size > 8) CampoDeTexto(texto, Modifier.fillMaxWidth(), marcador = NeoText.get("sealed.search")) { texto = it }
+            if (LigaBridge.expansiones.size > 1) CampoDeTexto(texto, Modifier.fillMaxWidth(), marcador = NeoText.get("league.packs.search")) { texto = it }
+            if (halladas?.isEmpty() == true) Text(NeoText.get("shop.find.none", texto.trim()), color = Neo.TextoSuave, style = NORMAL)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                items(vistas, key = { it.codigo }) { e ->
+                items(vistas, key = { it.expansion.codigo }) { x ->
+                    val e = x.expansion
                     val puesta = e.codigo == LigaBridge.expansion
                     val forma = RoundedCornerShape(8.dp)
                     Row(
@@ -464,7 +476,10 @@ internal fun LigaSobres(f: LigaBridge.Foto, onVolver: () -> Unit) {
                             .clickable { LigaBridge.expansion = e.codigo }.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(e.nombre, color = Neo.Texto, style = NORMAL, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.nombre, color = Neo.Texto, style = NORMAL)
+                            if (x.nota.isNotEmpty()) Text(x.nota, color = Neo.Valido, style = SUAVE)
+                        }
                         Text(e.codigo + "  \u00b7  " + e.anyo, color = Neo.TextoSuave, style = SUAVE)
                     }
                 }
@@ -530,7 +545,11 @@ internal fun LigaFabrica(onVolver: () -> Unit, preguntar: (PreguntaDeConquista) 
     var rareza by rememberSaveable { mutableIntStateOf(0) }
     var colores by rememberSaveable { mutableIntStateOf(0) }
     var faltan by rememberSaveable { mutableStateOf(false) }
-    var cuantas by remember(deshacer, texto, rareza, colores, faltan) { mutableIntStateOf(POR_TANDA) }
+    var tipo by rememberSaveable { mutableIntStateOf(0) }
+    var masFiltros by rememberSaveable { mutableStateOf(false) }
+    // 0 = cualquiera; si no, el coste mas uno.
+    var coste by rememberSaveable { mutableIntStateOf(0) }
+    var cuantas by remember(deshacer, texto, rareza, colores, tipo, coste, faltan) { mutableIntStateOf(POR_TANDA) }
     var vez by remember { mutableIntStateOf(0) }
     var elegida by remember(deshacer) { mutableStateOf<LigaBridge.Carta?>(null) }
     // Al deshacer se marcan varias, o todas las del filtro (decision 942).
@@ -540,9 +559,10 @@ internal fun LigaFabrica(onVolver: () -> Unit, preguntar: (PreguntaDeConquista) 
     var impresiones by remember(deshacer) { mutableStateOf(mapOf<String, LigaBridge.Carta>()) }
     var rotuloDeImpresion by remember(deshacer) { mutableStateOf<String?>(null) }
     val libre = !LigaBridge.ocupado
-    LaunchedEffect(deshacer, texto, rareza, colores, faltan, cuantas, vez) {
+    LaunchedEffect(deshacer, texto, rareza, colores, tipo, coste, faltan, cuantas, vez) {
         if (texto.isNotEmpty()) delay(250)
-        LigaBridge.buscarEnLaFabrica(deshacer, texto, RAREZAS[rareza], colores, faltan, cuantas) {
+        LigaBridge.buscarEnLaFabrica(deshacer, texto, RAREZAS[rareza], colores,
+            LeagueFinder.Kind.entries[tipo], coste - 1, faltan, cuantas) {
             // La que ya no te sobra se queda sin elegir; las demas, elegidas para otra igual.
             val x = LigaBridge.fabrica
             if (x != null && x.deshacer && elegida != null && elegida!!.c !in x.cuantas) elegida = null
@@ -562,6 +582,17 @@ internal fun LigaFabrica(onVolver: () -> Unit, preguntar: (PreguntaDeConquista) 
                     for (m in Mana.ORDEN) FiltroDeColor(m, colores and m != 0) { colores = colores xor m }
                 }
                 if (!deshacer) BotonPlano(NeoText.get("league.craft.missing"), resaltado = faltan) { faltan = !faltan }
+                // Recogidos: abiertos dejan una sola fila de cartas en un movil tumbado (decision 953).
+                BotonPlano(NeoText.get("deck.filters"), resaltado = masFiltros || tipo != 0 || coste != 0) { masFiltros = !masFiltros }
+                if (masFiltros) {
+                    Opciones(LeagueFinder.Kind.entries.map { NeoText.get(it.key) }, tipo) { tipo = it }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(NeoText.get("conquest.aether.cost"), color = Neo.TextoSuave, style = SUAVE)
+                        Opciones(listOf(NeoText.get("league.rarity.all")) + (0..LeagueFinder.TOP_COST).map {
+                            if (it == LeagueFinder.TOP_COST) "$it+" else "$it"
+                        }, coste) { coste = it }
+                    }
+                }
             }
         }
         val cartas = remember(f, impresiones) {
@@ -581,7 +612,7 @@ internal fun LigaFabrica(onVolver: () -> Unit, preguntar: (PreguntaDeConquista) 
         }
         val estado = rememberLazyGridState()
         // Otra busqueda empieza por arriba.
-        LaunchedEffect(deshacer, texto, rareza, colores, faltan) { estado.scrollToItem(0) }
+        LaunchedEffect(deshacer, texto, rareza, colores, tipo, coste, faltan) { estado.scrollToItem(0) }
         MasAlLlegar(estado, cartas.size, f?.total ?: 0) { cuantas = cartas.size + POR_TANDA }
         if (f != null && cartas.isEmpty()) Vacio("\u2014", Modifier.weight(1f))
         else RejillaDeCartas(

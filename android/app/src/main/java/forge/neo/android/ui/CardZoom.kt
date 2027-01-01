@@ -115,6 +115,11 @@ object Zoom {
     var enganchadas by mutableStateOf<List<CardBrief>>(emptyList())
         private set
 
+    /** Con las que ha mutado, sin la de arriba, que es la que se ve (decision 954). */
+    var mutadas by mutableStateOf<List<CardBrief>>(emptyList())
+        private set
+    private var mutadasDe: ((Int) -> List<CardBrief>)? = null
+
     /**
      * LO ENGANCHADO QUE EL MOTOR TE ESTA PIDIENDO ELEGIR (decision 338): una
      * entrada por cada una de [enganchadas], con su id si se puede elegir ahora
@@ -291,6 +296,18 @@ object Zoom {
         cantidad = cantidadEn(indice)
     }
 
+    /**
+     * TOCAR EL ARTISTA (decision 958): solo quien puede ensenyar sus cartas, la
+     * enciclopedia.  En una partida el nombre se lee y ya: tocarlo sacaria de
+     * la mesa.  Cierra la ampliacion antes.
+     */
+    var alTocarArtista by mutableStateOf<((String) -> Unit)?>(null)
+        private set
+
+    fun conArtista(hacer: (String) -> Unit) {
+        alTocarArtista = hacer
+    }
+
     /** Mas botones, al lado de [accion]: el foil y el banquillo del editor (decisiones 246 y 249). */
     var accionesExtra by mutableStateOf<List<Pair<String, () -> Unit>>>(emptyList())
         private set
@@ -314,11 +331,14 @@ object Zoom {
         conAccion: Pair<String, () -> Unit>? = null,
         elegibles: List<Int?> = emptyList(),
         conContadores: List<Contador> = emptyList(),
+        conMutadas: List<CardBrief> = emptyList(),
     ) {
         if (!ampliable(c)) return
         forge.neo.android.engine.Tutorial.gesto(forge.neo.tutorial.Gesture.ZOOM_CARD)
         carta = c
         enganchadas = conEncima
+        mutadas = conMutadas
+        mutadasDe = null
         elegiblesEncima = elegibles
         elegiblesDe = null
         estado = comoEsta
@@ -328,6 +348,7 @@ object Zoom {
         accionesExtra = emptyList()
         accionExtraDe = null
         interruptor = null
+        alTocarArtista = null
         interruptorDe = null
         interruptores = emptyList()
         interruptoresDe = null
@@ -363,6 +384,8 @@ object Zoom {
         forge.neo.android.engine.Tutorial.gesto(forge.neo.tutorial.Gesture.ZOOM_CARD)
         carta = c
         enganchadas = emptyList()
+        mutadas = emptyList()
+        mutadasDe = null
         elegiblesEncima = emptyList()
         elegiblesDe = null
         estado = ""
@@ -371,6 +394,7 @@ object Zoom {
         accionDe = accionPara
         accion = seguro("accion") { accionPara?.invoke(en) }
         interruptor = null
+        alTocarArtista = null
         interruptorDe = null
         interruptores = emptyList()
         interruptoresDe = null
@@ -404,6 +428,7 @@ object Zoom {
         estadoPara: (Int) -> String,
         elegiblesPara: ((Int) -> List<Int?>)? = null,
         contadoresPara: ((Int) -> List<Contador>)? = null,
+        mutadasPara: ((Int) -> List<CardBrief>)? = null,
     ) {
         val c = lista.getOrNull(en) ?: return
         if (!ampliable(c)) return
@@ -416,6 +441,8 @@ object Zoom {
         estado = estadoPara(en)
         contadoresDe = contadoresPara
         contadores = contadoresPara?.invoke(en).orEmpty()
+        mutadasDe = mutadasPara
+        mutadas = mutadasPara?.invoke(en).orEmpty()
     }
 
     /**
@@ -441,6 +468,7 @@ object Zoom {
         elegiblesEncima = seguro("elegibles") { elegiblesDe?.invoke(nuevo) }.orEmpty()
         estado = seguro("estado") { estadoDe?.invoke(nuevo) }.orEmpty()
         contadores = seguro("contadores") { contadoresDe?.invoke(nuevo) }.orEmpty()
+        mutadas = seguro("mutadas") { mutadasDe?.invoke(nuevo) }.orEmpty()
         cantidad = cantidadEn(nuevo)
         masMenos = seguro("masMenos") { masMenosDe?.invoke(nuevo) }
     }
@@ -485,6 +513,8 @@ object Zoom {
         }
         carta = null
         enganchadas = emptyList()
+        mutadas = emptyList()
+        mutadasDe = null
         elegiblesEncima = emptyList()
         elegiblesDe = null
         estado = ""
@@ -492,6 +522,7 @@ object Zoom {
         accionesExtra = emptyList()
         accionExtraDe = null
         interruptor = null
+        alTocarArtista = null
         interruptorDe = null
         interruptores = emptyList()
         interruptoresDe = null
@@ -1198,6 +1229,29 @@ private fun MarcaDeCopias(n: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** Quien ilustro esta impresion.  Se toca donde lleva a sus cartas ([Zoom.alTocarArtista]). */
+@Composable
+private fun Ilustrador(
+    edicion: forge.neo.card.PrintingLabel,
+    alinear: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Start,
+) {
+    val artista = edicion.artist ?: return
+    val tocar = Zoom.alTocarArtista
+    Text(
+        forge.neo.NeoText.get("zoom.artist", artista),
+        color = if (tocar != null) Neo.Acento else Neo.TextoSuave,
+        style = TextStyle(fontSize = 12.sp),
+        textAlign = alinear,
+        modifier = if (tocar == null) Modifier else Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .clickable {
+                Zoom.cerrar()
+                tocar(artista)
+            }
+            .padding(vertical = 8.dp),
+    )
+}
+
 /** Lo menos que mide el panel de texto al lado de la carta ampliada. */
 private val PANEL_MINIMO = 240.dp
 
@@ -1267,6 +1321,7 @@ private fun LoQueLlevaEncima(
                         color = Neo.TextoSuave,
                         style = TextStyle(fontSize = 12.sp),
                     )
+                    Ilustrador(edicion)
                 }
             }
         } else
@@ -1303,6 +1358,7 @@ private fun LoQueLlevaEncima(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                     }
+                    Ilustrador(edicion, androidx.compose.ui.text.style.TextAlign.End)
                 }
             }
         }
@@ -1452,6 +1508,17 @@ private fun LoQueLlevaEncima(
             }
         }
 
+        if (Zoom.mutadas.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                forge.neo.NeoText.get("zoom.mutated").uppercase() + " (" + Zoom.mutadas.size + ")",
+                color = Neo.Aviso,
+                style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+            )
+            Spacer(Modifier.height(8.dp))
+            for (m in Zoom.mutadas) Row(Modifier.padding(vertical = 5.dp)) { CartaConSuTexto(m) }
+        }
+
         if (enganchadas.isEmpty()) return@Column
 
         if (estado.isNotBlank()) Spacer(Modifier.height(16.dp))
@@ -1490,24 +1557,30 @@ private fun LoQueLlevaEncima(
                         .padding(3.dp)
                 },
             ) {
-                CardFace(e, Modifier.width(58.dp), esquina = 5.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        e.nombre,
-                        color = Neo.Texto,
-                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                    )
-                    if (e.texto.isNotBlank()) {
-                        Spacer(Modifier.height(3.dp))
-                        TextoConMana(
-                            e.texto.replace(SALTO_ESCAPADO, "\n").trim(),
-                            color = Neo.TextoSuave,
-                            style = TextStyle(fontSize = 11.sp, lineHeight = 15.sp),
-                        )
-                    }
-                }
+                CartaConSuTexto(e)
             }
+        }
+    }
+}
+
+/** Una carta enganchada o mutada: su cara pequenya y lo que hace. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.CartaConSuTexto(e: CardBrief) {
+    CardFace(e, Modifier.width(58.dp), esquina = 5.dp)
+    Spacer(Modifier.width(10.dp))
+    Column(Modifier.weight(1f)) {
+        Text(
+            e.nombre,
+            color = Neo.Texto,
+            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+        )
+        if (e.texto.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            TextoConMana(
+                e.texto.replace(SALTO_ESCAPADO, "\n").trim(),
+                color = Neo.TextoSuave,
+                style = TextStyle(fontSize = 11.sp, lineHeight = 15.sp),
+            )
         }
     }
 }

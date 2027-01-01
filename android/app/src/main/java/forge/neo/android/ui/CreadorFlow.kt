@@ -424,17 +424,17 @@ private fun Efecto(c: CustomCard, i: Int) {
             Box(Modifier.weight(1f)) {
                 FilaQueSalta {
                     if (!c.isSpell) Elegir(CardPower.whenFor(false, c.isCreature), p.`when`, { it.label() }) {
-                        poner(CardForm.fix(it, p.what, p.number, p.arg, p.mana, p.tap), true)
+                        poner(CardForm.fix(it, p.what, p.number, p.arg, p.mana, p.tap, p.may), true)
                     }
                     Elegir(CardForm.choices(c, p.`when`), p.what, { it.label() }) {
-                        poner(CardForm.fix(p.`when`, it, p.number, p.arg, p.mana, p.tap), true)
+                        poner(CardForm.fix(p.`when`, it, p.number, p.arg, p.mana, p.tap, p.may), true)
                     }
                     if (p.what.hasNumber) Numero(p.number) { n ->
                         val a = c.powers[i]
-                        poner(CardPower(a.`when`, a.what, n, a.arg, a.mana, a.tap), false)
+                        poner(CardPower(a.`when`, a.what, n, a.arg, a.mana, a.tap, a.may), false)
                     }
                     if (CardForm.args(p.what).isNotEmpty()) Elegir(CardForm.args(p.what), p.arg, { CardForm.argName(p.what, it) }) {
-                        poner(CardPower(p.`when`, p.what, p.number, it, p.mana, p.tap), true)
+                        poner(CardPower(p.`when`, p.what, p.number, it, p.mana, p.tap, p.may), true)
                     }
                 }
             }
@@ -454,6 +454,12 @@ private fun Efecto(c: CustomCard, i: Int) {
             }) {
                 val a = c.powers[i]
                 c.powers[i] = CardPower(a.`when`, a.what, a.number, a.arg, it, a.tap)
+            }
+        } else if (p.`when`.isTrigger) {
+            // "Puedes...": decir que no al disparo (decision 955).
+            Opcion(NeoText.get("custom.power.may"), { c.powers[i].may }) {
+                val a = c.powers[i]
+                poner(CardPower(a.`when`, a.what, a.number, a.arg, a.mana, a.tap, !a.may), false)
             }
         }
     }

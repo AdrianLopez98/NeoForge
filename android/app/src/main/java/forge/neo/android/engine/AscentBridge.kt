@@ -408,12 +408,21 @@ object AscentBridge {
         }
     }
 
-    /** Solo desde el hilo del motor. */
-    private fun usarComandantesDe(p: forge.neo.ascent.AscentPool) {
-        if (comandantes.isEmpty() || comandantesDe != p) {
-            comandantes = runCatching { AscentSeedDeck.commanderPool(p) }.getOrDefault(emptyList())
+    /** Los de [comandantesDe], sin las cartas creadas. */
+    private var deFabrica: List<PaperCard> = emptyList()
+
+    /**
+     * Solo desde el hilo del motor.
+     *
+     * @param conMias la Quest, no Ascenso: con «que salgan en todos lados», tus leyendas creadas
+     *   delante (`CustomEverywhere.withCommanders`, por el jar; decision 952)
+     */
+    private fun usarComandantesDe(p: forge.neo.ascent.AscentPool, conMias: Boolean = false) {
+        if (deFabrica.isEmpty() || comandantesDe != p) {
+            deFabrica = runCatching { AscentSeedDeck.commanderPool(p) }.getOrDefault(emptyList())
             comandantesDe = p
         }
+        comandantes = if (conMias) forge.neo.custom.CustomEverywhere.withCommanders(deFabrica) else deFabrica
     }
 
     /**
@@ -521,7 +530,7 @@ object AscentBridge {
         onListo: (Pair<Int, CardBrief>?) -> Unit,
     ) {
         NeoThreads.onEngine {
-            usarComandantesDe(otroPozo ?: if (conPozo) pozo else forge.neo.ascent.AscentPool.ALL)
+            usarComandantesDe(otroPozo ?: if (conPozo) pozo else forge.neo.ascent.AscentPool.ALL, conMias = otroPozo != null)
             // Con filtros de color en la run, uno de los que dejan (decision 669).
             val deColor = indicesDeColor()
             val par = if (deColor != null) {
@@ -549,7 +558,7 @@ object AscentBridge {
         minColores: Int = 0,
         maxColores: Int = 5,
     ): List<Int> {
-        usarComandantesDe(otroPozo ?: if (conPozo) pozo else forge.neo.ascent.AscentPool.ALL)
+        usarComandantesDe(otroPozo ?: if (conPozo) pozo else forge.neo.ascent.AscentPool.ALL, conMias = otroPozo != null)
         // Los filtros de color de la pantalla (decisiones 669 y 670, Ascenso y
         // Quest): de ahi saca el azar.  Cada busqueda los pone, asi que valen
         // los de la pantalla que esta abierta.
@@ -618,7 +627,7 @@ object AscentBridge {
     /** Cuantos favoritos deja el pozo de la run puesto (o el de la Quest nueva, [otroPozo]). */
     fun cuantosFavoritos(otroPozo: forge.neo.ascent.AscentPool? = null, onListo: (Int) -> Unit) {
         NeoThreads.onEngine {
-            usarComandantesDe(otroPozo ?: pozo)
+            usarComandantesDe(otroPozo ?: pozo, conMias = otroPozo != null)
             val n = runCatching { forge.neo.ascent.AscentFavorites.only(comandantes).size }.getOrDefault(0)
             NeoThreads.runLater { onListo(n) }
         }

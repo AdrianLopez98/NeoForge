@@ -860,6 +860,8 @@ data class CardOnTable(
      * criatura tuya tambien se ve donde toca.
      */
     val enganchadas: List<CardOnTable> = emptyList(),
+    /** Con las que ha mutado, sin la de arriba (`MutatePile`, del jar; decision 954).  Solo salen al ampliarla. */
+    val mutadas: List<CardOnTable> = emptyList(),
     /**
      * Los contadores que lleva encima, ya abreviados y con su color.
      *

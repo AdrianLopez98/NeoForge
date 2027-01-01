@@ -373,6 +373,13 @@ fun AjustesScreen(
                     porDefecto = false,
                     onCambio = tocado,
                 )
+                Interruptor(
+                    titulo = forge.neo.NeoText.get("settings.hotSeatCurtain"),
+                    explicacion = forge.neo.NeoText.get("settings.hotSeatCurtain.note"),
+                    clave = forge.neo.NeoSettings.HOT_SEAT_CURTAIN,
+                    porDefecto = true,
+                    onCambio = tocado,
+                )
                 // EL MODO DESARROLLADOR (decision 684): el mismo ajuste que el escritorio.
                 Interruptor(
                     titulo = forge.neo.NeoText.get("settings.devMode"),

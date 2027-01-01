@@ -43,6 +43,8 @@ object LibraryBridge {
         /** Las partidas de Quest guardadas.  Vacio = no hay filtro de coleccion. */
         val quests: List<String>,
         val questActual: String?,
+        /** Los ilustradores, de la A a la Z (decision 958). */
+        val artistas: List<String> = emptyList(),
     )
 
     data class Edicion(val codigo: String, val nombre: String, val fecha: String, val cartas: Int)
@@ -62,6 +64,8 @@ object LibraryBridge {
         val costes: Set<Int> = emptySet(),
         val edicion: String? = null,
         val formato: String? = null,
+        /** Uno de [Arranque.artistas]. */
+        val artista: String? = null,
         val orden: CardLibrary.Sort = CardLibrary.Sort.NAME,
         val propiedad: CardLibrary.Ownership = CardLibrary.Ownership.ALL,
         val quest: String? = null,
@@ -84,6 +88,8 @@ object LibraryBridge {
     private var coleccion: Set<String>? = null
     /** La expansion de la ultima busqueda: con una elegida, solo vale un arte suyo. */
     private var edicionActual: String? = null
+    private var artistaActual: String? = null
+    private var textoActual: String = ""
 
     /**
      * EL ARTE ELEGIDO para cada carta (nombre en minusculas), con "Ver sus
@@ -117,6 +123,7 @@ object LibraryBridge {
                 formatos = formatos,
                 quests = quests,
                 questActual = actual?.takeIf { it in quests } ?: quests.firstOrNull(),
+                artistas = lib.artists(),
             )
             NeoThreads.runLater { onListo(arranque) }
         }
@@ -146,6 +153,9 @@ object LibraryBridge {
             q.extra = if (c.filtrosFinos) fino(c) else null
             q.setCode = c.edicion
             edicionActual = c.edicion
+            q.artist = c.artista
+            artistaActual = c.artista
+            textoActual = c.texto
             q.format = c.formato?.let { runCatching { FModel.getFormats().getFormat(it) }.getOrNull() }
             q.sort = c.orden
             q.ownership = c.propiedad
@@ -183,8 +193,7 @@ object LibraryBridge {
     /** La impresion que se ensenya: la elegida, si hay y cabe en el filtro. */
     private fun visible(c: PaperCard): PaperCard {
         val arte = artes[clave(c)] ?: return c
-        val ed = edicionActual
-        return if (ed == null || ed == arte.edition) arte else c
+        return if (CardLibrary.artFits(arte, edicionActual, artistaActual, textoActual)) arte else c
     }
 
     /**
@@ -275,6 +284,14 @@ object LibraryBridge {
         coleccionDe = quest
         coleccion = nombres
         return nombres
+    }
+
+    /** El nombre de la lista para lo que pone en una carta ("A & B": el primero), o null. */
+    fun artistaDeLaLista(credito: String, onListo: (String?) -> Unit) {
+        NeoThreads.onEngine {
+            val nombre = CardLibrary.creditIn(CardLibrary.get(), credito)
+            NeoThreads.runLater { onListo(nombre) }
+        }
     }
 
     /** Al salir: 33.000 referencias no tienen por que quedarse vivas. */
