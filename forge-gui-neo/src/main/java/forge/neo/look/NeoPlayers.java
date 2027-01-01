@@ -67,6 +67,11 @@ public final class NeoPlayers {
         return ai(index, aiProfile, nameInGame(index, deck));
     }
 
+    /** Mode-local alias; retains the normal AI profile, sleeve and avatar configuration. */
+    public static LobbyPlayer namedAi(final int index, final String aiProfile, final String name) {
+        return ai(index,aiProfile,name);
+    }
+
     private static LobbyPlayer ai(final int index, final String aiProfile, final String name) {
         final String profile = RivalSetup.resolve(aiProfile, index, RANDOM);
         // La cara: si es de la hoja de Forge, su numero va al motor (y la ve

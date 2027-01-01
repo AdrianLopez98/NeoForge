@@ -84,6 +84,9 @@ public final class NeoGame {
          * modos no la miran.
          */
         public forge.game.GameView lastGame;
+        /** Real game outcomes in play order: 0/1 are seat indices, -1 is a draw. */
+        public java.util.List<Integer> gameWinners = java.util.List.of();
+        public boolean luteMatchForfeited;
         /** Lo que has hecho en la mesa en todo el partido, o null. Lo piden las misiones de la Liga. */
         public GameStats.Totals totals;
         /** Cuantas partidas ha ganado cada uno, por su nombre. */
@@ -275,6 +278,7 @@ public final class NeoGame {
     public interface Seating {
         /** Las variantes de la partida. Van a las reglas Y a {@code forVariants}. */
         EnumSet<GameType> variants();
+        default int minimumMainCards() { return 0; }
 
         /**
          * El {@code GameType} de las reglas, o null para el del formato. El
@@ -303,6 +307,10 @@ public final class NeoGame {
 
         /** El asiento del humano, con su mazo. */
         RegisteredPlayer human(Deck deck, int seats);
+        /** Optional mode-specific rules after applying the normal preferences. */
+        default void configureRules(final GameRules rules) {
+        }
+
 
         /** El asiento del rival numero {@code i}, con el mazo que le toque. */
         RegisteredPlayer opponent(int i, Deck deck, int seats);
@@ -420,6 +428,7 @@ public final class NeoGame {
         final NeoMatchUI gui = new NeoMatchUI(mode, verbose);
         gui.setAutoPayMana(autoPayMana);
         gui.setEnding(ending);
+        if(seating!=null) gui.setCustomMinimumMainCards(seating.minimumMainCards());
         gui.setStatsContext(forge.neo.stats.StatsMode.of(seating, ending == null ? null : ending.name(), format), format, deck);
         // Solo comprobadores: la interfaz de la partida, para hacer de jugador.
         final java.util.function.Consumer<NeoMatchUI> forTest = onUiForTest;
@@ -513,7 +522,12 @@ public final class NeoGame {
                 : devOppRelics > 0 ? () -> riggedOppRelics(match.getGame())
                 : devMyRelics != null ? () -> riggedMyRelics(match.getGame())
                 : devRig != null ? () -> riggedCards(match.getGame()) : null;
-        match.setStartGameHook(SafeAi.hook(match, rig));
+        final List<Integer> luteGameIds = new ArrayList<>();
+        final Runnable safeRig = SafeAi.hook(match, rig);
+        match.setStartGameHook(ending != NeoMatchUI.Ending.LUTE ? safeRig : () -> {
+            luteGameIds.add(match.getGame().getId());
+            safeRig.run();
+        });
 
         // Normalmente una sola partida (gamesPerMatch=1): para validar nos
         // sobra y tarda un tercio, y en Commander no hay banquillo con el que
@@ -560,6 +574,9 @@ public final class NeoGame {
         // en Ajustes no habria hecho NADA — la preferencia se habria escrito en
         // FModel.getPreferences() y nadie la habria vuelto a mirar.
         applyNeoRules(rules);
+        if (seating != null) {
+            seating.configureRules(rules);
+        }
 
         if (mode == NeoMatchUI.Mode.OBSERVE) {
             // Abajo, el asiento que juega TU mazo: el ultimo que lo recibe (los
@@ -649,6 +666,22 @@ public final class NeoGame {
         out.youConceded = conceded;
         out.youWon = youWon;
         out.lastGame = lastGame;
+        out.luteMatchForfeited = gui.luteMatchForfeited();
+        if (ending == NeoMatchUI.Ending.LUTE && completed) {
+            List<Integer> winners = new ArrayList<>();
+            if (lastGame != null && !luteGameIds.contains(lastGame.getId())) luteGameIds.add(lastGame.getId());
+            for (int id : luteGameIds) {
+                final var outcome = match.getMatch().getOutcomeById(id);
+                if (outcome == null) continue;
+                int seat = players.indexOf(outcome.getWinningPlayer());
+                if (seat < 0 && !outcome.isDraw()) {
+                    winners.clear();
+                    break;
+                }
+                winners.add(seat);
+            }
+            out.gameWinners = List.copyOf(winners);
+        }
         out.totals = totals;
         if (match.getMatch() != null) {
             for (final RegisteredPlayer p : players) {

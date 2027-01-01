@@ -68,6 +68,7 @@ public final class ModeArt {
         OTHER_FORMATS(C, new Color[] {W, B}),
         DRAFT(G, new Color[] {R, G}),
         SEALED(R, new Color[] {R}),
+        LUTE(GOLD, new Color[] {W, G}),
         BRAWL(W, new Color[] {W, U}),
         OATHBREAKER(R, new Color[] {U, R}),
         ONLINE(U, new Color[] {U, R}),
@@ -131,6 +132,7 @@ public final class ModeArt {
             case OTHER_FORMATS -> decks(t);
             case DRAFT -> fan(t);
             case SEALED -> pack(t);
+            case LUTE -> lute(t);
             case BRAWL -> shield(t);
             case OATHBREAKER -> staff(t);
             case ONLINE -> network(t);
@@ -264,6 +266,26 @@ public final class ModeArt {
         t.g.translate(-px * t.s, -py * t.s);
         body.run();
         t.g.restore();
+    }
+
+    /** Original LUTE mark: a pear-shaped lute with a short bent pegbox. */
+    private static void lute(final Pen t) {
+        rotated(t, 35, 0, 0, () -> {
+            t.g.beginPath();
+            t.g.moveTo(-0.06*t.s, -0.04*t.s);
+            t.g.bezierCurveTo(-0.26*t.s, 0.04*t.s, -0.31*t.s, 0.27*t.s, -0.16*t.s, 0.38*t.s);
+            t.g.bezierCurveTo(-0.04*t.s, 0.48*t.s, 0.16*t.s, 0.43*t.s, 0.23*t.s, 0.31*t.s);
+            t.g.bezierCurveTo(0.32*t.s, 0.15*t.s, 0.15*t.s, 0.02*t.s, 0.06*t.s, -0.04*t.s);
+            t.g.closePath();
+            shape(t);
+            roundRect(t, -0.055, -0.42, 0.055, 0.09, 0.018);
+            roundRect(t, -0.095, -0.49, 0.095, -0.39, 0.015);
+            ring(t, t.outline, 0.067*t.s, 0, 0.18, t.thin);
+            for (double x : new double[] {-0.034, -0.011, 0.011, 0.034}) {
+                line(t, t.outline, x, -0.45, x, 0.32, t.thin*0.65);
+            }
+            line(t, t.outline, -0.085, 0.32, 0.085, 0.32, t.line);
+        });
     }
 
     /** La chispa de cuatro puntas. */

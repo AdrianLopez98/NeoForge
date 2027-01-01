@@ -42,6 +42,10 @@ public class MainMenu extends BorderPane {
 
         void sealed();
 
+        default boolean luteEnabled() { return false; }
+        default boolean luteActive() { return false; }
+        default void lute() {}
+
         void tournament();
 
         /** Ascenso: el roguelike. */
@@ -286,6 +290,12 @@ public class MainMenu extends BorderPane {
                 NeoText.get("menu.sealed.desc"),
                 sealedNote(), true, actions::sealed));
 
+        if (actions.luteEnabled()) {
+            tile("lute", modeCard(ModeArt.Mode.LUTE, "L.U.T.E.",
+                    NeoText.get("lute.customSealedBuildRandomizedPoolsBattleAnd"),
+                    actions.luteActive() ? NeoText.get("lute.continuePractice") : NeoText.get("lute.createACardPool"), true, actions::lute));
+        }
+
         // Brawl y Oathbreaker, DESPUES de aventura y torneo: se juegan menos
         // (decision del autor, misma fecha).
         tile("brawl", formatTile(NeoFormat.BRAWL, actions));
@@ -493,6 +503,7 @@ public class MainMenu extends BorderPane {
 
     private void tile(final String id, final Region tile) {
         tiles.put(id, tile);
+        if ("lute".equals(id)) tile.setId("lute-menu-tile");
         // Ordenando, la casilla NO entra en su modo, venga el clic de donde venga.
         // La capa de encima se comia los clics, pero las flechas y Ocultar
         // reordenan la rejilla al soltar, y el clic que llega justo despues caia

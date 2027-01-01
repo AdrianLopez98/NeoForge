@@ -142,6 +142,12 @@ public interface DeckContext {
         return false;
     }
 
+    /** Opt-in visual review tools for tournament contexts. Other modes keep their existing layout. */
+    default boolean visualReviewTools() { return false; }
+
+    /** Effective minimum for completing a deck; custom modes may increase it. */
+    default int minimumMainCards() { return deckFormat().getMainRange().getMinimum(); }
+
     default String conformanceProblem(Deck deck) {
         final String base = deckFormat().getDeckConformanceProblem(deck);
         if (base != null) {

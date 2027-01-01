@@ -1923,7 +1923,7 @@ public final class DeckEditor {
 
     /** Las cartas que tiene que tener el principal para ser legal (el minimo). */
     public int mainTarget() {
-        int min = deckFormat().getMainRange().getMinimum();
+        int min = format.minimumMainCards();
         // Dos comandantes = 98 (DeckFormat.getDeckConformanceProblem).
         if (usesCommander() && !usesSignatureSpell() && commanders().size() == 2) {
             min--;

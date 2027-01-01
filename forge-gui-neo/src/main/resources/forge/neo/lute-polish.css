@@ -1,0 +1,34 @@
+/* L.U.T.E. setup-only, isolated presentation rules. */
+#lute-setup .lute-setup-choice,
+#lute-setup .lute-ante-mode-button {
+    -fx-padding: 6 10;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-border-color: #43515f;
+    -fx-background-color: #202833;
+    -fx-text-fill: -neo-text;
+    -fx-graphic-text-gap: 0;
+}
+#lute-setup .lute-setup-choice:selected {
+    -fx-background-color: #6cbfde;
+    -fx-text-fill: #101318;
+    -fx-border-color: #8dd9f3;
+    -fx-font-weight: bold;
+}
+#lute-setup .lute-setup-choice > .radio,
+#lute-setup .lute-setup-choice > .radio > .dot {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+#lute-setup .lute-ante-mode-button:selected {
+    -fx-background-color: #695337;
+    -fx-border-color: #caa66c;
+    -fx-text-fill: #fff3dd;
+    -fx-font-weight: bold;
+}
+#lute-setup .lute-setup-choice:focused,
+#lute-setup .lute-ante-mode-button:focused { -fx-border-color: #99dff9; }
+#lute-setup .lute-reward-card { -fx-background-color: #171e27; -fx-border-color: #3b4245; -fx-background-radius: 7; -fx-border-radius: 7; -fx-padding: 12; }
+#lute-setup .lute-reward-heading { -fx-font-size: 1.2em; -fx-font-weight: bold; }
+#lute-setup .lute-reward-summary { -fx-background-color: #111923; -fx-background-radius: 5; -fx-padding: 8 10; -fx-text-fill: #75c7e8; -fx-font-weight: bold; }

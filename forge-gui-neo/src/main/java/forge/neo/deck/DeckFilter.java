@@ -86,4 +86,29 @@ public final class DeckFilter {
                 CardText.nameOf(card).toLowerCase(Locale.ROOT),
                 card.getName().toLowerCase(Locale.ROOT), type);
     }
+
+    /** Full-text visual review search, including the English and localized
+     * rules text of every face. The builder's existing filters stay unchanged. */
+    public static boolean matchesReview(final PaperCard card, final String text) {
+        if(card==null)return false;
+        if(text==null||text.isBlank())return true;
+        var types=new java.util.ArrayList<String>();
+        var fields=new java.util.ArrayList<String>();
+        types.add(lower(CardText.typeOf(card)));
+        fields.add(lower(CardText.nameOf(card)));
+        fields.add(lower(card.getName()));
+        fields.add(lower(card.getRules().getOracleText()));
+        for(var face:card.getRules().getAllFaces()){
+            types.add(lower(face.getType().toString()));
+            types.add(lower(forge.util.CardTranslation.getTranslatedType(face.getName(),face.getType().toString())));
+            fields.add(lower(face.getName()));
+            fields.add(lower(forge.util.CardTranslation.getTranslatedName(face.getName())));
+            fields.add(lower(face.getOracleText()));
+            fields.add(lower(forge.util.CardTranslation.getTranslatedOracle(face.getName())));
+        }
+        fields.addAll(types);
+        return SearchTerms.matchesTyped(text,types.toArray(new String[0]),fields.toArray(new String[0]));
+    }
+
+    private static String lower(String text){return text==null?"":text.toLowerCase(Locale.ROOT);}
 }

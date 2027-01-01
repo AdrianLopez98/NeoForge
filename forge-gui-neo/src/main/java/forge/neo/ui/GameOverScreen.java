@@ -217,7 +217,8 @@ public class GameOverScreen extends VBox {
             // del nodo y al mapa — salvo que ahi se acabe de perder la run, y
             // entonces lo honesto es lo que de verdad pasa: al menu.
             final boolean single = ending != NeoMatchUI.Ending.NORMAL;
-            final Button quit = new Button(NeoText.get(labelFor(ending, won)));
+            final Button quit = new Button(ending == NeoMatchUI.Ending.LUTE
+                    ? NeoText.get("lute.returnToLUTE") : NeoText.get(labelFor(ending, won)));
             quit.getStyleClass().add(single ? "btn-primary" : "btn-secondary");
             quit.setOnAction(e -> onDecision.accept(NextGameDecision.QUIT));
             buttons.getChildren().add(quit);

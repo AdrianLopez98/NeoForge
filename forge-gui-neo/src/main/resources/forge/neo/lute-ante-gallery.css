@@ -1,0 +1,41 @@
+/* Local to L.U.T.E. Ante's rarity gallery. Keep the stock theme intact. */
+#lute-ante-choice .lute-ante-section > .title {
+    -fx-background-color: #1B212A;
+    -fx-background-radius: 6 6 0 0;
+    -fx-border-color: #34404A;
+    -fx-border-radius: 6 6 0 0;
+    -fx-padding: 7 10 7 10;
+}
+#lute-ante-choice .lute-ante-section:collapsed > .title {
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+}
+#lute-ante-choice .lute-ante-section > .title > .arrow-button > .arrow {
+    -fx-background-color: #B4C0CB;
+}
+#lute-ante-choice .lute-ante-section > .content {
+    -fx-background-color: #12161C;
+    -fx-border-color: #34404A;
+    -fx-border-width: 0 1 1 1;
+    -fx-border-radius: 0 0 6 6;
+    -fx-background-radius: 0 0 6 6;
+    -fx-padding: 0;
+}
+#lute-ante-choice .lute-ante-card-grid {
+    -fx-background-color: #12161C;
+}
+#lute-ante-choice .lute-ante-card-grid .lute-trade-tile .label {
+    -fx-text-fill: #E6EBF2;
+}
+#lute-ante-choice .lute-ante-card-grid .lute-trade-tile .caption {
+    -fx-text-fill: #A9B6C3;
+}
+#lute-ante-choice .lute-trade-tile {
+    -fx-padding: 4;
+    -fx-border-color: transparent;
+    -fx-border-radius: 5;
+}
+#lute-ante-choice .lute-ante-pickable:hover,
+#lute-ante-choice .lute-ante-pickable:focused {
+    -fx-border-color: #85B9D6;
+}

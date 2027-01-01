@@ -50,6 +50,9 @@ public class DeckStackView extends ScrollPane {
      * (reportado, 24-09-2026). Se recuerda entre sesiones.
      */
     private double zoom;
+    private boolean autoReviewScale;
+    private javafx.scene.control.ComboBox<String> reviewScale;
+    private boolean syncingScale;
     private static final String ZOOM_KEY = "deck.visual.zoom";
     private final String zoomKey;
     private static final double ZOOM_MIN = 0.5;
@@ -99,6 +102,9 @@ public class DeckStackView extends ScrollPane {
     private static final String GROUP_KEY = "deck.visual.group";
     private final javafx.scene.control.TextField search = new javafx.scene.control.TextField();
     private final List<javafx.scene.control.Button> groupButtons = new ArrayList<>();
+    private boolean splitCurve;
+    private javafx.scene.control.Button curveButton;
+    private static final String SPLIT_CURVE_KEY = "deck.visual.creatureCurve";
 
     private final HBox columns = new HBox(16);
 
@@ -123,7 +129,7 @@ public class DeckStackView extends ScrollPane {
                          final CardActions actions, final boolean compact) {
         this.editor = editor;
         this.compact = compact;
-        this.zoomKey = compact ? "deck.columns.zoom" : ZOOM_KEY;
+        this.zoomKey = compact ? "deck.columns.zoom" : editor.getFormat().visualReviewTools() ? "lute.deck.visual.zoom" : ZOOM_KEY;
         // Mas pequenya que en la mesa: aqui lo que importa es cuantas caben,
         // y el nombre se sigue leyendo.
         //
@@ -154,7 +160,7 @@ public class DeckStackView extends ScrollPane {
         // click vuelve al tamanyo de siempre (principio 7: una salida que no
         // haya que adivinar).
         zoomHint.getStyleClass().add("home-subtitle");
-        zoomHint.setOnMouseClicked(e -> setZoom(1, Double.NaN));
+        zoomHint.setOnMouseClicked(e -> {autoReviewScale=false;setZoom(1, Double.NaN);updateScaleChoice();});
         // Agrupar por y buscar, a la izquierda; el zoom, a la derecha.
         try {
             group = DeckEditor.Group.valueOf(NeoSettings.get(GROUP_KEY, DeckEditor.Group.TYPE.name()));
@@ -164,6 +170,7 @@ public class DeckStackView extends ScrollPane {
         if (group == DeckEditor.Group.NONE) {
             group = DeckEditor.Group.TYPE;
         }
+        splitCurve = !compact && NeoSettings.getBool(SPLIT_CURVE_KEY,false);
         final Label groupCaption = new Label(NeoText.get("deck.visual.groupBy"));
         groupCaption.getStyleClass().add("caption");
         groupCaption.setMinWidth(Region.USE_PREF_SIZE);
@@ -178,6 +185,8 @@ public class DeckStackView extends ScrollPane {
             b.setUserData(g);
             b.setOnAction(e -> {
                 group = g;
+                splitCurve = false;
+                if(!compact) NeoSettings.setBool(SPLIT_CURVE_KEY,false);
                 NeoSettings.set(GROUP_KEY, g.name());
                 NeoSettings.save();
                 refresh();
@@ -185,8 +194,25 @@ public class DeckStackView extends ScrollPane {
             groupButtons.add(b);
             groupBox.getChildren().add(b);
         }
-        search.setPromptText(NeoText.get("deck.filterDeck.search"));
-        search.setPrefWidth(UiScale.px(200));
+        if (!compact) {
+            curveButton = new javafx.scene.control.Button(NeoText.get("lute.creatureCurve"));
+            curveButton.setId("deck-creature-curve");
+            curveButton.getStyleClass().add("segment");
+            curveButton.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("lute.creaturesAndOtherSpellsOnSeparateRows")));
+            curveButton.setMinWidth(Region.USE_PREF_SIZE);
+            curveButton.setOnAction(e -> {
+                splitCurve = true;
+                NeoSettings.setBool(SPLIT_CURVE_KEY,true);
+                NeoSettings.save();
+                refresh();
+            });
+            groupBox.getChildren().add(curveButton);
+        }
+        search.setId("deck-review-search");
+        search.setPromptText(compact?NeoText.get("deck.filterDeck.search"):NeoText.get("lute.searchNamesTypesOrRulesText"));
+        if(!compact)search.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("lute.searchCardNamesTypesAndOracleRules")));
+        search.setAccessibleText(NeoText.get("lute.searchDeckNamesTypesAndRulesText"));
+        search.setPrefWidth(UiScale.px(compact?200:235));search.setMinWidth(UiScale.px(105));
         search.textProperty().addListener((o, a, b) -> refresh());
         final Region hintGap = new Region();
         HBox.setHgrow(hintGap, javafx.scene.layout.Priority.ALWAYS);
@@ -224,7 +250,7 @@ public class DeckStackView extends ScrollPane {
         addEventFilter(ScrollEvent.SCROLL, e -> {
             if (NeoOs.ctrl(e)) {
                 if (e.getDeltaY() != 0) {
-                    setZoom(zoom * (e.getDeltaY() > 0 ? ZOOM_STEP : 1 / ZOOM_STEP), e.getSceneX());
+                    autoReviewScale=false;setZoom(zoom * (e.getDeltaY() > 0 ? ZOOM_STEP : 1 / ZOOM_STEP), e.getSceneX());updateScaleChoice();
                 }
                 e.consume();
                 return;
@@ -240,7 +266,7 @@ public class DeckStackView extends ScrollPane {
         // como Ctrl + rueda.
         if (NeoOs.MAC) {
             addEventFilter(ZoomEvent.ZOOM, e -> {
-                setZoom(zoom * e.getZoomFactor(), e.getSceneX());
+                autoReviewScale=false;setZoom(zoom * e.getZoomFactor(), e.getSceneX());updateScaleChoice();
                 e.consume();
             });
         }
@@ -294,6 +320,39 @@ public class DeckStackView extends ScrollPane {
         return Math.max(0, Math.min(1, v));
     }
 
+    /** Separate local card scale; the main application scale is never modified. */
+    public javafx.scene.control.ComboBox<String> reviewScaleControl() {
+        if(reviewScale!=null)return reviewScale;
+        reviewScale=new javafx.scene.control.ComboBox<>();
+        reviewScale.setId("lute-visual-scale");
+        reviewScale.getItems().addAll(NeoText.get("lute.auto"),"90%","100%","115%","130%");
+        updateScaleChoice();
+        reviewScale.setOnAction(e->{
+            if(syncingScale)return;
+            String value=reviewScale.getValue();
+            if(value==null)return;
+            autoReviewScale=value.equals(NeoText.get("lute.auto"));
+            if(autoReviewScale)fitReviewScale();
+            else setZoom(Double.parseDouble(value.replace("%",""))/100,Double.NaN);
+        });
+        viewportBoundsProperty().addListener((o,a,b)->{if(autoReviewScale)fitReviewScale();});
+        return reviewScale;
+    }
+    private void fitReviewScale(){
+        double width=getViewportBounds().getWidth();
+        if(width<=0)return;
+        // Target approximately six columns while preserving readable cards.
+        setZoom(Math.max(.65, Math.min(1.3,(width-UiScale.px(110))/(6*baseWidth))),Double.NaN);
+    }
+    private void updateScaleChoice(){
+        if(reviewScale==null)return;
+        syncingScale=true;
+        try{
+            String pct=autoReviewScale?NeoText.get("lute.auto"):Math.round(zoom*100)+"%";
+            reviewScale.setValue(pct);
+        }finally{syncingScale=false;}
+    }
+
     private void updateHint() {
         final String pct = Math.round(zoom * 100) + "%";
         zoomHint.setText(NeoText.get("deck.zoom.hint", NeoOs.ctrlLabel(), pct)
@@ -325,7 +384,7 @@ public class DeckStackView extends ScrollPane {
         sizeCards();
         NeoSettings.setDouble(zoomKey, zoom);
         NeoSettings.save();
-        updateHint();
+        updateHint();updateScaleChoice();
         perColumn = fitsPerColumn(getViewportBounds().getHeight());
         refresh();
 
@@ -350,27 +409,31 @@ public class DeckStackView extends ScrollPane {
             illegal.add(c.getName());
         }
 
+        final String text = search.getText() == null ? "" : search.getText().trim();
         final List<PaperCard> commanders = editor.commanders();
         if (!commanders.isEmpty()) {
             final List<Region> cards = new ArrayList<>();
             for (final PaperCard c : commanders) {
-                cards.add(stackedCard(c, 1, true));
+                if(forge.neo.deck.DeckFilter.matchesReview(c,text))cards.add(stackedCard(c, 1, true));
             }
-            addGroup(NeoText.get("deck.commander"), commanders.size(), cards);
+            addGroup(NeoText.get("deck.commander"), cards.size(), cards);
         }
 
         for (final javafx.scene.control.Button b : groupButtons) {
-            b.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("selected"), b.getUserData() == group);
+            b.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("selected"), !splitCurve && b.getUserData() == group);
         }
-        final String text = search.getText() == null ? "" : search.getText().trim();
+        if (curveButton!=null) curveButton.pseudoClassStateChanged(
+                javafx.css.PseudoClass.getPseudoClass("selected"),splitCurve);
+        if (splitCurve) {
+            renderCreatureCurve(text);
+            return;
+        }
         for (final Map.Entry<String, List<Map.Entry<PaperCard, Integer>>> g
                 : editor.deckGroups(group).entrySet()) {
             final List<Region> cards = new ArrayList<>();
             int count = 0;
             for (final Map.Entry<PaperCard, Integer> e : g.getValue()) {
-                if (!actions.accepts(e.getKey()) || !text.isEmpty()
-                        && !forge.neo.deck.DeckFilter.accepts(e.getKey(), 0, false, text,
-                                java.util.Set.of(), java.util.Set.of(), java.util.Set.of())) {
+                if (!actions.accepts(e.getKey()) || !forge.neo.deck.DeckFilter.matchesReview(e.getKey(),text)) {
                     continue;
                 }
                 cards.add(stackedCard(e.getKey(), e.getValue(), false));
@@ -386,6 +449,74 @@ public class DeckStackView extends ScrollPane {
             columns.getChildren().add(empty);
         }
         openProbe();
+    }
+
+    /**
+     * Two independent mana curves, with aligned cost columns and a separate
+     * land pile. The same existing card controls, copy counts, and filters
+     * remain active. Creature lands count as lands, artifact creatures as creatures.
+     */
+    private void renderCreatureCurve(final String text) {
+        var creatures=new java.util.TreeMap<Integer,List<Map.Entry<PaperCard,Integer>>>();
+        var spells=new java.util.TreeMap<Integer,List<Map.Entry<PaperCard,Integer>>>();
+        var lands=new ArrayList<Map.Entry<PaperCard,Integer>>();
+        for(var bucket:editor.deckGroups(DeckEditor.Group.COST).values()) for(var e:bucket) {
+            PaperCard c=e.getKey();
+            if(!actions.accepts(c) || !forge.neo.deck.DeckFilter.matchesReview(c,text)) continue;
+            var type=c.getRules().getType();
+            if(type.isLand()) lands.add(e);
+            else {
+                int mana=Math.max(0,Math.min(7,c.getRules().getManaCost().getCMC()));
+                (type.isCreature()?creatures:spells).computeIfAbsent(mana,k->new ArrayList<>()).add(e);
+            }
+        }
+        var costs=new java.util.TreeSet<Integer>(); costs.addAll(creatures.keySet());costs.addAll(spells.keySet());
+        var grid=new javafx.scene.layout.GridPane();
+        grid.setId("deck-split-curve");grid.setHgap(16);grid.setVgap(12);
+        grid.setAlignment(Pos.TOP_LEFT);
+        int cTotal=creatures.values().stream().flatMap(List::stream).mapToInt(Map.Entry::getValue).sum();
+        int sTotal=spells.values().stream().flatMap(List::stream).mapToInt(Map.Entry::getValue).sum();
+        Label cTitle=new Label(NeoText.get("lute.creatures")+cTotal+")");
+        cTitle.setId("deck-curve-creatures");cTitle.getStyleClass().add("deck-curve-heading");
+        Label sTitle=new Label(NeoText.get("lute.otherSpells")+sTotal+")");
+        sTitle.setId("deck-curve-spells");sTitle.getStyleClass().add("deck-curve-heading");
+        int span=Math.max(1,costs.size());
+        grid.add(cTitle,0,0,span,1);grid.add(sTitle,0,2,span,1);
+        int col=0;
+        for(int cost:costs) {
+            String heading=NeoText.get("lute.mv")+(cost==7?"7+":Integer.toString(cost));
+            grid.add(curvePile(heading,creatures.getOrDefault(cost,List.of())),col,1);
+            grid.add(curvePile(heading,spells.getOrDefault(cost,List.of())),col,3);
+            col++;
+        }
+        if(costs.isEmpty()) {
+            grid.add(new Label(NeoText.get("lute.noCreatures")),0,1);
+            grid.add(new Label(NeoText.get("lute.noOtherSpells")),0,3);
+        }
+        if(!lands.isEmpty()) {
+            Region landPile=curvePile(NeoText.get("lute.lands2"),lands);
+            landPile.setId("deck-curve-lands");
+            grid.add(landPile,span,0,1,4);
+        }
+        columns.getChildren().add(grid);
+    }
+
+    private Region curvePile(String heading,List<Map.Entry<PaperCard,Integer>> entries) {
+        if(entries.isEmpty()) {
+            Region space=new Region();space.setMinWidth(cardWidth);return space;
+        }
+        var sorted=new ArrayList<>(entries);
+        sorted.sort(java.util.Comparator.comparingInt((Map.Entry<PaperCard,Integer> e)->e.getKey().getRules().getManaCost().getCMC())
+                .thenComparing(e->e.getKey().getName(),String.CASE_INSENSITIVE_ORDER));
+        var pile=new CardPile(cardWidth,cardHeight);
+        int count=0;
+        for(var e:sorted) {
+            pile.getChildren().add(stackedCard(e.getKey(),e.getValue(),false));
+            count+=e.getValue();
+        }
+        var box=column(heading,count,pile);
+        javafx.scene.layout.GridPane.setValignment(box,javafx.geometry.VPos.TOP);
+        return box;
     }
 
     /**
@@ -501,6 +632,7 @@ public class DeckStackView extends ScrollPane {
         }
 
         final StackPane box = new StackPane(node);
+        if(!compact){box.getStyleClass().add("deck-review-card");box.setUserData(card);}
 
         // Varias copias se ensenyan como una carta con su "×N": apilar cuatro
         // Islas identicas ocupa sitio y no dice nada que el numero no diga.

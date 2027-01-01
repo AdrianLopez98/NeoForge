@@ -65,6 +65,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     final NeoAppNet net = new NeoAppNet(this);
     private final NeoAppTutorial tutorial = new NeoAppTutorial(this);
     final NeoAppDraft draft = new NeoAppDraft(this);
+    private final NeoAppLute lute = new NeoAppLute(this);
     private final NeoAppQuest questApp = new NeoAppQuest(this);
     private final NeoAppAscent ascent = new NeoAppAscent(this);
     private final NeoAppRogue rogue = new NeoAppRogue(this);
@@ -4681,6 +4682,15 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             public void sealed() {
                 draft.showSealed();
             }
+
+            @Override
+            public boolean luteEnabled() { return true; }
+
+            @Override
+            public boolean luteActive() { return lute.hasSession(); }
+
+            @Override
+            public void lute() { lute.show(); }
 
             @Override
             public void ascent() {

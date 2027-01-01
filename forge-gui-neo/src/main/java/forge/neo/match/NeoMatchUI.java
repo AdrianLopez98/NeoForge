@@ -121,6 +121,8 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     }
 
     private volatile Exit exitAction;
+    private volatile boolean luteMatchForfeited;
+    public boolean luteMatchForfeited() { return luteMatchForfeited; }
 
     /**
      * De donde viene esta partida, o sea <b>a donde se vuelve al acabarla</b>.
@@ -182,10 +184,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
          * Un partido de la Liga, el tuyo o el de otros dos que se mira. Un solo
          * boton, "volver a la liga": repetirlo seria volver a tirar.
          */
-        LEAGUE
+        LEAGUE, LUTE
     }
 
     private volatile Ending ending = Ending.NORMAL;
+    private int customMinimumMainCards;
+    public void setCustomMinimumMainCards(int n){customMinimumMainCards=n;}
 
     public void setEnding(final Ending ending) {
         this.ending = ending == null ? Ending.NORMAL : ending;
@@ -369,6 +373,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
 
     public void leaveMatch(final Exit action) {
         this.exitAction = action;
+        if (ending == Ending.LUTE) luteMatchForfeited = true;
         // Con el cuadro del final de "Ver a la IA" puesto la partida ya acabo:
         // no hay nada que conceder, y quien espera es awaitWatchEnd.
         final java.util.concurrent.CountDownLatch watching = watchEndLatch;
@@ -5703,7 +5708,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
             // de Commander jugado entero sin ventana).
             if ((Boolean.getBoolean("neo.adventure.auto") && ending == Ending.QUEST
                     || Boolean.getBoolean("neo.bo3.auto"))
-                    && now != null && !now.isMatchOver()) {
+                    && now != null && !now.isMatchOver() && !luteFixedSeriesOver(now)) {
                 respondLater(() -> getGameController().nextGameDecision(NextGameDecision.CONTINUE));
                 return;
             }
@@ -5729,6 +5734,12 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
     /** El cuadro de fin, como empate si lo es. Ver {@link GameOverScreen#asDraw}. */
     private static GameOverScreen withDraw(final GameOverScreen screen, final boolean draw) {
         return draw ? screen.asDraw() : screen;
+    }
+
+    /** LUTE BO1/BO2 are fixed-length series, even when Forge's win quota is unmet. */
+    private boolean luteFixedSeriesOver(GameView gv) {
+        return ending == Ending.LUTE && gv != null && gv.getNumGamesInMatch() <= 2
+                && gv.getNumPlayedGamesInMatch() + 1 >= gv.getNumGamesInMatch();
     }
 
     private boolean showGameOverScreen(final boolean won) {
@@ -5759,7 +5770,8 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // llegar DESPUES del final (ver finishGame): fiarse de ella ofreceria
         // "siguiente partida" en una partida que ya no tiene siguiente.
         final boolean matchOver = ending == Ending.NET || ending == Ending.REPLAY
-                || gv == null || gv.isMatchOver();
+                || gv == null || gv.isMatchOver()
+                || luteFixedSeriesOver(gv);
         final int totalGames = gv == null ? 0 : gv.getNumGamesInMatch();
         // NumPlayedGamesInMatch se congela al construir esta GameView (antes
         // de que ESTA partida empezara), asi que +1 es la que se acaba de
@@ -5806,6 +5818,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
                     // vez de con NextGameDecision.NEW: asi no se
                     // reaprovecha nada de la anterior y no hay estado
                     // viejo que se cuele en la siguiente.
+                    if (ending == Ending.LUTE && !matchOver) luteMatchForfeited = true;
                     exitAction = decision == NextGameDecision.NEW
                             ? Exit.RESTART : Exit.MENU;
                     respondLater(() ->
@@ -10735,7 +10748,13 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
         final List<PaperCard> current = main.toFlatList();
         // El pool entero (draft: la banda ya lo es; el resto: la suma). BestOf.
-        final List<PaperCard> pool = BestOf.sideboardPool(sideboard, main);
+        final List<PaperCard> pool;
+        if(ending==Ending.LUTE) {
+            // LUTE's pool is strictly partitioned into main and unused cards,
+            // even when every main card happens to have an unused duplicate.
+            pool=new ArrayList<>(current);
+            pool.addAll(sideboard.toFlatList());
+        } else pool=BestOf.sideboardPool(sideboard, main);
         final int size = current.size();
         // Cualquier tamanyo LEGAL del formato, como Forge, no exactamente el de
         // antes. Con el mismo numero fijo, una carta de ante ganada que el
@@ -10744,10 +10763,15 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         // reportaron jugando eventos de la Aventura (Jumpstart), 29-09-2026.
         final GameView now = getGameView();
         final int[] range = BestOf.legalMainRange(now == null ? null : now.getGameType(), size, pool.size());
+        if(customMinimumMainCards>0) {
+            range[0]=Math.min(pool.size(),Math.max(range[0],customMinimumMainCards));
+            range[1]=Math.max(range[0],range[1]);
+        }
         final List<PaperCard> picked = askUser(reply -> {
             final ChoiceDialog<PaperCard> dialog = new ChoiceDialog<>(
                     NeoText.get("sideboard.title"), pool, range[0], range[1],
                     PaperCard::getName, handCardWidth(), current, reply::accept);
+            if(ending==Ending.LUTE) dialog.setId("lute-sideboard");
             table.getOverlay().show(dialog);
         }, null);
         return picked;

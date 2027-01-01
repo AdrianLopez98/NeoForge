@@ -39,9 +39,20 @@ public final class PackOpening extends StackPane {
     private final Runnable onDone;
     private final double cardWidth;
     private final int columns;
+    private final String sealLabel, revealHint;
 
     public PackOpening(String title, String subtitle, List<PaperCard> contents,
                        Predicate<PaperCard> isNew, double availW, double availH, Runnable onDone) {
+        this(title, subtitle, contents, isNew, availW, availH, onDone,
+                NeoText.get("opening.sealed"), NeoText.get("opening.hint"));
+    }
+
+    /** Optional custom reveal wording for an already committed non-booster reward. */
+    public PackOpening(String title, String subtitle, List<PaperCard> contents,
+                       Predicate<PaperCard> isNew, double availW, double availH, Runnable onDone,
+                       String sealLabel, String revealHint) {
+        this.sealLabel = sealLabel;
+        this.revealHint = revealHint;
         this.cards = new ArrayList<>(contents);
         // A box is a haul, not a fabricated sequence of packs. Keep every physical copy.
         if (cards.size() > 24) cards.sort(Comparator.comparingInt(PackOpening::weight).reversed());
@@ -91,13 +102,13 @@ public final class PackOpening extends StackPane {
 
     private void showSealed() {
         Label crest = new Label("✦"); crest.getStyleClass().add("opening-crest"); UiScale.fixedFont(crest, 90);
-        Label name = new Label(NeoText.get("opening.sealed")); name.getStyleClass().add("opening-pack-label"); UiScale.fixedFont(name, 11);
+        Label name = new Label(sealLabel); name.getStyleClass().add("opening-pack-label"); UiScale.fixedFont(name, 11);
         Button seal = new Button(); seal.setId("opening-seal");
         VBox face = new VBox(14, crest, name); face.setAlignment(Pos.CENTER);
         seal.setGraphic(face); seal.getStyleClass().add("opening-seal");
         seal.setPrefSize(UiScale.px(180), UiScale.px(240)); seal.setMaxSize(UiScale.px(180), UiScale.px(240));
         seal.setOnAction(e -> open());
-        Label hint = new Label(NeoText.get("opening.hint")); hint.getStyleClass().add("opening-detail"); UiScale.fixedFont(hint, 12);
+        Label hint = new Label(revealHint); hint.getStyleClass().add("opening-detail"); UiScale.fixedFont(hint, 12);
         Circle orbit = new Circle(150, Color.TRANSPARENT);
         orbit.setStroke(Color.web("#d4aa5e", .32)); orbit.setStrokeWidth(1);
         orbit.getStrokeDashArray().setAll(36.0, 18.0, 3.0, 18.0);
@@ -166,7 +177,7 @@ public final class PackOpening extends StackPane {
         if (!revealed[index]) {
             Label rune = new Label("✧"); rune.getStyleClass().add("opening-rune"); UiScale.fixedFont(rune, 66);
             tile.getStyleClass().add("opening-card-back"); tile.getChildren().add(rune);
-            tile.setAccessibleText(NeoText.get("opening.hint"));
+            tile.setAccessibleText(revealHint);
             return;
         }
         PaperCard card = cards.get(index);

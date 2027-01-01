@@ -25,10 +25,17 @@ public class ManaCurvePane extends VBox {
 
     private final HBox bars = new HBox(4);
     private final Label caption = new Label(NeoText.get("curve.caption"));
+    private final HBox legend=new HBox(10);
+    private final Label average=new Label();
+    private final boolean review;
 
     private static final double MAX_HEIGHT = 64;
 
-    public ManaCurvePane() {
+    public ManaCurvePane() { this(false); }
+
+    public ManaCurvePane(boolean review) {
+        this.review=review;
+        if(review)open=true;
         getStyleClass().add("mana-curve");
         setSpacing(6);
         setPadding(new Insets(10, 12, 8, 12));
@@ -48,11 +55,19 @@ public class ManaCurvePane extends VBox {
         caption.setId("mana-curve-toggle");
         caption.setOnMouseClicked(e -> {
             open = !open;
-            forge.neo.NeoSettings.set(OPEN_KEY, open ? "true" : null);
-            forge.neo.NeoSettings.save();
+            if(!review){forge.neo.NeoSettings.set(OPEN_KEY, open ? "true" : null);
+                forge.neo.NeoSettings.save();}
             applyOpen();
         });
-        getChildren().addAll(caption, bars);
+        if(review){
+            bars.setId("deck-review-curve-bars");
+            legend.setId("deck-review-curve-legend");
+            legend.setAlignment(Pos.CENTER);
+            average.setId("deck-review-average");
+            average.getStyleClass().add("home-subtitle");
+            average.setMaxWidth(Double.MAX_VALUE);average.setAlignment(Pos.CENTER);
+            getChildren().addAll(caption,legend,bars,average);
+        }else getChildren().addAll(caption, bars);
         applyOpen();
     }
 
@@ -82,6 +97,10 @@ public class ManaCurvePane extends VBox {
         bars.setVisible(open);
         bars.setManaged(open);
         caption.setText((open ? "▾  " : "▸  ") + captionText);
+        if(review){
+            legend.setVisible(open);legend.setManaged(open);
+            average.setVisible(open);average.setManaged(open);
+        }
     }
 
     /** Vuelve a dibujar con la curva que le pase el editor. */
@@ -139,6 +158,43 @@ public class ManaCurvePane extends VBox {
 
     private static final javafx.css.PseudoClass EMPTY =
             javafx.css.PseudoClass.getPseudoClass("empty");
+
+    /** Review-only stacked mana curve, with creature and noncreature totals. */
+    public void update(final forge.neo.deck.DeckReviewData data) {
+        int peak=1;
+        for(int i=0;i<data.creatures.length;i++)peak=Math.max(peak,data.creatures[i]+data.otherSpells[i]);
+        legend.getChildren().setAll(legendItem(NeoText.get("lute.creatures2"),data.creatureCount,"curve-creature"),
+                legendItem(NeoText.get("lute.otherSpells2"),data.otherCount,"curve-other"));
+        bars.getChildren().clear();
+        for(int i=0;i<data.creatures.length;i++){
+            final int c=data.creatures[i],o=data.otherSpells[i];
+            var total=new Label(Integer.toString(c+o));total.getStyleClass().add("curve-value");
+            var stack=new VBox(0);stack.setMaxWidth(Double.MAX_VALUE);
+            if(c+o==0)stack.getChildren().add(segment(2,"curve-empty"));
+            else{
+                if(o>0)stack.getChildren().add(segment(UiScale.px(MAX_HEIGHT)*o/peak,"curve-other"));
+                if(c>0)stack.getChildren().add(segment(UiScale.px(MAX_HEIGHT)*c/peak,"curve-creature"));
+            }
+            var label=new Label(i==data.creatures.length-1?i+"+":Integer.toString(i));label.getStyleClass().add("curve-label");
+            var column=new VBox(2,total,stack,label);column.setAlignment(Pos.BOTTOM_CENTER);
+            column.setMinWidth(UiScale.px(22));column.setPrefWidth(UiScale.px(25));HBox.setHgrow(column,Priority.ALWAYS);
+            javafx.scene.control.Tooltip.install(column,new javafx.scene.control.Tooltip(label.getText()+NeoText.get("lute.mana")+c+NeoText.get("lute.creatures3")+o+NeoText.get("lute.otherSpells3")));
+            bars.getChildren().add(column);
+        }
+        average.setText(NeoText.get("lute.averageManaValue", String.format(java.util.Locale.ROOT, "%.2f", data.average)));
+        captionText=NeoText.get("curve.captionWith",data.spells);
+        applyOpen();
+    }
+    private static Region segment(double height,String style){
+        var fill=new Region();fill.getStyleClass().addAll("review-curve-segment",style);
+        fill.setMinHeight(height);fill.setPrefHeight(height);fill.setMaxHeight(height);
+        fill.setMaxWidth(Double.MAX_VALUE);return fill;
+    }
+    private static HBox legendItem(String name,int total,String style){
+        var swatch=segment(UiScale.px(9),style);swatch.setMinWidth(UiScale.px(9));swatch.setPrefWidth(UiScale.px(9));swatch.setMaxWidth(UiScale.px(9));
+        var text=new Label(name+" "+total);text.getStyleClass().add("home-subtitle");
+        var box=new HBox(5,swatch,text);box.setAlignment(Pos.CENTER_LEFT);return box;
+    }
 
     /** Atajo: leer la curva directamente del editor. */
     public void update(final DeckEditor editor) {

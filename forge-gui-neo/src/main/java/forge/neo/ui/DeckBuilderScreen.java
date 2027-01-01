@@ -106,6 +106,9 @@ public class DeckBuilderScreen extends StackPane {
     private final BorderPane layout = new BorderPane();
     private Region editView;
     private DeckStackView stackView;
+    private BorderPane visualReview;
+    private ManaCurvePane reviewCurve;
+    private DeckReviewStatsPane reviewStats;
     private boolean visualMode;
     private Button visualButton;
     /**
@@ -2798,18 +2801,57 @@ public class DeckBuilderScreen extends StackPane {
         };
     }
 
+    private void buildVisualReview(){
+        visualReview=new BorderPane();
+        visualReview.setId("lute-visual-review");
+        reviewCurve=new ManaCurvePane(true);
+        reviewStats=new DeckReviewStatsPane();
+        var sidebar=new VBox(UiScale.px(12),reviewCurve,reviewStats);
+        sidebar.setPadding(new Insets(UiScale.px(12)));
+        var scroll=new ScrollPane(sidebar);
+        scroll.setId("lute-visual-statistics");scroll.getStyleClass().add("dialog-scroll");
+        scroll.setFitToWidth(true);scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setPrefWidth(UiScale.px(390));
+        scroll.setMinWidth(UiScale.px(250));
+        var show=new javafx.scene.control.ToggleButton(NeoText.get("lute.deckStatistics"));
+        show.setId("lute-visual-stats-toggle");show.getStyleClass().add("segment");
+        show.setSelected(UiScale.screenHeight()>=800);
+        show.selectedProperty().addListener((o,was,is)->visualReview.setRight(is?scroll:null));
+        var spacer=new Region();HBox.setHgrow(spacer,Priority.ALWAYS);
+        var scaleLabel=new Label(NeoText.get("lute.cardScale"));scaleLabel.getStyleClass().add("home-subtitle");
+        show.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("lute.statisticsCoverTheEntireMainDeckEven")));
+        var toolbar=new HBox(8,scaleLabel,stackView.reviewScaleControl(),spacer,show);
+        toolbar.setAlignment(Pos.CENTER_LEFT);
+        toolbar.setPadding(new Insets(6,26,4,26));
+        visualReview.setTop(toolbar);visualReview.setCenter(stackView);
+        if(show.isSelected())visualReview.setRight(scroll);
+        LuteReviewLands.mount(visualReview,layout,stackView,editor,basicSetBox,this::basicChip);
+    }
+
+    private void refreshReviewStatistics(){
+        var data=forge.neo.deck.DeckReviewData.from(editor.getDeck().getMain());
+        reviewCurve.update(data);reviewStats.update(data);
+        LuteReviewLands.update(visualReview);
+    }
+
     private void setVisualMode(final boolean on) {
         if (visualMode == on) {
             return;
         }
         visualMode = on;
+        LuteReviewLands.setReview(visualReview,on);
         if (on) {
             if (stackView == null) {
                 stackView = new DeckStackView(editor, cardWidth, deckCardActions());
             } else {
                 stackView.refresh();
             }
-            layout.setCenter(stackView);
+            if(editor.getFormat().visualReviewTools()){
+                if(visualReview==null)buildVisualReview();
+                refreshReviewStatistics();
+                layout.setCenter(visualReview);
+                LuteReviewLands.setReview(visualReview,true);
+            }else layout.setCenter(stackView);
         } else {
             layout.setCenter(editView);
             // Al volver, el catalogo donde lo dejaste: misma pagina y mismo
@@ -3062,6 +3104,7 @@ public class DeckBuilderScreen extends StackPane {
         // La vista visual se repinta solo si esta puesta; construirla cuando no
         // se ve seria trabajo tirado.
         if (visualMode && stackView != null) {
+            if(reviewCurve!=null){refreshReviewStatistics();}
             stackView.refresh();
         }
     }
@@ -4685,7 +4728,7 @@ public class DeckBuilderScreen extends StackPane {
             return;
         }
 
-        editor.save();
+        if (!trySaveEditor()) return;
         refreshDeck();
 
         final String problem = editor.problem();
@@ -4697,6 +4740,17 @@ public class DeckBuilderScreen extends StackPane {
                     NeoText.get("deck.save.incomplete.detail", editor.getName(),
                             editor.getFormat().getLabel())
                     + System.lineSeparator() + System.lineSeparator() + problem);
+        }
+    }
+
+    /** Report a durable-storage failure without clearing dirty state or leaving the editor. */
+    private boolean trySaveEditor() {
+        try {
+            editor.save();
+            return true;
+        } catch (java.io.UncheckedIOException ex) {
+            message(NeoText.get("lute.couldNotSaveDeck"), ex.getMessage());
+            return false;
         }
     }
 
@@ -4718,9 +4772,7 @@ public class DeckBuilderScreen extends StackPane {
                     if (choice == 2) {
                         return;
                     }
-                    if (choice == 0) {
-                        editor.save();
-                    }
+                    if (choice == 0 && !trySaveEditor()) return;
                     onBack.run();
                 }));
     }

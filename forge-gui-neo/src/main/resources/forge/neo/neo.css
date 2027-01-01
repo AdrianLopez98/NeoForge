@@ -5637,3 +5637,539 @@
     -fx-background-radius: 6; -fx-border-color: -neo-line; -fx-border-radius: 6; -fx-padding: 7 10 7 10;
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 12, 0.2, 0, 3);
 }
+
+
+/* L.U.T.E. settings only; preserve the other modes' controls and scaling. */
+.lute-screen .label, .lute-screen .radio-button, .lute-screen .check-box {
+    -fx-text-fill: -neo-text;
+    -fx-font-size: 1.08em;
+}
+.lute-screen .home-title { -fx-font-size: 2.1em; }
+.lute-screen .caption { -fx-text-fill: -neo-text-dim; -fx-font-size: .98em; -fx-font-weight: normal; }
+.lute-screen .lute-panel {
+    -fx-background-color: -neo-table;
+    -fx-background-radius: 10;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 10;
+}
+.lute-screen .combo-box, .lute-screen .spinner, .lute-screen .list-view, .lute-screen .text-field {
+    -fx-background-color: -neo-panel;
+    -fx-text-fill: -neo-text;
+    -fx-border-color: -neo-line;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+}
+.lute-screen .combo-box .list-cell, .lute-screen .list-cell {
+    -fx-background-color: -neo-panel;
+    -fx-text-fill: -neo-text;
+    -fx-font-size: 1.08em;
+    -fx-padding: 7 10;
+}
+.lute-screen .list-cell:filled:selected, .lute-screen .list-cell:filled:hover {
+    -fx-background-color: -neo-panel-hi;
+    -fx-text-fill: -neo-text;
+}
+.lute-screen .list-cell:filled:selected {
+    -fx-border-color: -neo-accent;
+    -fx-border-width: 0 0 0 3;
+}
+.lute-screen .check-box .box, .lute-screen .radio-button .radio {
+    -fx-background-color: -neo-panel-hi;
+    -fx-border-color: -neo-text-dim;
+    -fx-border-radius: 3;
+}
+.lute-screen .radio-button .radio { -fx-border-radius: 50%; }
+.lute-screen .check-box:selected .mark, .lute-screen .radio-button:selected .dot {
+    -fx-background-color: -neo-accent;
+}
+.lute-screen .spinner .increment-arrow-button, .lute-screen .spinner .decrement-arrow-button {
+    -fx-background-color: -neo-panel-hi;
+}
+.lute-screen .spinner .increment-arrow, .lute-screen .spinner .decrement-arrow {
+    -fx-background-color: -neo-text;
+}
+.lute-screen .separator .line { -fx-border-color: -neo-line; }
+
+/* L.U.T.E. optional rewards */
+.lute-reward-pane { -fx-text-fill: -neo-text; }
+.lute-reward-pane > .title > .text { -fx-fill: -neo-text; }
+.lute-reward-pane > .title {
+    -fx-background-color: -neo-table;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 7;
+    -fx-background-radius: 7;
+    -fx-padding: 12 18;
+}
+.lute-reward-pane > .title > .arrow-button > .arrow { -fx-background-color: #c7b48e; }
+.lute-reward-pane > .content {
+    -fx-background-color: -neo-table;
+    -fx-border-color: -neo-line;
+    -fx-padding: 18;
+}
+
+/* L.U.T.E. event board: format-specific native JavaFX views. */
+.lute-screen .lute-board { -fx-background-color: -neo-table; }
+.lute-screen .lute-board-scroll, .lute-screen .lute-board-scroll > .viewport { -fx-background-color: -neo-table; }
+.lute-screen .lute-board-note { -fx-font-size: .94em; -fx-text-fill: -neo-text-dim; }
+.lute-screen .lute-lane-title { -fx-font-size: 1.18em; -fx-font-weight: bold; -fx-text-fill: -neo-accent; }
+.lute-screen .lute-round-title { -fx-font-weight: bold; -fx-font-size: 1.02em; -fx-text-fill: -neo-accent; }
+.lute-screen .lute-board-lane { -fx-padding: 10; -fx-border-color: -neo-line; -fx-border-radius: 8; }
+.lute-screen .lute-board-column { -fx-padding: 8; -fx-background-color: -neo-panel; -fx-background-radius: 7; }
+.lute-screen .lute-record-group { -fx-font-size: .93em; -fx-font-weight: bold; -fx-text-fill: -neo-text-dim; }
+.lute-screen .lute-record-box { -fx-padding: 4 0 8 0; }
+.lute-screen .lute-match-card { -fx-background-color: -neo-panel; -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-color: -neo-line; -fx-padding: 4 5; }
+.lute-screen .lute-match-card.lute-match-human { -fx-border-color: #d4ac6b; -fx-border-width: 2; -fx-padding: 3 4; }
+.lute-screen .lute-match-complete { -fx-cursor: hand; }
+.lute-screen .lute-match-complete:hover { -fx-background-color: -neo-panel-hi; }
+.lute-screen .lute-match-future { -fx-opacity: .78; }
+.lute-screen .lute-match-pending { -fx-border-color: #6a92b0; }
+.lute-screen .lute-card-id { -fx-font-size: .78em; -fx-font-weight: bold; -fx-text-fill: -neo-text-dim; }
+.lute-screen .lute-card-state { -fx-font-size: .72em; -fx-text-fill: -neo-text-dim; }
+.lute-screen .lute-player-row { -fx-padding: 3 5; -fx-background-color: -neo-panel-hi; -fx-background-radius: 3; }
+.lute-screen .lute-player-name { -fx-font-size: .92em; }
+.lute-screen .lute-player-human .lute-player-name { -fx-text-fill: #f2d29a; -fx-font-weight: bold; }
+.lute-screen .lute-set-badge { -fx-background-color: #334455; -fx-background-radius: 3; -fx-text-fill: #d6e4ee; -fx-font-size: .69em; -fx-padding: 1 4; }
+.lute-screen .lute-match-score { -fx-font-weight: bold; -fx-font-size: .98em; }
+.lute-screen .lute-player-winner { -fx-background-color: #254b39; }
+.lute-screen .lute-player-loser { -fx-background-color: #532f36; }
+.lute-screen .lute-player-draw { -fx-background-color: #64522e; }
+.lute-screen .lute-player-eliminated { -fx-opacity: .52; }
+.lute-screen .lute-bracket-connector { -fx-stroke: #778895; -fx-stroke-width: 1.5; -fx-fill: transparent; }
+.lute-screen .lute-champion { -fx-text-fill: #e3bf75; -fx-font-size: 1.25em; -fx-font-weight: bold; }
+.lute-screen .lute-status-chip { -fx-padding: 6 9; -fx-background-color: -neo-panel-hi; -fx-background-radius: 5; -fx-font-size: .91em; }
+.lute-screen .lute-human-chip { -fx-border-color: #d4ac6b; -fx-border-radius: 5; }
+.lute-screen .lute-muted-chip { -fx-opacity: .66; }
+.lute-screen .lute-league-header { -fx-padding: 6 4; -fx-text-fill: -neo-text-dim; -fx-font-size: .93em; -fx-font-weight: bold; }
+.lute-screen .lute-league-value, .lute-screen .lute-league-points { -fx-padding: 5 4; -fx-font-size: .98em; }
+.lute-screen .lute-league-points { -fx-text-fill: -neo-accent; -fx-font-weight: bold; }
+.lute-screen .lute-league-row { -fx-background-color: -neo-panel; -fx-background-radius: 4; }
+.lute-screen .lute-league-human { -fx-background-color: -neo-panel-hi; -fx-border-color: #d4ac6b; -fx-border-radius: 4; -fx-border-width: 1; }
+.lute-screen .lute-form { -fx-padding: 3 5; -fx-background-radius: 4; -fx-font-size: .85em; -fx-font-weight: bold; -fx-cursor: hand; }
+.lute-screen #lute-event-views > .tab-header-area > .tab-header-background { -fx-background-color: -neo-panel; }
+.lute-screen #lute-event-views .tab { -fx-background-color: -neo-panel-hi; -fx-background-radius: 5 5 0 0; -fx-padding: 5 12; }
+.lute-screen #lute-event-views .tab:selected { -fx-background-color: -neo-table; -fx-border-color: -neo-accent; -fx-border-width: 2 0 0 0; }
+.lute-screen #lute-event-views .tab-label { -fx-text-fill: -neo-text; -fx-font-size: 1em; }
+.lute-screen #lute-event-views .tab:selected .tab-label { -fx-text-fill: -neo-accent; -fx-font-weight: bold; }
+.lute-screen .lute-board-scroll .scroll-bar { -fx-background-color: -neo-panel; }
+.lute-screen .lute-board-scroll .scroll-bar .thumb { -fx-background-color: #53616b; -fx-background-radius: 5; }
+
+
+/* LUTE reward reveal and the optional full-deck creature curve. */
+.lute-screen .lute-reward-notice {
+    -fx-background-color: -neo-panel;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 9 12;
+}
+.deck-curve-heading {
+    -fx-font-size: 1.08em;
+    -fx-font-weight: bold;
+    -fx-text-fill: -neo-accent;
+    -fx-padding: 4 0;
+}
+
+/* L.U.T.E. collection: virtualized rows on the event background. */
+.lute-screen .lute-collection-grid,
+.lute-screen .lute-collection-grid .virtual-flow,
+.lute-screen .lute-collection-grid .list-cell,
+.lute-screen .lute-collection-grid .list-cell:filled:hover,
+.lute-screen .lute-collection-grid .list-cell:filled:selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+.lute-screen .lute-collection-grid .list-cell {
+    -fx-padding: 4 12 6 12;
+    -fx-alignment: top-left;
+}
+.lute-screen .lute-collection-zoom {
+    -fx-background-color: -neo-panel;
+    -fx-border-color: -neo-line;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-text-fill: -neo-text;
+    -fx-padding: 6 12;
+}
+.lute-screen .lute-collection-zoom:selected {
+    -fx-background-color: -neo-accent;
+    -fx-text-fill: #0c1419;
+    -fx-font-weight: bold;
+}
+.lute-screen .lute-collection-grid .scroll-bar {
+    -fx-background-color: transparent;
+}
+.lute-screen .lute-collection-grid .scroll-bar:vertical {
+    -fx-pref-width: 10;
+}
+.lute-screen .lute-collection-grid .scroll-bar > .thumb {
+    -fx-background-color: -neo-line;
+    -fx-background-radius: 4;
+}
+.lute-screen .lute-collection-grid .scroll-bar > .thumb:hover {
+    -fx-background-color: -neo-text-dim;
+}
+.lute-screen .lute-collection-grid .scroll-bar > .increment-button,
+.lute-screen .lute-collection-grid .scroll-bar > .decrement-button {
+    -fx-pref-height: 0;
+    -fx-opacity: 0;
+}
+
+/* L.U.T.E. dashboard: responsive deck strip and larger summary tiles. */
+.lute-screen .lute-dashboard-panel {
+    -fx-background-color: -neo-panel;
+    -fx-background-radius: 8;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 8;
+}
+
+/* L.U.T.E. reward history: packed, centered groups with full card faces. */
+.lute-screen .lute-history-grid .list-cell {
+    -fx-alignment: top-center;
+    -fx-padding: 4 12 6 12;
+}
+.lute-screen .lute-history-group {
+    -fx-background-color: -neo-panel;
+    -fx-background-radius: 8;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 8;
+}
+.lute-screen .lute-history-group-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: -neo-accent;
+}
+
+/* Centered earned-reward callout, local to LUTE. */
+.lute-screen .lute-reward-earned {
+    -fx-border-color: -neo-accent;
+    -fx-padding: 12 16;
+}
+.lute-screen .lute-reward-headline {
+    -fx-text-fill: -neo-accent;
+    -fx-font-weight: bold;
+    -fx-font-size: 1.2em;
+}
+
+/* L.U.T.E. tournament dashboard — three panels, comfortable reading and actions.
+   Scope to the tournament screen; no changes to the base game's other modes. */
+#lute-tournament-lobby .lute-dashboard-action {
+    -fx-font-size: 1.18em;
+    -fx-padding: 9 16;
+}
+#lute-tournament-lobby .lute-dashboard-play {
+    -fx-font-size: 1.28em;
+    -fx-padding: 12 20;
+}
+#lute-tournament-lobby .lute-dashboard-caption,
+#lute-tournament-lobby .lute-dashboard-panel .caption,
+#lute-tournament-lobby .lute-reward-notice .caption {
+    -fx-font-size: 1.14em;
+}
+#lute-tournament-lobby .lute-dashboard-deck-name {
+    -fx-font-size: 1.35em;
+    -fx-font-weight: bold;
+}
+#lute-tournament-lobby .lute-reward-headline {
+    -fx-font-size: 1.4em;
+}
+#lute-tournament-lobby .lute-board-note { -fx-font-size: 1.08em; }
+#lute-tournament-lobby .lute-round-title { -fx-font-size: 1.18em; }
+#lute-tournament-lobby .lute-record-group { -fx-font-size: 1.08em; }
+#lute-tournament-lobby .lute-card-id { -fx-font-size: 1em; }
+#lute-tournament-lobby .lute-card-state { -fx-font-size: .96em; }
+#lute-tournament-lobby .lute-player-name { -fx-font-size: 1.18em; }
+#lute-tournament-lobby .lute-set-badge { -fx-font-size: .85em; }
+#lute-tournament-lobby .lute-match-score { -fx-font-size: 1.10em; }
+#lute-tournament-lobby .lute-league-header,
+#lute-tournament-lobby .lute-league-value,
+#lute-tournament-lobby .lute-league-points,
+#lute-tournament-lobby .lute-status-chip,
+#lute-tournament-lobby .lute-form { -fx-font-size: 1.08em; }
+#lute-tournament-lobby #lute-event-views .tab-label { -fx-font-size: 1.12em; }
+#lute-tournament-lobby #lute-event-views .tab { -fx-padding: 8 14; }
+
+/* Header-first tournament statistic tiles. */
+#lute-tournament-lobby .lute-stat-title { -fx-font-size: .96em; -fx-font-weight: bold; -fx-text-fill: -neo-text-dim; }
+#lute-tournament-lobby .lute-stat-value { -fx-font-size: 1.66em; -fx-font-weight: bold; }
+#lute-tournament-lobby .lute-stat-expansions { -fx-font-size: 1.20em; -fx-text-fill: -neo-accent; }
+#lute-tournament-lobby .lute-stock-count { -fx-font-size: 1.04em; -fx-font-weight: bold; }
+#lute-tournament-lobby .lute-stock-mythic { -fx-text-fill: #e99b61; }
+#lute-tournament-lobby .lute-stock-rare { -fx-text-fill: #e5c47c; }
+#lute-tournament-lobby .lute-stock-uncommon { -fx-text-fill: #a8c5d8; }
+#lute-tournament-lobby .lute-stock-common { -fx-text-fill: -neo-text; }
+#lute-tournament-lobby .lute-save-warning { -fx-text-fill: #e48989; -fx-font-weight: bold; }
+
+/* L.U.T.E. opening palettes — five independent circular mana controls.
+   Only this setup screen is affected. Retain accessible letter fallback. */
+#lute-setup .lute-mana-toggle,
+#lute-trade-screen .lute-mana-toggle {
+    -fx-padding: 0;
+    -fx-background-radius: 100;
+    -fx-border-radius: 100;
+    -fx-border-width: 1.5;
+    -fx-border-color: #424b57;
+    -fx-background-color: #1b222c;
+    -fx-text-fill: #858c95;
+    -fx-font-weight: bold;
+    -fx-font-size: 1.4em;
+    -fx-opacity: 1;
+}
+#lute-setup .lute-mana-toggle .lute-mana-symbol,
+#lute-trade-screen .lute-mana-toggle .lute-mana-symbol { -fx-opacity: .38; }
+#lute-setup .lute-mana-toggle:hover,
+#lute-trade-screen .lute-mana-toggle:hover { -fx-border-color: #9cadbb; }
+#lute-setup .lute-mana-toggle:selected .lute-mana-symbol,
+#lute-trade-screen .lute-mana-toggle:selected .lute-mana-symbol { -fx-opacity: 1; }
+#lute-setup .lute-mana-toggle:selected,
+#lute-trade-screen .lute-mana-toggle:selected {
+    -fx-border-width: 2.5;
+    -fx-border-color: #d5e4ef;
+    -fx-text-fill: #101318;
+    -fx-effect: dropshadow(gaussian, #90bdd5, 9, .28, 0, 0);
+}
+#lute-setup .lute-mana-toggle.mana-w:selected,
+#lute-trade-screen .lute-mana-toggle.mana-w:selected { -fx-background-color: #f5f0dc; -fx-border-color: #fff8df; }
+#lute-setup .lute-mana-toggle.mana-u:selected,
+#lute-trade-screen .lute-mana-toggle.mana-u:selected { -fx-background-color: #7fb4dc; -fx-border-color: #b1e4ff; }
+#lute-setup .lute-mana-toggle.mana-b:selected,
+#lute-trade-screen .lute-mana-toggle.mana-b:selected { -fx-background-color: #a79ea0; -fx-border-color: #d7cad0; }
+#lute-setup .lute-mana-toggle.mana-r:selected,
+#lute-trade-screen .lute-mana-toggle.mana-r:selected { -fx-background-color: #e28b75; -fx-border-color: #fbb29b; }
+#lute-setup .lute-mana-toggle.mana-g:selected,
+#lute-trade-screen .lute-mana-toggle.mana-g:selected { -fx-background-color: #7fbe94; -fx-border-color: #c0f1cd; }
+#lute-setup .lute-mana-toggle:focused,
+#lute-trade-screen .lute-mana-toggle:focused { -fx-effect: dropshadow(gaussian, #d8edff, 11, .55, 0, 0); }
+#lute-setup .lute-rival-policy { -fx-padding: 6 10; -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-color: #43515f; -fx-background-color: #1d222c; -fx-text-fill: -neo-text; }
+#lute-setup .lute-rival-policy:selected { -fx-background-color: #6cbfde; -fx-text-fill: #101318; -fx-border-color: #8dd9f3; -fx-font-weight: bold; }
+
+/* L.U.T.E. exchanges: the actual owned copies are the selection controls. */
+#lute-trade-screen .lute-trade-tile,
+#lute-discard-screen .lute-trade-tile {
+    -fx-padding: 3;
+    -fx-border-width: 2;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-cursor: hand;
+}
+#lute-trade-screen .lute-trade-tile:hover,
+#lute-trade-screen .lute-trade-tile:focused,
+#lute-discard-screen .lute-trade-tile:hover,
+#lute-discard-screen .lute-trade-tile:focused { -fx-border-color: #899ba9; }
+#lute-trade-screen .lute-trade-tile:offered,
+#lute-discard-screen .lute-trade-tile:offered {
+    -fx-border-color: #77d2ef;
+    -fx-background-color: #253a46;
+}
+#lute-trade-screen .lute-trade-tile:offered .lute-trade-selection-label {
+    -fx-text-fill: #77d2ef;
+    -fx-font-weight: bold;
+}
+#lute-trade-screen .lute-trade-heading { -fx-font-size: 1.35em; -fx-font-weight: bold; }
+#lute-trade-screen .lute-trade-count { -fx-font-size: 1.2em; -fx-font-weight: bold; -fx-text-fill: -neo-accent; }
+#lute-trade-screen .lute-trade-warning {
+    -fx-background-color: #443822;
+    -fx-background-radius: 6;
+    -fx-padding: 8;
+    -fx-text-fill: -neo-text;
+}
+
+#lute-trade-screen .lute-trade-received-name { -fx-font-size: 1.12em; -fx-font-weight: bold; }
+#lute-trade-screen .lute-trade-result-scroll, #lute-trade-screen .lute-trade-result-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+/* L.U.T.E. inline expansion counts, with independent keyboard-accessible steps. */
+#lute-picked .lute-expansion-cell { -fx-padding: 5 9; }
+#lute-picked .lute-expansion-cell:filled:selected,
+#lute-picked .lute-expansion-cell:filled:hover {
+    -fx-background-color: -neo-panel;
+    -fx-border-width: 0;
+}
+#lute-picked .lute-expansion-stepper {
+    -fx-background-color: #303945;
+    -fx-background-radius: 8;
+}
+#lute-picked .lute-expansion-step {
+    -fx-background-color: transparent;
+    -fx-background-radius: 7;
+    -fx-border-color: transparent;
+    -fx-border-radius: 7;
+    -fx-padding: 0;
+    -fx-text-fill: -neo-accent;
+    -fx-font-size: 1.2em;
+    -fx-cursor: hand;
+}
+#lute-picked .lute-expansion-step:hover { -fx-background-color: #455365; }
+#lute-picked .lute-expansion-step:focused { -fx-border-color: -neo-accent; }
+#lute-picked .lute-expansion-step:disabled { -fx-opacity: .35; -fx-cursor: default; }
+#lute-picked .lute-expansion-count { -fx-text-fill: -neo-accent; -fx-font-weight: bold; }
+
+/* Shared pool is required, not unavailable, when multiple set copies exist. */
+#lute-shared-stock:selected:disabled { -fx-opacity: 1; -fx-text-fill: -neo-accent; }
+#lute-shared-stock:selected:disabled .box { -fx-opacity: 1; -fx-border-color: -neo-accent; }
+#lute-shared-stock:selected:disabled .mark { -fx-opacity: 1; -fx-background-color: -neo-accent; }
+
+/* Compact full-width tournament dashboard.  All sizes are LUTE-local. */
+#lute-tournament-lobby .lute-dashboard-action { -fx-padding: 5 9; }
+#lute-tournament-lobby .lute-dashboard-play { -fx-padding: 7 12; }
+#lute-tournament-lobby .lute-stat-title { -fx-font-size: .96em; }
+#lute-tournament-lobby .lute-stat-value { -fx-font-size: 1.66em; }
+#lute-tournament-lobby .lute-stat-expansions { -fx-font-size: 1.15em; }
+#lute-tournament-lobby .lute-stat-secondary { -fx-font-size: .90em; }
+#lute-tournament-lobby .lute-stock-count { -fx-font-size: 1em; }
+#lute-tournament-lobby .lute-reward-notice { -fx-padding: 7 9; }
+#lute-tournament-lobby .lute-record-box { -fx-padding: 2 0 3 0; }
+#lute-tournament-lobby .lute-match-compact { -fx-padding: 2 4; }
+#lute-tournament-lobby .lute-match-compact.lute-match-human { -fx-padding: 1 3; }
+#lute-tournament-lobby .lute-match-compact .lute-player-row { -fx-padding: 1 5; }
+#lute-tournament-lobby #lute-event-views .tab { -fx-padding: 5 12; }
+
+/* Current Battle Royal stakes, independent of the last reward receipt. */
+.lute-ante-escalation { -fx-text-fill: #e6bb70; -fx-font-weight: bold; }
+
+/* L.U.T.E. Sealed booster mix shares the compact expansion stepper styling. */
+#lute-booster-rows {
+    -fx-background-color: -neo-panel;
+    -fx-border-color: -neo-line;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+#lute-booster-rows .lute-expansion-cell { -fx-padding: 5 9; }
+#lute-booster-rows .lute-expansion-stepper {
+    -fx-background-color: #303945;
+    -fx-background-radius: 8;
+}
+#lute-booster-rows .lute-expansion-step {
+    -fx-background-color: transparent;
+    -fx-background-radius: 7;
+    -fx-border-color: transparent;
+    -fx-border-radius: 7;
+    -fx-padding: 0;
+    -fx-text-fill: -neo-accent;
+    -fx-font-size: 1.2em;
+    -fx-cursor: hand;
+}
+#lute-booster-rows .lute-expansion-step:hover { -fx-background-color: #455365; }
+#lute-booster-rows .lute-expansion-step:focused { -fx-border-color: -neo-accent; }
+#lute-booster-rows .lute-expansion-step:disabled { -fx-opacity: .35; -fx-cursor: default; }
+#lute-booster-rows .lute-expansion-count { -fx-text-fill: -neo-accent; -fx-font-weight: bold; }
+
+/* Extended visual deck review; retain the builder's gold / slate style. */
+#lute-visual-review .curve-creature { -fx-background-color: #d7ad70; }
+#lute-visual-review .curve-other { -fx-background-color: #68b9d9; }
+#lute-visual-review .curve-empty { -fx-background-color: #46505d; }
+#lute-visual-review .review-curve-segment { -fx-background-radius: 1; }
+#lute-visual-review .deck-review-type-group > .title { -fx-background-color: #202c39; -fx-padding: 4 6; }
+#lute-visual-review .deck-review-type-group > .content { -fx-background-color: transparent; -fx-border-color: transparent; }
+#lute-visual-review #lute-visual-scale { -fx-background-color: #202c39; -fx-border-color: #716149; -fx-border-radius: 4; -fx-background-radius: 4; }
+#lute-visual-review #lute-visual-scale .list-cell { -fx-text-fill: #e0d6c4; -fx-background-color: #202c39; }
+#lute-visual-review #lute-visual-scale .arrow { -fx-background-color: #e0d6c4; }
+
+#lute-trade-screen .lute-mana-toggle.mana-c:selected { -fx-background-color: #bac3c7; -fx-border-color: #ecf3f5; }
+
+/* Native popup and stable type-count rows. */
+.menu-button.lute-expansion-menu {
+    -fx-background-color: #202632; -fx-background-radius: 5;
+    -fx-border-color: #596473; -fx-border-radius: 5;
+}
+.menu-button.lute-expansion-menu > .label { -fx-text-fill: #f0ede4; }
+.menu-button.lute-expansion-menu > .arrow-button > .arrow { -fx-background-color: #bbc7d3; }
+.menu-button.lute-expansion-menu:focused, .menu-button.lute-expansion-menu:showing { -fx-border-color: #67bfdc; }
+.lute-expansion-popup { -fx-background-color: #202632; -fx-border-color: #596473; -fx-padding: 3; }
+.menu-item.lute-expansion-item { -fx-background-color: #202632; }
+.menu-item.lute-expansion-item > .label { -fx-text-fill: #f0ede4; }
+.menu-item.lute-expansion-item .check { -fx-background-color: #67bfdc; }
+.menu-item.lute-expansion-item:focused { -fx-background-color: #394959; }
+#lute-visual-review .deck-review-type-header { -fx-background-color: #202c39; -fx-background-radius: 3; }
+#lute-visual-review .deck-review-type-toggle {
+    -fx-background-color: transparent; -fx-text-fill: #e0d1ae; -fx-font-weight: bold;
+    -fx-padding: 3 0 3 0; -fx-cursor: hand;
+}
+#lute-visual-review .deck-review-type-toggle:focused { -fx-border-color: #67bfdc; -fx-border-radius: 3; }
+#lute-visual-review .deck-review-type-count { -fx-font-weight: bold; }
+#lute-visual-review .deck-review-subtype-alt { -fx-background-color: #1b2632; }
+
+/* Shared reserve: compact summary + full-width, independent card browser. */
+.lute-reserve-metrics { -fx-background-color: #1b2430; -fx-background-radius: 5; -fx-padding: 9 11; }
+.lute-reserve-heading { -fx-font-weight: bold; -fx-font-size: 1.1em; -fx-text-fill: -neo-text; }
+.lute-reserve-browser { -fx-min-height: 0; -fx-padding: 7 0 0 0; }
+.lute-reserve-split { -fx-background-color: transparent; -fx-padding: 0; }
+.lute-reserve-split > .split-pane-divider { -fx-background-color: #465361; -fx-padding: 2 0 2 0; }
+.lute-reserve-tile { -fx-padding: 3; -fx-border-radius: 5; -fx-border-color: transparent; }
+.lute-reserve-tile:hover, .lute-reserve-tile:focused { -fx-border-color: #67bfdc; -fx-cursor: hand; }
+.lute-reserve-quantity { -fx-font-weight: bold; -fx-text-fill: #75c7e8; }
+#lute-reserve-result-count { -fx-text-fill: -neo-text-dim; }
+#lute-reserve-browser .lute-mana-toggle {
+    -fx-padding: 0; -fx-background-radius: 100; -fx-border-radius: 100;
+    -fx-border-width: 1.5; -fx-border-color: #424b57; -fx-background-color: #1b222c;
+    -fx-text-fill: #858c95; -fx-font-weight: bold; -fx-opacity: 1;
+}
+#lute-reserve-browser .lute-mana-toggle .lute-mana-symbol { -fx-opacity: .38; }
+#lute-reserve-browser .lute-mana-toggle:selected .lute-mana-symbol { -fx-opacity: 1; }
+#lute-reserve-browser .lute-mana-toggle:hover, #lute-reserve-browser .lute-mana-toggle:focused { -fx-border-color: #9cadbb; }
+#lute-reserve-browser .lute-mana-toggle:selected { -fx-border-width: 2.5; -fx-border-color: #d5e4ef; -fx-text-fill: #101318; }
+#lute-reserve-browser .mana-w:selected { -fx-background-color: #f5f0dc; }
+#lute-reserve-browser .mana-u:selected { -fx-background-color: #7fb4dc; }
+#lute-reserve-browser .mana-b:selected { -fx-background-color: #a79ea0; }
+#lute-reserve-browser .mana-r:selected { -fx-background-color: #e28b75; }
+#lute-reserve-browser .mana-g:selected { -fx-background-color: #7fbe94; }
+#lute-reserve-browser .mana-c:selected { -fx-background-color: #bac3c7; }
+#lute-trade-reserve:vertical > .split-pane-divider { -fx-background-color: #586473; -fx-padding: 2 0 2 0; -fx-cursor: v-resize; }
+.lute-reserve-metrics .lute-stock-mythic { -fx-text-fill: #eda06b; }
+.lute-reserve-metrics .lute-stock-rare { -fx-text-fill: #e4c477; }
+.lute-reserve-metrics .lute-stock-uncommon { -fx-text-fill: #b9cadc; }
+.lute-reserve-metrics .lute-stock-common { -fx-text-fill: #d4dae0; }
+#lute-reserve-browser .lute-reserve-quantity { -fx-text-fill: #75c7e8; }
+
+/* Compact exchange header and live reserve counts. */
+.lute-reserve-metrics-compact { -fx-padding: 5 8; -fx-spacing: 2; }
+.lute-live-availability { -fx-text-fill: #75c7e8; -fx-font-weight: bold; }
+#lute-trade-availability, #lute-reserve-result-count {
+    -fx-background-color: #1b2430; -fx-background-radius: 4; -fx-padding: 5 8;
+    -fx-text-fill: #75c7e8;
+}
+
+/* L.U.T.E. opening expansion quantities use the same dark stepper. */
+#lute-opening-sets .lute-expansion-stepper {
+    -fx-background-color: #303945;
+    -fx-background-radius: 8;
+}
+#lute-opening-sets .lute-expansion-step {
+    -fx-background-color: transparent;
+    -fx-background-radius: 7;
+    -fx-border-color: transparent;
+    -fx-border-radius: 7;
+    -fx-padding: 0;
+    -fx-text-fill: -neo-accent;
+    -fx-font-size: 1.2em;
+    -fx-cursor: hand;
+}
+#lute-opening-sets .lute-expansion-step:hover { -fx-background-color: #455365; }
+#lute-opening-sets .lute-expansion-step:focused { -fx-border-color: -neo-accent; }
+#lute-opening-sets .lute-expansion-step:disabled { -fx-opacity: .35; -fx-cursor: default; }
+#lute-opening-sets .lute-expansion-count { -fx-text-fill: -neo-accent; -fx-font-weight: bold; }
+
+/* Always-visible, high-contrast multicolor combinations summary. */
+.lute-combinations-inline .lute-combination-rarity { -fx-font-weight: normal; }
+.lute-combinations-inline .lute-combination-values { -fx-text-fill: #f0ede4; -fx-font-size: .94em; }
+#lute-combinations-scroll, #lute-combinations-scroll > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
+#lute-combinations-scroll > .scroll-bar:horizontal { -fx-background-color: transparent; -fx-pref-height: 9; }
+#lute-combinations-scroll > .scroll-bar > .thumb { -fx-background-color: #586473; -fx-background-radius: 4; }
+#lute-combinations-scroll > .scroll-bar > .increment-button, #lute-combinations-scroll > .scroll-bar > .decrement-button { -fx-padding: 0; -fx-pref-width: 0; -fx-opacity: 0; }
+.lute-reserve-stock-popup, .lute-reserve-stock-popup .context-menu { -fx-background-color: #202632; -fx-border-color: #596473; -fx-padding: 3; }
+
+/* Reinforcement source selectors match opening expansion controls. */
+.lute-reinforcement-set-toggle {
+    -fx-background-color: #303945;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent;
+    -fx-border-radius: 8;
+    -fx-text-fill: #c2cad4;
+    -fx-padding: 5 8;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+.lute-reinforcement-set-toggle:selected { -fx-text-fill: #75c7e8; -fx-background-color: #303f4e; }
+.lute-reinforcement-set-toggle:hover { -fx-background-color: #455365; }
+.lute-reinforcement-set-toggle:focused { -fx-border-color: #67bfdc; }

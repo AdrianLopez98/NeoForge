@@ -1,5 +1,7 @@
 package forge.neo.draft;
 
+import forge.neo.NeoText;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -53,6 +55,8 @@ public final class DraftDeckContext implements DeckContext {
     private final boolean sealedPool;
     /** Lo que hay que hacer despues de guardar, o null. La Quest se guarda entera. */
     private final Runnable afterSave;
+    private final int customMinimum;
+    private final java.util.function.Function<List<PaperCard>,CardPool> customBuild;
 
     /** Cuantas copias tienes de cada impresion. Las basicas no estan aqui. */
     private final Map<PaperCard, Integer> owned = new HashMap<>();
@@ -75,6 +79,8 @@ public final class DraftDeckContext implements DeckContext {
     /** Las impresiones que tienes de cada carta, por nombre. */
     private final Map<String, List<PaperCard>> printings = new HashMap<>();
 
+    @Override public boolean visualReviewTools() { return customBuild != null; }
+
     public DraftDeckContext(final DraftRun run) {
         this(run == null ? null : run.getName(), run == null ? null : run.getKind().storage(),
                 run != null && run.getKind() == DraftRun.Kind.SEALED, null);
@@ -87,6 +93,14 @@ public final class DraftDeckContext implements DeckContext {
      */
     public DraftDeckContext(final String eventName, final IStorage<DeckGroup> groups,
                             final boolean sealed, final Runnable afterSave) {
+        this(eventName,groups,sealed,afterSave,0,null);
+    }
+
+    public DraftDeckContext(final String eventName, final IStorage<DeckGroup> groups,
+                            final boolean sealed, final Runnable afterSave, final int customMinimum,
+                            final java.util.function.Function<List<PaperCard>,CardPool> customBuild) {
+        this.customMinimum = customMinimum;
+        this.customBuild = customBuild;
         this.eventName = eventName;
         this.groups = groups;
         this.sealedPool = sealed;
@@ -154,6 +168,8 @@ public final class DraftDeckContext implements DeckContext {
         if (commanderDraft && deck != null) {
             return CommanderDraft.problem(deck);
         }
+        if (customMinimum > 0 && deck != null && deck.getMain().countAll()<customMinimum)
+            return NeoText.get("lute.shouldHaveAtLeast", customMinimum);
         return DeckContext.super.conformanceProblem(deck);
     }
 
@@ -491,8 +507,13 @@ public final class DraftDeckContext implements DeckContext {
         }
     }
 
+    @Override public int minimumMainCards() {
+        return customMinimum > 0 ? customMinimum : DeckContext.super.minimumMainCards();
+    }
+
     @Override
     public CardPool autoBuild(final List<PaperCard> cards) {
+        if(customBuild!=null)return customBuild.apply(cards);
         if (noBasics) {
             return NoBasicsDeck.autoBuild(cards);
         }
