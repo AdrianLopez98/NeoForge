@@ -80,6 +80,7 @@ public final class ModeArt {
         HORDE(B, new Color[] {B, G}),
         CONQUEST(GOLD, new Color[] {W, U, G}),
         LEAGUE(GOLD, new Color[] {W, U, R}),
+        LUTE(GOLD, new Color[] {W, G}),
         CUSTOM_CARDS(W, new Color[] {W, U, G});
 
         private final Color ink;
@@ -143,6 +144,7 @@ public final class ModeArt {
             case HORDE -> crowd(t);
             case CONQUEST -> planet(t);
             case LEAGUE -> podium(t);
+            case LUTE -> lute(t);
             case CUSTOM_CARDS -> quill(t);
             default -> {
             }
@@ -856,5 +858,25 @@ public final class ModeArt {
             dot(t, alpha(paint[i], 0.95 * t.f), s * 0.06, at[i][0], at[i][1]);
             ring(t, t.outline(0.8), s * 0.06, at[i][0], at[i][1], t.thin);
         }
+    }
+
+    /** El laud de Zero6288, que es quien ideo el modo: tumbado, con su clavijero doblado. */
+    private static void lute(final Pen t) {
+        rotated(t, 35, 0, 0, () -> {
+            t.g.beginPath();
+            t.g.moveTo(-0.06 * t.s, -0.04 * t.s);
+            t.g.bezierCurveTo(-0.26 * t.s, 0.04 * t.s, -0.31 * t.s, 0.27 * t.s, -0.16 * t.s, 0.38 * t.s);
+            t.g.bezierCurveTo(-0.04 * t.s, 0.48 * t.s, 0.16 * t.s, 0.43 * t.s, 0.23 * t.s, 0.31 * t.s);
+            t.g.bezierCurveTo(0.32 * t.s, 0.15 * t.s, 0.15 * t.s, 0.02 * t.s, 0.06 * t.s, -0.04 * t.s);
+            t.g.closePath();
+            shape(t);
+            roundRect(t, -0.055, -0.42, 0.055, 0.09, 0.018);
+            roundRect(t, -0.095, -0.49, 0.095, -0.39, 0.015);
+            ring(t, t.outline, 0.067 * t.s, 0, 0.18, t.thin);
+            for (final double x : new double[] {-0.034, -0.011, 0.011, 0.034}) {
+                line(t, t.outline, x, -0.45, x, 0.32, t.thin * 0.65);
+            }
+            line(t, t.outline, -0.085, 0.32, 0.085, 0.32, t.line);
+        });
     }
 }

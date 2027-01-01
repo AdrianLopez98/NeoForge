@@ -3189,12 +3189,6 @@
 }
 
 /* El registro completo */
-.game-log .log-line {
-    -fx-font-size: 0.82em;
-    -fx-text-fill: -neo-text-dim;
-    -fx-padding: 1 0 1 0;
-}
-
 /* Lo tuyo, en negrita: en una partida a cuatro es lo unico que buscas */
 .game-log .log-mine {
     -fx-font-weight: bold;
@@ -3205,10 +3199,10 @@
    nombres subrayados. Un TextFlow no tiene -fx-text-fill: sus Text llevan
    -fx-fill, asi que aqui se repiten los colores de .log-line uno a uno. */
 .game-log .log-row {
-    -fx-padding: 1 0 1 0;
+    -fx-padding: 2 0 2 0;
 }
 .game-log .log-flow > .log-text {
-    -fx-font-size: 0.78em;
+    -fx-font-size: 0.92em;
     -fx-fill: -neo-text-dim;
 }
 .game-log .log-flow.log-damage > .log-text { -fx-fill: -neo-danger; }
@@ -3225,18 +3219,11 @@
 .game-log .log-flow > .log-text.log-card:hover {
     -fx-fill: -neo-text;
 }
-/* La carta al pasar el raton: solo la imagen, sin la caja del tooltip. */
-.log-card-tip {
-    -fx-background-color: transparent;
-    -fx-padding: 0;
-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 18, 0.2, 0, 4);
-}
-
 .game-log .log-turn {
     -fx-text-fill: -neo-accent;
     -fx-font-weight: bold;
-    -fx-font-size: 0.92em;
-    -fx-padding: 10 0 3 0;
+    -fx-font-size: 1em;
+    -fx-padding: 12 0 4 0;
 }
 
 .game-log .log-damage { -fx-text-fill: -neo-danger; }
@@ -3536,6 +3523,16 @@
 .zoom-edition {
     -fx-font-size: 12px;
     -fx-text-fill: -neo-text-dim;
+}
+
+/* El ilustrador, donde se puede clicar (la enciclopedia). */
+.zoom-artist-link {
+    -fx-text-fill: -neo-accent;
+    -fx-cursor: hand;
+}
+
+.zoom-artist-link:hover {
+    -fx-underline: true;
 }
 
 .zoom-edition-code {
@@ -5494,8 +5491,12 @@
     -fx-background-color: rgba(27,33,42,.82); -fx-background-radius: 8;
     -fx-border-color: -neo-line; -fx-border-radius: 8;
 }
+.lt-style { -fx-cursor: hand; }
+.lt-style:hover { -fx-border-color: -neo-text-dim; }
+.lt-style:on { -fx-border-color: -neo-accent; -fx-background-color: rgba(74,155,224,.18); }
 .lg-heading { -fx-text-fill: #D7B057; -fx-font-weight: 700; -fx-font-size: 1.08em; }
 .lg-text { -fx-text-fill: #C6D0DD; }
+.lg-find { -fx-text-fill: -neo-valid; -fx-font-size: 0.92em; }
 .lg-point { -fx-background-color: #D7B057; -fx-background-radius: 999; }
 .lg-ladder-name { -fx-text-fill: -neo-text; -fx-font-weight: 600; }
 .lg-save { -fx-cursor: hand; }

@@ -91,8 +91,13 @@ public final class PackContents {
 
         /** "Una de cada N sobres": 1 si sale en todos (o casi). */
         public int getOneIn() {
-            return perPack >= 0.95 ? 1 : (int) Math.max(1, Math.round(1.0 / Math.max(perPack, 1e-9)));
+            return oneIn(perPack);
         }
+    }
+
+    /** "Una de cada N sobres", de cuantas salen de media por sobre. */
+    public static int oneIn(final double perPack) {
+        return perPack >= 0.95 ? 1 : (int) Math.max(1, Math.round(1.0 / Math.max(perPack, 1e-9)));
     }
 
     /** Donde sale una carta: un sobre de la tienda y su probabilidad (todas sus impresiones). */

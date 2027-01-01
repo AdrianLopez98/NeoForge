@@ -443,9 +443,9 @@ public final class CardCreatorScreen extends StackPane {
         final HBox row = new HBox(8);
         row.setAlignment(Pos.CENTER_LEFT);
         final ComboBox<CardPower.When> when = combo(CardPower.whenFor(card.isSpell(), card.isCreature()), p.when,
-                CardPower.When::label, v -> set(i, CardForm.fix(v, p.what, p.number, p.arg, p.mana, p.tap), true));
+                CardPower.When::label, v -> set(i, CardForm.fix(v, p.what, p.number, p.arg, p.mana, p.tap, p.may), true));
         final ComboBox<CardPower.What> what = combo(CardForm.choices(card, p.when), p.what, CardPower.What::label,
-                v -> set(i, CardForm.fix(p.when, v, p.number, p.arg, p.mana, p.tap), true));
+                v -> set(i, CardForm.fix(p.when, v, p.number, p.arg, p.mana, p.tap, p.may), true));
         what.setId("custom-what-" + i);
         if (!card.isSpell()) {
             row.getChildren().add(when);
@@ -455,7 +455,8 @@ public final class CardCreatorScreen extends StackPane {
             final TextField n = field(String.valueOf(p.number), 2, v -> {
                 if (v.matches("\\d{1,2}") && Integer.parseInt(v) > 0) {
                     final CardPower now = card.powers.get(i);
-                    set(i, new CardPower(now.when, now.what, Integer.parseInt(v), now.arg, now.mana, now.tap), false);
+                    set(i, new CardPower(now.when, now.what, Integer.parseInt(v), now.arg, now.mana, now.tap,
+                            now.may), false);
                 }
             });
             // Solo cifras: lo demas ni se escribe.
@@ -465,7 +466,7 @@ public final class CardCreatorScreen extends StackPane {
         }
         if (!CardForm.args(p.what).isEmpty()) {
             row.getChildren().add(combo(CardForm.args(p.what), p.arg, a -> CardForm.argName(p.what, a),
-                    v -> set(i, new CardPower(p.when, p.what, p.number, v, p.mana, p.tap), true)));
+                    v -> set(i, new CardPower(p.when, p.what, p.number, v, p.mana, p.tap, p.may), true)));
         }
         // Lo que cede cuando falta sitio, por igual.
         row.getChildren().forEach(n -> HBox.setHgrow(n, n instanceof ComboBox ? Priority.SOMETIMES : Priority.NEVER));
@@ -494,6 +495,11 @@ public final class CardCreatorScreen extends StackPane {
             }));
             pay.setAlignment(Pos.CENTER_LEFT);
             box.getChildren().add(pay);
+        } else if (p.when.isTrigger()) {
+            box.getChildren().add(toggle(NeoText.get("custom.power.may"), p.may, v -> {
+                final CardPower now = card.powers.get(i);
+                set(i, new CardPower(now.when, now.what, now.number, now.arg, now.mana, now.tap, v), false);
+            }));
         }
         box.getStyleClass().add("custom-power");
         return box;

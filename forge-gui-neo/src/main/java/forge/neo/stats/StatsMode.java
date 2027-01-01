@@ -33,10 +33,11 @@ public final class StatsMode {
     public static final String CONQUEST = "CONQUEST";
     public static final String LEAGUE = "LEAGUE";
     public static final String ADVENTURE = "ADVENTURE";
+    public static final String LUTE = "LUTE";
 
     /** Todos. */
     public static final Set<String> ALL = Set.of(NORMAL, ONLINE, HORDE, TOURNAMENT, LIMITED, SERIES, QUEST, ASCENT,
-            ROGUE, CONQUEST, LEAGUE, ADVENTURE);
+            ROGUE, CONQUEST, LEAGUE, ADVENTURE, LUTE);
 
     private StatsMode() {
     }
@@ -66,6 +67,9 @@ public final class StatsMode {
         if (seating != null && seating.gameType() == GameType.PlanarConquest) {
             return CONQUEST;
         }
+        if (seating instanceof forge.neo.lute.LuteSeating) {
+            return LUTE;
+        }
         if (ending != null && !NORMAL.equals(ending) && ALL.contains(ending)) {
             return ending;
         }
@@ -86,7 +90,7 @@ public final class StatsMode {
     public static String label(final GameLog g) {
         final String key = switch (g.mode == null ? "" : g.mode) {
             case LIMITED, ONLINE, SERIES -> "history.mode." + g.mode;
-            case HORDE, TOURNAMENT, QUEST, ASCENT, ROGUE, CONQUEST, LEAGUE, ADVENTURE ->
+            case HORDE, TOURNAMENT, QUEST, ASCENT, ROGUE, CONQUEST, LEAGUE, ADVENTURE, LUTE ->
                     "menu." + g.mode.toLowerCase(java.util.Locale.ROOT);
             default -> null;
         };
@@ -102,6 +106,6 @@ public final class StatsMode {
 
     /** Los mazos de draft no tienen un nombre que contar, y como llame otra persona al suyo es cosa suya. */
     static boolean namesDecks(final String mode) {
-        return !LIMITED.equals(mode) && !SERIES.equals(mode) && !ONLINE.equals(mode);
+        return !LIMITED.equals(mode) && !SERIES.equals(mode) && !LUTE.equals(mode) && !ONLINE.equals(mode);
     }
 }

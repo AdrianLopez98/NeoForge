@@ -70,6 +70,7 @@ public class NeoApp extends Application implements SettingsPanel.Host {
     private final NeoAppRogue rogue = new NeoAppRogue(this);
     private final NeoAppConquest conquest = new NeoAppConquest(this);
     private final NeoAppLeague league = new NeoAppLeague(this);
+    private final NeoAppLute lute = new NeoAppLute(this);
     private final NeoAppHorde horde = new NeoAppHorde(this);
     final NeoAppSeries series = new NeoAppSeries(this);
 
@@ -1406,6 +1407,9 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             // -Dneo.rogue.autoStart=true y sin run, empieza una (solo capturas,
             // y siempre con -Dneo.dataDir: empezar una run borra las guardadas).
             rogue.showRogue();
+        } else if (args.contains("--lute")) {
+            // L.U.T.E. Con -Dneo.lute=<pantalla>, un torneo de prueba (SIEMPRE con -Dneo.dataDir).
+            lute.showMock();
         } else if (args.contains("--league")) {
             NeoGame.setDevRig(optionOf(args, "--rig"));
             // La Liga. Con -Dneo.league=<pantalla>, una de prueba (SIEMPRE con -Dneo.dataDir).
@@ -4698,6 +4702,11 @@ public class NeoApp extends Application implements SettingsPanel.Host {
             }
 
             @Override
+            public void lute() {
+                NeoApp.this.lute.showStart();
+            }
+
+            @Override
             public void conquest() {
                 NeoApp.this.conquest.showConquest();
             }
@@ -4842,12 +4851,16 @@ public class NeoApp extends Application implements SettingsPanel.Host {
                 "When Tinybones enters, each opponent discards a card. [Zone Changer: Tinybones, Pocket Nuisance ("
                         + id.apply(tiny) + ")]", tiny});
         add.accept(forge.game.GameLogEntryType.LIFE, new Object[] {"Life: Herbert 40 > 37", null});
+        // Una que no cabe en una linea: es donde se ve si la sangria y los altos aguantan.
+        add.accept(forge.game.GameLogEntryType.STACK_RESOLVE, new Object[] {
+                "Whenever an opponent discards a card, you may put that card onto the battlefield under your control from "
+                        + "their graveyard. Oni of Wild Places (" + id.apply(oni) + ") enters under the control of Remingten.", oni});
         final forge.neo.ui.GameLogView view = new forge.neo.ui.GameLogView(() -> table.getMenuOverlay().hide());
         view.update(entries, null, byId::get);
         table.getMenuOverlay().show(view);
         if (Boolean.getBoolean("neo.log.hoverFirst")) {
             final PauseTransition t = new PauseTransition(Duration.millis(1500));
-            t.setOnFinished(e -> view.showFirstCardTip());
+            t.setOnFinished(e -> view.hoverFirstCard());
             t.play();
         }
     }

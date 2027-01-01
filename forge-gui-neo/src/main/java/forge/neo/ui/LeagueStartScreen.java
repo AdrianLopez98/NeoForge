@@ -76,7 +76,7 @@ public class LeagueStartScreen extends LeaguePage {
     }
 
     private Region save(final League l, final Consumer<League> onOpen) {
-        final Label name = label(NeoText.get("league.name", l.number()), "lg-save-name");
+        final Label name = label(l.title(), "lg-save-name");
         final Label sub = label(NeoText.get(l.isCommander() ? "league.kind.commander" : "league.kind.standard")
                 + "   ·   " + NeoText.get("league.season", l.seasonNumber()) + "   ·   "
                 + forge.neo.league.LeagueText.when(l)
@@ -85,13 +85,14 @@ public class LeagueStartScreen extends LeaguePage {
         text.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(text, Priority.ALWAYS);
         final Button delete = ConquestPage.button("league.delete", "btn-secondary", () ->
-                ask(NeoText.get("league.delete"), NeoText.get("league.delete.ask", l.number()),
+                ask(NeoText.get("league.delete"), NeoText.get("league.delete.ask", l.label()),
                         NeoText.get("questPick.delete.yes"), () -> {
                             l.delete();
                             onOpen.accept(null);
                         }));
+        final Button rename = ConquestPage.button("deck.rename", "btn-secondary", () -> askName(l, name));
         final Button go = ConquestPage.button("league.continue", "btn-primary", () -> onOpen.accept(l));
-        final HBox row = new HBox(14, emblem(l.division(), 54 * ROOM), text, delete, go);
+        final HBox row = new HBox(14, emblem(l.division(), 54 * ROOM), text, delete, rename, go);
         row.setAlignment(Pos.CENTER_LEFT);
         row.setPadding(new Insets(10, 16, 10, 14));
         row.getStyleClass().addAll("lg-panel", "lg-save");
@@ -103,7 +104,20 @@ public class LeagueStartScreen extends LeaguePage {
         return row;
     }
 
-    private static Region point(final String text) {
+    private void askName(final League l, final Label shown) {
+        dialogs().setOnBackgroundClick(dialogs()::hide);
+        dialogs().show(TextDialog.line(NeoText.get("deck.rename"), NeoText.get("events.rename.hint", League.MAX_NAME),
+                l.title(), text -> {
+                    // Aceptar sin tocar nada no convierte "Liga 3" en un nombre puesto.
+                    if (!text.strip().equals(l.title())) {
+                        l.rename(text);
+                        shown.setText(l.title());
+                    }
+                    dialogs().hide();
+                }, dialogs()::hide));
+    }
+
+    static Region point(final String text) {
         final Region dot = new Region();
         dot.getStyleClass().add("lg-point");
         dot.setMinSize(7, 7);

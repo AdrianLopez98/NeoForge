@@ -13,6 +13,7 @@ import forge.neo.NeoText;
 import forge.neo.card.CardNode;
 import forge.neo.league.League;
 import forge.neo.league.LeagueCraft;
+import forge.neo.league.LeagueFinder;
 import forge.neo.league.LeagueMarks;
 import forge.neo.league.LeagueMission;
 import javafx.animation.PauseTransition;
@@ -52,6 +53,9 @@ public class LeagueCraftScreen extends LeaguePage {
     private Map<String, Integer> have = Map.of();
     private boolean breaking;
     private CardRarity rarity;
+    private LeagueFinder.Kind kind = LeagueFinder.Kind.ALL;
+    /** -1 = cualquiera. */
+    private int cost = -1;
     private PaperCard picked;
     private final LeagueMarks marks = new LeagueMarks();
     private List<PaperCard> shown = List.of();
@@ -85,7 +89,24 @@ public class LeagueCraftScreen extends LeaguePage {
         missing.getStyleClass().add("rogue-check");
         missing.setOnAction(e -> fill(false));
         colourRow.getChildren().setAll(colours.build());
-        final FlowPane bar = new FlowPane(16, 10, tabs, search, kinds, colourRow, missing);
+        final List<String> types = new ArrayList<>();
+        for (final LeagueFinder.Kind k : LeagueFinder.Kind.values()) {
+            types.add(NeoText.get(k.key));
+        }
+        final HBox type = ConquestPage.choice(types, 0, i -> {
+            kind = LeagueFinder.Kind.values()[i];
+            fill(false);
+        });
+        final List<String> costs = new ArrayList<>(List.of(NeoText.get("league.rarity.all")));
+        for (int i = 0; i <= LeagueFinder.TOP_COST; i++) {
+            costs.add(i == LeagueFinder.TOP_COST ? i + "+" : String.valueOf(i));
+        }
+        final HBox mana = new HBox(10, label(NeoText.get("conquest.aether.cost"), "cq-dim"), ConquestPage.choice(costs, 0, i -> {
+            cost = i - 1;
+            fill(false);
+        }));
+        mana.setAlignment(Pos.CENTER_LEFT);
+        final FlowPane bar = new FlowPane(16, 10, tabs, search, kinds, colourRow, missing, type, mana);
         bar.setRowValignment(javafx.geometry.VPos.CENTER);
         bar.setPadding(new Insets(14, 22, 6, 22));
 
@@ -138,6 +159,7 @@ public class LeagueCraftScreen extends LeaguePage {
 
     private boolean wanted(final PaperCard c) {
         return (rarity == null || c.getRarity() == rarity || rarity == CardRarity.Rare && c.getRarity() == CardRarity.Special)
+                && kind.is(c) && LeagueFinder.costs(c, cost)
                 && (breaking || !missing.isSelected() || !have.containsKey(c.getName()));
     }
 

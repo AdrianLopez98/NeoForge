@@ -703,6 +703,19 @@ public class SettingsPanel extends VBox {
         deckLeftNote.setMinHeight(Region.USE_PREF_SIZE);
         getChildren().add(deckLeftNote);
 
+        // La cortina de varias personas en el mismo ordenador (Discord, 31-12-2026).
+        getChildren().add(toggleRow(NeoText.get("settings.hotSeatCurtain"),
+                NeoSettings.hotSeatCurtain(), on -> {
+                    NeoSettings.setBool(NeoSettings.HOT_SEAT_CURTAIN, on);
+                    NeoSettings.save();
+                }));
+        final Label curtainNote = new Label(NeoText.get("settings.hotSeatCurtain.note"));
+        curtainNote.getStyleClass().add("settings-note");
+        curtainNote.setWrapText(true);
+        curtainNote.setMaxWidth(UiScale.px(560));
+        curtainNote.setMinHeight(Region.USE_PREF_SIZE);
+        getChildren().add(curtainNote);
+
         // --- fuentes que el motor no sabe usar ---
         //
         // Va JUSTO debajo del pago automatico porque es una coletilla suya, no

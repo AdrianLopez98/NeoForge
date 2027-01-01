@@ -1286,15 +1286,17 @@ et}) y no se tocan.
         eraFilter.setPrefWidth(UiScale.px(230));
         eraFilter.setTooltip(new javafx.scene.control.Tooltip(NeoText.get("home.filter.era.tip")));
         eraFilter.setVisibleRowCount(16);
-        eraFilter.getItems().add(NeoText.get("home.filter.anyEra"));
-        final List<Deck> everything = new ArrayList<>(decks);
-        everything.addAll(net);
-        for (final java.util.Map.Entry<forge.card.CardEdition, Integer> e
-                : forge.neo.deck.DeckEra.erasIn(everything)) {
-            eraChoices.add(e.getKey());
-            eraFilter.getItems().add(forge.neo.deck.DeckEra.label(e.getKey()) + "  ·  " + e.getValue());
-        }
+        // Los de internet, solo si se va a usar: saber la expansion de un mazo
+        // obliga a leerlo entero, y con una coleccion de 6.858 la pantalla se
+        // quedaba congelada 16 segundos al abrirla (Discord, 01-01-2027).
+        final boolean remembered = lastFilterFor == format && lastEraCode != null;
+        fillEras(net.isEmpty() || remembered || System.getProperty("neo.home.filterEra") != null);
         eraFilter.getSelectionModel().select(0);
+        eraFilter.setOnShowing(e -> {
+            if (!erasWithNet) {
+                fillEras(true);
+            }
+        });
         eraFilter.setOnAction(e -> {
             pager.reset();
             fillGrid();
@@ -1314,6 +1316,32 @@ et}) y no se tocan.
                 eraFilter.getSelectionModel().select(i + 1);
             }
         }
+    }
+
+    /** Si el selector de expansion ya cuenta los mazos de internet. */
+    private boolean erasWithNet;
+
+    /** Las expansiones del selector, con cuantos mazos hay de cada una. Lo elegido se queda. */
+    private void fillEras(final boolean withNet) {
+        erasWithNet = withNet;
+        final List<Deck> everything = new ArrayList<>(decks);
+        if (withNet) {
+            everything.addAll(net);
+        }
+        final forge.card.CardEdition chosen = filterEra();
+        final List<String> labels = new ArrayList<>();
+        labels.add(NeoText.get("home.filter.anyEra"));
+        eraChoices.clear();
+        for (final java.util.Map.Entry<forge.card.CardEdition, Integer> e
+                : forge.neo.deck.DeckEra.erasIn(everything)) {
+            eraChoices.add(e.getKey());
+            labels.add(forge.neo.deck.DeckEra.label(e.getKey()) + "  ·  " + e.getValue());
+        }
+        final javafx.event.EventHandler<javafx.event.ActionEvent> onAction = eraFilter.getOnAction();
+        eraFilter.setOnAction(null);
+        eraFilter.getItems().setAll(labels);
+        eraFilter.getSelectionModel().select(chosen == null ? 0 : eraChoices.indexOf(chosen) + 1);
+        eraFilter.setOnAction(onAction);
     }
 
     /**

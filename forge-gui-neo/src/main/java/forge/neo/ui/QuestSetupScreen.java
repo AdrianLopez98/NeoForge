@@ -10,6 +10,7 @@ import forge.game.card.CardView;
 import forge.item.PaperCard;
 import forge.neo.ascent.AscentSeedDeck;
 import forge.neo.card.CardNode;
+import forge.neo.custom.CustomEverywhere;
 import forge.neo.quest.NeoQuest;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -284,7 +285,7 @@ public class QuestSetupScreen extends BorderPane {
                 PaperCard cmd = commander;
                 if (cmd == null) {
                     if (allCommanders == null) {
-                        allCommanders = AscentSeedDeck.commanderPool(pool);
+                        allCommanders = CustomEverywhere.withCommanders(AscentSeedDeck.commanderPool(pool));
                     }
                     cmd = colourFilter.pickRandom(allCommanders);
                 }
@@ -1027,7 +1028,7 @@ public class QuestSetupScreen extends BorderPane {
 
     private void reloadCommanders() {
         if (allCommanders == null) {
-            allCommanders = AscentSeedDeck.commanderPool(pool);
+            allCommanders = CustomEverywhere.withCommanders(AscentSeedDeck.commanderPool(pool));
         }
         final int favCount = forge.neo.ascent.AscentFavorites.only(allCommanders).size();
         if (favCount == 0) {

@@ -109,10 +109,58 @@ public final class CopyOfCheck {
         check(found.size() == 1 && found.get(0).equals("Llanowar Elves"),
                 "de una, y solo de una, se sabe que debajo es Llanowar Elves " + found);
 
+        mutated();
+
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de las copias han fallado");
         }
+    }
+
+    /** De una criatura mutada se sabe que hay debajo, y de una normal no se inventa nada. */
+    private static void mutated() {
+        final List<String> under = new ArrayList<>();
+        final boolean[] seen = {false, false};
+        final java.util.function.Consumer<NeoMatchUI> spyOn = ui -> {
+            final Thread spy = new Thread(() -> {
+                for (int i = 0; i < 300 && !(seen[0] && seen[1]); i++) {
+                    try {
+                        Thread.sleep(50);
+                        for (final PlayerView p : ui.getGameView().getPlayers()) {
+                            for (final CardView c : p.getBattlefield()) {
+                                final List<String> now = MutatePile.under(c).stream().map(x -> x.getCurrentState().getName()).toList();
+                                if (c.getCurrentState().getName().equals("Glowstone Recluse") && !now.isEmpty()) {
+                                    under.clear();
+                                    under.addAll(now);
+                                    seen[0] = true;
+                                } else if (c.getCurrentState().getName().equals("Llanowar Elves")) {
+                                    seen[1] = now.isEmpty();
+                                }
+                            }
+                        }
+                    } catch (final InterruptedException e) {
+                        return;
+                    } catch (final RuntimeException e) {
+                        // la mesa aun se esta montando
+                    }
+                }
+            }, "neo-mutate-spy");
+            spy.setDaemon(true);
+            spy.start();
+        };
+        final List<String> state = new ArrayList<>(Arrays.asList(
+                "turn=3", "activeplayer=human", "activephase=MAIN1",
+                "humanlife=20", "ailife=20",
+                "humanbattlefield=Glowstone Recluse|MergedCards:Sea-Dasher Octopus,Grizzly Bears;Llanowar Elves",
+                "humanhand=", "humanlibrary=Island;Island;Island;Island;Island",
+                "humangraveyard=", "humanexile=", "humancommand=",
+                "aibattlefield=", "aihand=", "ailibrary=Island;Island;Island;Island;Island",
+                "aigraveyard=", "aiexile=", "aicommand="));
+        final TutorialLesson lesson = new TutorialLesson("mutated", state, List.of());
+        NeoGame.playTutorial(lesson, new TutorialState(lesson.getState()),
+                NeoMatchUI.Mode.AUTO_PLAY, 15, null, false, spyOn);
+        check(under.equals(List.of("Sea-Dasher Octopus", "Grizzly Bears")), "debajo de la mutada: " + under);
+        check(seen[1], "y debajo de una normal, nada");
     }
 
     private static void check(final boolean ok, final String what) {

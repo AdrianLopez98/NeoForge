@@ -140,7 +140,10 @@ abstract class LeaguePage extends RogueScreen {
     static Node face(final League l, final int id, final double size) {
         final Image image = id == LeagueSeason.YOU ? NeoLook.currentAvatar().image()
                 : NeoLook.builtInAvatar(l.rival(id).face()).image();
-        final double px = UiScale.px(size);
+        return face(image, UiScale.px(size));
+    }
+
+    static Node face(final Image image, final double px) {
         final StackPane box = new StackPane();
         box.setMinSize(px, px);
         box.setPrefSize(px, px);

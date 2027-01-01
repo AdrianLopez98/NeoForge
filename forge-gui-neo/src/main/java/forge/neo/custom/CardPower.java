@@ -25,6 +25,8 @@ public final class CardPower {
         CAST(null),
         ENTERS("Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self"),
         DIES("Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self"),
+        /** Cuando deja la mesa por lo que sea: tambien exiliada o devuelta a la mano. */
+        LEAVES("Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.Self"),
         ATTACKS("Mode$ Attacks | ValidCard$ Card.Self"),
         HITS("Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True"),
         UPKEEP("Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield"),
@@ -48,6 +50,11 @@ public final class CardPower {
         /** Si es algo que hace una criatura en combate. */
         public boolean needsCreature() {
             return this == ATTACKS || this == HITS;
+        }
+
+        /** Si es un disparo, que es lo unico que puede ser "si quieres". */
+        public boolean isTrigger() {
+            return trigger != null;
         }
 
         public String label() {
@@ -74,6 +81,7 @@ public final class CardPower {
         DESTROY_NONLAND(false, "Destroy | ValidTgts$ Permanent.nonLand"),
         DESTROY_ALL(false, "DestroyAll | ValidCards$ Creature"),
         EXILE_CREATURE(false, "ChangeZone | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Exile"),
+        EXILE_NONLAND(false, "ChangeZone | ValidTgts$ Permanent.nonLand | Origin$ Battlefield | Destination$ Exile"),
         BOUNCE(false, "ChangeZone | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Hand"),
         TOKEN(true, "Token | TokenAmount$ N | TokenScript$ ARG | TokenOwner$ You"),
         COUNTER_SELF(true, "PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ N"),
@@ -161,15 +169,23 @@ public final class CardPower {
     public final String mana;
     /** Si esa habilidad tambien la gira. */
     public final boolean tap;
+    /** Si se puede decir que no ("puedes..."). Solo en los disparos. */
+    public final boolean may;
 
     public CardPower(final When when, final What what, final int number, final String arg, final String mana,
                      final boolean tap) {
+        this(when, what, number, arg, mana, tap, false);
+    }
+
+    public CardPower(final When when, final What what, final int number, final String arg, final String mana,
+                     final boolean tap, final boolean may) {
         this.when = when;
         this.what = what;
         this.number = Math.max(1, Math.min(MAX_NUMBER, number));
         this.arg = arg == null ? "" : arg;
         this.mana = mana == null ? "" : mana.trim();
         this.tap = tap;
+        this.may = may && when.isTrigger();
     }
 
     /** Lo que se puede elegir de "que hace" con ese "cuando". */
@@ -188,7 +204,7 @@ public final class CardPower {
                 ok = when == When.CAST || when == When.PAY;
             } else if (w.aboutSelf()) {
                 // Al morir o al resolverse ya no esta en la mesa.
-                ok = when != When.CAST && when != When.DIES;
+                ok = when != When.CAST && when != When.DIES && when != When.LEAVES;
             } else {
                 ok = true;
             }
@@ -241,7 +257,8 @@ public final class CardPower {
             case PAY:
                 return costText() + ": " + capital(doText()) + end;
             default:
-                return NeoText.get("custom.sentence", NeoText.get("custom.when." + when.key() + ".text"), doText()) + end;
+                return NeoText.get("custom.sentence", NeoText.get("custom.when." + when.key() + ".text"), doText()) + end
+                        + (may ? " " + NeoText.get("custom.may.text") : "");
         }
     }
 
@@ -282,7 +299,7 @@ public final class CardPower {
     // ------------------------------------------------------------- guardar
 
     String encode() {
-        return when + "|" + what + "|" + number + "|" + arg + "|" + mana + "|" + tap;
+        return when + "|" + what + "|" + number + "|" + arg + "|" + mana + "|" + tap + (may ? "|true" : "");
     }
 
     /** Lo que escribio {@link #encode}, o null si no se entiende (una version mas nueva, un fichero tocado). */
@@ -290,7 +307,7 @@ public final class CardPower {
         try {
             final String[] p = s.split("\\|", -1);
             final CardPower out = new CardPower(When.valueOf(p[0]), What.valueOf(p[1]), Integer.parseInt(p[2]),
-                    p[3], p[4], Boolean.parseBoolean(p[5]));
+                    p[3], p[4], Boolean.parseBoolean(p[5]), p.length > 6 && Boolean.parseBoolean(p[6]));
             return (!out.what.needsToken() || TOKENS.contains(out.arg))
                     && (!out.what.needsKeyword() || KEYWORDS.contains(out.arg)) ? out : null;
         } catch (final RuntimeException e) {

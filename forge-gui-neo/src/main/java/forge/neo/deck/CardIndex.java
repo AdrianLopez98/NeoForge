@@ -182,10 +182,13 @@ final class CardIndex {
      */
     PaperCard forArtists(final PaperCard card, final String[] wanted, final boolean anyPrinting,
             final String setCode) {
-        if (wanted.length == 0) {
-            return card;
-        }
-        if ((setCode == null || setCode.equals(card.getEdition())) && by(card, wanted)) {
+        return wanted.length == 0 ? card : forArtists(card, p -> by(p, wanted), anyPrinting, setCode);
+    }
+
+    /** Lo mismo, con la pregunta ya hecha: el filtro de artista de la enciclopedia es por nombre entero. */
+    PaperCard forArtists(final PaperCard card, final java.util.function.Predicate<PaperCard> his,
+            final boolean anyPrinting, final String setCode) {
+        if ((setCode == null || setCode.equals(card.getEdition())) && his.test(card)) {
             return card;
         }
         if (!anyPrinting) {
@@ -194,7 +197,7 @@ final class CardIndex {
         PaperCard best = null;
         java.util.Date when = null;
         for (final PaperCard p : FModel.getMagicDb().getCommonCards().getAllCards(card.getRules())) {
-            if ((setCode != null && !setCode.equals(p.getEdition())) || !by(p, wanted)) {
+            if ((setCode != null && !setCode.equals(p.getEdition())) || !his.test(p)) {
                 continue;
             }
             final forge.card.CardEdition ed = FModel.getMagicDb().getEditions().get(p.getEdition());
@@ -227,7 +230,7 @@ final class CardIndex {
         return wanted;
     }
 
-    private static String plain(final String s) {
+    static String plain(final String s) {
         return org.apache.commons.lang3.StringUtils.stripAccents(s).toLowerCase(Locale.ROOT);
     }
 

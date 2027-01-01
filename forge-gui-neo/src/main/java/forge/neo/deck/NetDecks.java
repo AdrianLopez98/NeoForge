@@ -238,6 +238,50 @@ public final class NetDecks {
         return false;
     }
 
+    /**
+     * Borra del disco una coleccion entera (Discord, 01-01-2027: <i>"how to
+     * disable in game net decks ... I would like to know where they are stored
+     * so I could delete them manually"</i>). Puede tardar: son miles de ficheros.
+     *
+     * <p>Solo sus {@code .dck} y las carpetas que se queden vacias, y solo si es
+     * una carpeta de dentro de la de los descargados.
+     *
+     * @return true si ya no queda ninguno
+     */
+    public static boolean deleteAll(final Category category) {
+        try {
+            final java.io.File root = new java.io.File(ForgeConstants.DECK_NET_DIR).getCanonicalFile();
+            final java.io.File dir = new java.io.File(root, category.getName()).getCanonicalFile();
+            if (category.getName().isBlank() || !root.equals(dir.getParentFile())) {
+                return false;
+            }
+            if (dir.isDirectory()) {
+                for (final java.io.File f : forge.util.storage.StorageBase.getAllFilesList(
+                        dir, forge.deck.io.DeckStorage.DCK_FILE_FILTER)) {
+                    f.delete();
+                }
+                try (java.util.stream.Stream<java.nio.file.Path> all = java.nio.file.Files.walk(dir.toPath())) {
+                    // De dentro afuera. File.delete no borra una carpeta con algo dentro.
+                    all.sorted(java.util.Comparator.reverseOrder()).map(java.nio.file.Path::toFile)
+                            .filter(java.io.File::isDirectory).forEach(java.io.File::delete);
+                }
+            }
+            category.refresh();
+            // El motor la lee una vez por sesion: si no, seguirian saliendo hasta cerrar.
+            final NetDeckCategory loaded = NetDeckCategory.selectAndLoad(category.getGameType(), category.getName(), false);
+            if (loaded != null) {
+                for (final java.util.Iterator<Deck> it = loaded.iterator(); it.hasNext(); ) {
+                    it.next();
+                    it.remove();
+                }
+            }
+        } catch (final java.io.IOException | RuntimeException e) {
+            System.err.println("[neo] no se ha podido borrar " + category.getName() + ": " + e);
+        }
+        category.refresh();
+        return !category.isDownloaded();
+    }
+
     /** El .dck de esa carpeta cuyo mazo se llama asi: primero por el nombre del fichero, si no abriendolos. */
     private static java.io.File fileOf(final java.io.File dir, final String name) {
         final java.util.List<java.io.File> all = forge.util.storage.StorageBase.getAllFilesList(

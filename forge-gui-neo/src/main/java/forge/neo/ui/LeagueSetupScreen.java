@@ -117,7 +117,8 @@ public class LeagueSetupScreen extends LeaguePage {
         commanders.setVisible(commander);
         commanders.setManaged(commander);
         if (commander) {
-            all = League.problem(picker.pool(), true) == null ? League.commanders(picker.pool()) : List.of();
+            all = League.problem(picker.pool(), true) == null
+                    ? forge.neo.custom.CustomEverywhere.withCommanders(League.commanders(picker.pool())) : List.of();
             if (mine != null && all.stream().noneMatch(c -> c.getName().equals(mine.getName()))) {
                 mine = null;
             }

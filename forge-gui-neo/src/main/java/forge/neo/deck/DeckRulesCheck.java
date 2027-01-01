@@ -1983,6 +1983,19 @@ public final class DeckRulesCheck {
                 ajani != null && ajaniEra != null && "M19".equals(ajaniEra.getCode())
                         && eras.size() > 10 && DeckEra.appliesTo(NeoFormat.ESTANDAR)
                         && DeckEra.appliesTo(NeoFormat.COMMANDER));
+        // La cuenta con memoria tiene que decir lo mismo que la de Forge.
+        int sameEra = 0;
+        final List<Deck> both = new ArrayList<>(all);
+        both.addAll(NeoFormat.COMMANDER.decks());
+        for (final Deck d : both) {
+            final forge.deck.CardPool pool = d.getAllCardsInASinglePool();
+            if (DeckEra.latestOriginal(pool) == forge.StaticData.instance().getEditions()
+                    .getTheLatestOfAllTheOriginalEditionsOfCardsIn(pool)) {
+                sameEra++;
+            }
+        }
+        check("Epoca: la misma que da Forge en " + sameEra + " de " + both.size() + " mazos",
+                sameEra == both.size());
         check("Formato: filtrar Estandar por Premodern da los mismos " + premodern.size()
                         + " que la lista de Premodern (" + premodernByFilter + ")",
                 premodernByFilter == premodern.size());

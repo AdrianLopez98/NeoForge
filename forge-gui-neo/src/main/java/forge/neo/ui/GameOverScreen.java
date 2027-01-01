@@ -310,6 +310,8 @@ public class GameOverScreen extends VBox {
                 return "over.rogue";
             case LEAGUE:
                 return "over.league";
+            case LUTE:
+                return "over.lute";
             default:
                 return "over.menu";
         }

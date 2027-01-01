@@ -411,6 +411,26 @@ public final class NetCheck {
             final boolean gone = NetDecks.cached(GameType.Commander).stream().noneMatch(d -> name.equals(d.getName()));
             check("se borra del disco y no vuelve a salir", deleted && !file.exists() && gone,
                     "borrado=" + deleted + ", fichero=" + file.exists() + ", sigue=" + !gone);
+            if (!existed) {
+                // La coleccion entera, con una subcarpeta como la de EDHREC y algo que no es un mazo.
+                final java.io.File sub = new java.io.File(dir, "average");
+                sub.mkdirs();
+                forge.deck.io.DeckSerializer.writeDeck(fake, file);
+                forge.deck.io.DeckSerializer.writeDeck(fake, new java.io.File(sub, "otro.dck"));
+                final java.io.File note = new java.io.File(dir, "nota.txt");
+                forge.util.FileUtil.writeFile(note, "mia");
+                cat.refresh();
+                final int had = NetDecks.cached(GameType.Commander).size();
+                final boolean all = NetDecks.deleteAll(cat);
+                final int left = NetDecks.cached(GameType.Commander).size();
+                check("borrar la coleccion entera: ni en el disco ni en la lista, y lo que no es un mazo se queda",
+                        had > left && all && !sub.exists() && !file.exists() && note.exists(),
+                        "antes " + had + ", despues " + left);
+                note.delete();
+                check("una coleccion sin nombre o de fuera no borra nada",
+                        !NetDecks.deleteAll(new NetDecks.Category("", GameType.Commander, ""))
+                                && !NetDecks.deleteAll(new NetDecks.Category("../commander", GameType.Commander, "")), "");
+            }
         } finally {
             file.delete();
             if (!existed) {

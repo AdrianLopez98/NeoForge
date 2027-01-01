@@ -50,6 +50,28 @@ public final class CustomEverywhere {
     }
 
     /**
+     * Los comandantes para EMPEZAR una Quest o una Liga, con los tuyos delante (Nemhain,
+     * Discord, 31-12-2026). Los mazos de los rivales y Ascenso siguen pidiendo la lista de
+     * siempre. Con el ajuste apagado devuelve la misma lista, sin copiarla.
+     */
+    public static List<PaperCard> withCommanders(final List<PaperCard> offered) {
+        if (!active()) {
+            return offered;
+        }
+        final List<PaperCard> out = new ArrayList<>();
+        for (final PaperCard c : CustomCards.forPacks()) {
+            if (DeckFormat.Commander.isLegalCommander(c.getRules()) && !c.getRules().canBeBackground()) {
+                out.add(c);
+            }
+        }
+        if (out.isEmpty()) {
+            return offered;
+        }
+        out.addAll(offered);
+        return out;
+    }
+
+    /**
      * Un sobre recien abierto: a veces, una de sus cartas pasa a ser una tuya. No toca las
      * tierras basicas ni cambia cuantas cartas hay.
      */

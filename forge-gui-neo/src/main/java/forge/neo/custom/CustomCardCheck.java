@@ -73,6 +73,7 @@ public final class CustomCardCheck {
             fromReal();
             rename();
             everywhere();
+            starters();
             campaigns();
             inEditor();
             roomRivals();
@@ -206,6 +207,17 @@ public final class CustomCardCheck {
                     } catch (final Throwable e) {
                         bad.add(id + ": " + e);
                     }
+                    // Y "si quieres": mismo efecto, y se guarda y vuelve.
+                    if (when.isTrigger()) {
+                        final CardPower p = c.powers.get(0);
+                        final CustomCard m = make(kind, new CardPower(p.when, p.what, p.number, p.arg, p.mana, p.tap, true));
+                        if (!CardDoctor.check(m).isEmpty() || !String.join("\n", m.script()).contains("OptionalDecider$ You")
+                                || m.toFile().equals(c.toFile())
+                                || !CustomCard.parse(m.toFile()).toFile().equals(m.toFile())
+                                || String.join("", m.rulesText()).contains("custom.")) {
+                            bad.add(id + ", opcional: " + CardDoctor.check(m) + " " + m.rulesText());
+                        }
+                    }
                 }
             }
         }
@@ -328,6 +340,8 @@ public final class CustomCardCheck {
         is("2 de daño a todas: mueren los osos", creatures(t.me) + creatures(t.foe), 0);
         t = cast(CardPower.What.DESTROY_CREATURE, 1);
         is("destruir: solo la del rival", creatures(t.me) * 10 + creatures(t.foe), 10);
+        t = cast(CardPower.What.EXILE_NONLAND, 1);
+        is("exiliar lo que no sea tierra: algo del rival", t.foe.getCardsIn(ZoneType.Exile).size(), 1);
         t = cast(CardPower.What.TOKEN, 3);
         is("tres fichas", creatures(t.me), 4);
         t = cast(CardPower.What.DISCARD, 2);
@@ -752,6 +766,63 @@ public final class CustomCardCheck {
                     first >= 14 && (on ? drafted > 0 && code == null : drafted == 0 && code != null));
         }
         CustomEverywhere.set(false);
+    }
+
+    /** Empezar una Quest o una Liga con una leyenda tuya, tambien con pocas expansiones (Discord, 31-12-2026). */
+    private static void starters() throws java.io.IOException {
+        System.out.println("\n  De comandante, al empezar:");
+        final String name = "Prueba de leyenda";
+        final CustomCard c = make2(name);
+        c.legendary = true;
+        c.cost = "1 W";
+        CustomCards.save(c, null);
+        CustomCards.save(make2("Prueba sin corona"), null);
+        final forge.neo.ascent.AscentPool dom = forge.neo.ascent.AscentPool.sets(List.of("DOM"));
+        final List<PaperCard> base = forge.neo.ascent.AscentSeedDeck.commanderPool(dom);
+        check("apagado, la lista de siempre", CustomEverywhere.withCommanders(base) == base);
+        CustomEverywhere.set(true);
+        final String quest = "NeoLeyendaMiaCheck";
+        forge.neo.league.League l = null;
+        try {
+            final List<PaperCard> offered = CustomEverywhere.withCommanders(base);
+            final PaperCard mine = offered.get(0);
+            check("encendido, la tuya delante y ninguna que no sea leyenda", mineIn(offered) == offered.size() - base.size()
+                    && offered.stream().filter(CustomCards::isMine).allMatch(p -> p.getRules().canBeCommander())
+                    && offered.stream().anyMatch(p -> p.getName().equals(name))
+                    && offered.stream().noneMatch(p -> p.getName().equals("Prueba sin corona")));
+            check("Ascenso sigue sin verla", mineIn(forge.neo.ascent.AscentSeedDeck.commanderPool(dom)) == 0);
+            final PaperCard cmd = offered.stream().filter(p -> p.getName().equals(name)).findFirst().orElse(mine);
+            for (final forge.neo.ascent.AscentPool pool : List.of(forge.neo.ascent.AscentPool.ALL, dom)) {
+                forge.neo.quest.NeoQuest.start(quest, forge.neo.quest.NeoQuest.Modalidad.COMMANDER,
+                        forge.neo.quest.NeoQuest.Dificultad.NORMAL, forge.neo.quest.NeoCommanderDuels.starter(cmd),
+                        null, pool);
+                forge.neo.quest.NeoQuest.save();
+                forge.neo.quest.NeoQuest.load(quest);
+                Deck d = null;
+                for (final Deck x : forge.neo.quest.NeoQuest.engine().getMyDecks()) {
+                    d = x;
+                }
+                check("la Quest empieza con ella (" + (pool.isAll() ? "todas" : "solo Dominaria") + "): " + about(d),
+                        d != null && d.getCommanders().size() == 1 && d.getCommanders().get(0).getName().equals(name)
+                                && DeckFormat.Commander.getDeckConformanceProblem(d) == null);
+                forge.neo.quest.NeoQuest.delete(quest);
+            }
+            l = forge.neo.league.League.create(dom, false, cmd);
+            final forge.neo.league.League again = l == null ? null : forge.neo.league.League.byId(l.id());
+            final Deck d = again == null ? null : again.deck();
+            check("y la Liga, tambien al reabrirla: " + about(d) + " " + (again == null ? "" : again.deckProblem()),
+                    d != null && d.getCommanders().size() == 1 && d.getCommanders().get(0).getName().equals(name)
+                            && again.deckProblem() == null && again.cards().countByName(name) == 1);
+        } finally {
+            CustomEverywhere.set(false);
+            if (l != null) {
+                l.delete();
+            }
+        }
+    }
+
+    private static String about(final Deck d) {
+        return d == null ? "sin mazo" : d.getCommanders() + ", " + d.getAllCardsInASinglePool().countAll() + " cartas";
     }
 
     private static CustomCard make2(final String name) {

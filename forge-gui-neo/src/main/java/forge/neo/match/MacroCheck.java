@@ -169,6 +169,10 @@ public final class MacroCheck {
                 "al acabar la repeticion, el pase automatico vuelve",
                 "al acabar la repeticion el pase automatico se quedo apagado");
 
+        final int loop = MacroLoopCheck.run();
+        failed += loop;
+        passed += MacroLoopCheck.CHECKS - loop;
+
         System.out.printf(Locale.ROOT, "%n  %d bien, %d mal%n", passed, failed);
         if (failed > 0) {
             throw new IllegalStateException(failed + " comprobacion(es) de las macros han fallado");

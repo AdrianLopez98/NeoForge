@@ -90,6 +90,7 @@ public final class CustomCardMock {
             dragon.keywords.add("Haste");
             dragon.powers.add(new CardPower(CardPower.When.ENTERS, CardPower.What.DAMAGE_ALL, 2, "", "", false));
             dragon.powers.add(new CardPower(CardPower.When.PAY, CardPower.What.PUMP_SELF, 1, "", "R", false));
+            dragon.powers.add(new CardPower(CardPower.When.LEAVES, CardPower.What.EXILE_NONLAND, 1, "", "", false, true));
             CustomCards.save(dragon, null);
             final CustomCard spell = new CustomCard();
             spell.name = "Quiet Harvest";

@@ -52,6 +52,8 @@ public class NetDecksScreen extends BorderPane {
     private final Label status = new Label();
     private final List<Button> buttons = new ArrayList<>();
 
+    private final Overlay dialogs = new Overlay();
+
     /** Hay una descarga en marcha. Nada mas se puede pulsar. */
     private boolean busy;
 
@@ -61,11 +63,15 @@ public class NetDecksScreen extends BorderPane {
         getStyleClass().addAll("table-root", "home");
 
         setTop(header(onBack));
-        setCenter(body());
+        setCenter(new javafx.scene.layout.StackPane(body(), dialogs));
         // Volver, abajo a la derecha: el mismo sitio en todas las pantallas
         // (las notas de diseño, principio 12). Antes iba en la cabecera.
         setBottom(BackBar.of(onBack));
         fill();
+        // Para capturas: -Dneo.net.askDelete=true abre la pregunta de la primera que tengas.
+        if (Boolean.getBoolean("neo.net.askDelete")) {
+            categories.stream().filter(NetDecks.Category::isDownloaded).findFirst().ifPresent(this::askDelete);
+        }
     }
 
     private Region header(final Runnable onBack) {
@@ -147,7 +153,17 @@ public class NetDecksScreen extends BorderPane {
 
         final Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        final HBox box = new HBox(14, new VBox(2, name, state), gap, get);
+        final HBox box = new HBox(14, new VBox(2, name, state), gap);
+        if (category.isDownloaded()) {
+            final Button bin = new Button(NeoText.get("league.delete"));
+            bin.getStyleClass().add("btn-secondary");
+            bin.setMinWidth(Region.USE_PREF_SIZE);
+            bin.setOnAction(e -> askDelete(category));
+            bin.setDisable(busy);
+            buttons.add(bin);
+            box.getChildren().add(bin);
+        }
+        box.getChildren().add(get);
         box.setAlignment(Pos.CENTER_LEFT);
         box.getStyleClass().add("achv-tile");
         box.pseudoClassStateChanged(EARNED, category.isDownloaded());
@@ -196,6 +212,36 @@ public class NetDecksScreen extends BorderPane {
                 fill();
             });
         }, "Game-neo-netdecks");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void askDelete(final NetDecks.Category category) {
+        dialogs.setOnBackgroundClick(dialogs::hide);
+        dialogs.show(new ConfirmDialog(NeoText.get("home.collection.delete"),
+                NeoText.get("net.delete.text", category.getName(), category.getDownloaded()),
+                List.of(NeoText.get("common.cancel"), NeoText.get("league.delete")), 0, i -> {
+                    dialogs.hide();
+                    if (i != null && i == 1) {
+                        delete(category);
+                    }
+                }));
+    }
+
+    /** Fuera del hilo de la pantalla: la de EDHREC son 6.858 ficheros. */
+    private void delete(final NetDecks.Category category) {
+        if (busy) {
+            return;
+        }
+        setBusy(true);
+        status.setText("");
+        final Thread t = new Thread(() -> {
+            NetDecks.deleteAll(category);
+            Platform.runLater(() -> {
+                setBusy(false);
+                fill();
+            });
+        }, "neo-netdecks-borrar");
         t.setDaemon(true);
         t.start();
     }

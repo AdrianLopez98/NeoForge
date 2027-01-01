@@ -64,6 +64,8 @@ public final class CardLibrary {
         public Predicate<PaperCard> extra;
         /** Solo las cartas de esta expansion, con SU impresion. */
         public String setCode;
+        /** Solo las de este ilustrador, con SU impresion: uno de {@link CardLibrary#artists()}. */
+        public String artist;
         /** Solo las que valen en este formato. */
         public GameFormat format;
         public Ownership ownership = Ownership.ALL;
@@ -96,8 +98,12 @@ public final class CardLibrary {
      */
     private final Map<String, String> added = readAdded();
 
+    /** Los ilustradores, por orden alfabetico. Ver {@link #artists()}. */
+    private final List<String> artists = new ArrayList<>();
+
     private CardLibrary(final CardIndex index, final Collection<PaperCard> printings) {
         this.index = index;
+        final Set<String> credits = new HashSet<>();
         final Set<String> known = new HashSet<>();
         for (int i = 0; i < index.size(); i++) {
             final PaperCard c = index.cardAt(i);
@@ -117,6 +123,7 @@ public final class CardLibrary {
             if (ed == null) {
                 continue;
             }
+            credits.add(p.getArtist());
             seen.putIfAbsent(ed.getCode(), ed);
             final Map<String, PaperCard> cards =
                     bySet.computeIfAbsent(ed.getCode(), c -> new LinkedHashMap<>());
@@ -130,6 +137,14 @@ public final class CardLibrary {
                 firstPrinted.merge(name, date, (a, b) -> a.before(b) ? a : b);
             }
         }
+        // Sin acentos ni mayusculas para ordenar y para no repetir a nadie.
+        final Map<String, String> names = new java.util.TreeMap<>();
+        for (final String credit : credits) {
+            for (final String one : creditsOf(credit)) {
+                names.merge(CardIndex.plain(one), one, (a, b) -> a.compareTo(b) >= 0 ? a : b);
+            }
+        }
+        artists.addAll(names.values());
         editions.addAll(seen.values());
         editions.sort(Comparator.comparing(CardLibrary::dateOf).reversed()
                 .thenComparing(CardEdition::getName));
@@ -286,6 +301,55 @@ public final class CardLibrary {
         return out;
     }
 
+    /**
+     * Todos los ilustradores, de la A a la Z, para elegir uno de una lista
+     * (Discord, 31-12-2026: buscar con {@code a:guay} no lo encontraba nadie).
+     * Una carta a medias ("Kaja Foglio &amp; Phil Foglio") cuenta para los dos.
+     */
+    public List<String> artists() {
+        return Collections.unmodifiableList(artists);
+    }
+
+    private static String[] creditsOf(final String artist) {
+        final String s = artist == null ? "" : artist.trim();
+        return s.isEmpty() ? new String[0] : s.split("\\s+&\\s+");
+    }
+
+    /** El de la lista para un credito leido en una carta: de "A &amp; B", el primero. Null si no esta. */
+    public static String creditIn(final CardLibrary lib, final String credit) {
+        for (final String one : creditsOf(credit)) {
+            final String wanted = CardIndex.plain(one);
+            for (final String name : lib.artists) {
+                if (CardIndex.plain(name).equals(wanted)) {
+                    return name;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Si ESTA impresion es de ese ilustrador, por el nombre entero: "Ron" no es "Ron Spencer". */
+    public static boolean isBy(final PaperCard card, final String artist) {
+        final String wanted = CardIndex.plain(artist);
+        for (final String one : creditsOf(card.getArtist())) {
+            if (CardIndex.plain(one).equals(wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Si un arte elegido a mano se puede ensenyar con lo que se esta filtrando:
+     * con una expansion o un ilustrador puestos, solo si es suyo. La misma
+     * pregunta en el PC y en Android.
+     */
+    public static boolean artFits(final PaperCard art, final String setCode, final String artist, final String text) {
+        return (setCode == null || setCode.equals(art.getEdition()))
+                && (artist == null || isBy(art, artist))
+                && ofArtists(art, text == null ? "" : text.trim().toLowerCase(Locale.ROOT));
+    }
+
     /** Para las listas que buscan por su cuenta: si ESTA impresion cumple los {@code a:} de la consulta. */
     public static boolean ofArtists(final PaperCard card, final String query) {
         final String[] wanted = CardIndex.artistsIn(query);
@@ -302,7 +366,13 @@ public final class CardLibrary {
         final Map<String, PaperCard> inSet = q.setCode == null ? null
                 : bySet.getOrDefault(q.setCode, Collections.emptyMap());
 
-        final String[] artists = CardIndex.artistsIn(text);
+        final String[] typed = CardIndex.artistsIn(text);
+        // Son 95.000 impresiones de 2.400 personas: se pregunta una vez por
+        // persona. En un movil, preguntar por impresion eran segundos.
+        final Map<String, Boolean> asked = new HashMap<>();
+        final Predicate<PaperCard> his = typed.length == 0 && q.artist == null ? null
+                : p -> asked.computeIfAbsent(p.getArtist(),
+                        a -> CardIndex.by(p, typed) && (q.artist == null || isBy(p, q.artist)));
         final List<PaperCard> out = new ArrayList<>();
         for (int i = 0; i < index.size(); i++) {
             if (q.rulesText ? !index.matchesText(i, text) : !index.matches(i, text)) {
@@ -320,9 +390,11 @@ public final class CardLibrary {
                     continue;
                 }
             }
-            card = index.forArtists(card, artists, true, q.setCode);
-            if (card == null) {
-                continue;
+            if (his != null) {
+                card = index.forArtists(card, his, true, q.setCode);
+                if (card == null) {
+                    continue;
+                }
             }
             if (byOwnership && q.owned.contains(name) != (q.ownership == Ownership.OWNED)) {
                 continue;

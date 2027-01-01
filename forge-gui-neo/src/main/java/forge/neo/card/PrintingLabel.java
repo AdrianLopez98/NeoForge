@@ -30,9 +30,13 @@ public final class PrintingLabel {
     /** Su nombre en Forge (en ingles, como en todo el juego), o null si no tiene otro que el codigo. */
     public final String name;
 
-    private PrintingLabel(final String code, final String name) {
+    /** Quien la ilustro, o null si no se sabe (Discord, 31-12-2026). Es de la impresion, como lo demas. */
+    public final String artist;
+
+    private PrintingLabel(final String code, final String name, final String artist) {
         this.code = code;
         this.name = name;
+        this.artist = artist;
     }
 
     /** La de la impresion de esta foto, o null si no se sabe. */
@@ -52,7 +56,8 @@ public final class PrintingLabel {
                     && !ed.getName().equals(code)) {
                 name = ed.getName().trim();
             }
-            return new PrintingLabel(code, name);
+            final String artist = pc.getArtist() == null ? "" : pc.getArtist().trim();
+            return new PrintingLabel(code, name, artist.isEmpty() ? null : artist);
         } catch (final RuntimeException e) {
             // Una clave rara no vale una excepcion en la carta ampliada.
             return null;

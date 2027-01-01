@@ -77,6 +77,16 @@ public class GameLogView extends VBox {
     private final VBox lines = new VBox(1);
     private final ScrollPane scroll = new ScrollPane(lines);
 
+    /**
+     * La carta que se esta mirando, FIJA al lado de las lineas. Era un
+     * {@code Tooltip}, y en Linux se cerraba solo a los 200 ms (itch.io,
+     * 31-12-2026): es otra ventana, y si nace bajo el raton el nombre lo pierde
+     * y se oculta. Aqui no hay ventana, y la ultima carta se queda puesta.
+     */
+    private final forge.neo.card.CardNode preview = new forge.neo.card.CardNode(UiScale.px(230));
+    /** La ultima carta nombrada: la que se ve al abrir, que es lo que se viene a leer. */
+    private CardView lastCard;
+
     /** El registro entero en texto plano: lo que se lleva el boton de copiar. */
     private String plain = "";
 
@@ -100,7 +110,19 @@ public class GameLogView extends VBox {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setPrefViewportWidth(UiScale.px(620));
         scroll.setPrefViewportHeight(UiScale.px(460));
-        VBox.setVgrow(scroll, Priority.ALWAYS);
+        HBox.setHgrow(scroll, Priority.ALWAYS);
+
+        preview.setHoverEnabled(false);
+        preview.setRotationEnabled(false);
+        preview.setVisible(false);
+        preview.setCursor(javafx.scene.Cursor.HAND);
+        preview.setOnMouseClicked(e -> {
+            CardZoom.show(preview, preview.getCard());
+            e.consume();
+        });
+        final HBox body = new HBox(16, scroll, preview);
+        body.setAlignment(Pos.TOP_LEFT);
+        VBox.setVgrow(body, Priority.ALWAYS);
 
         // Abrir mirando el final, que es lo que se viene a leer: "que acaba de
         // pasar". Se engancha al alto de las lineas y no a un runLater porque
@@ -133,7 +155,7 @@ public class GameLogView extends VBox {
         final HBox footer = new HBox(10, copy, gap, close);
         footer.setAlignment(Pos.CENTER_LEFT);
 
-        getChildren().addAll(heading, hint, scroll, footer);
+        getChildren().addAll(heading, hint, body, footer);
     }
 
     /**
@@ -173,6 +195,7 @@ public class GameLogView extends VBox {
     public void update(final List<GameLogEntry> entries, final PlayerView me,
                        final java.util.function.IntFunction<CardView> lookup) {
         this.lookup = lookup;
+        lastCard = null;
         lines.getChildren().clear();
 
         // OJO: getAllEntries() ya viene en ORDEN DE INSERCION, o sea lo mas
@@ -215,6 +238,7 @@ public class GameLogView extends VBox {
 
         plain = text.toString();
         copy.setDisable(!any);
+        look(lastCard);
 
         if (!any) {
             final Label empty = new Label(NeoText.get("log.empty"));
@@ -258,30 +282,9 @@ public class GameLogView extends VBox {
     private Region line(final GameLogEntry entry, final boolean mine) {
         final List<forge.neo.match.LogCardLinks.Piece> pieces =
                 forge.neo.match.LogCardLinks.split(entry.message(), entry.sourceCard(), lookup);
-        final boolean anyCard = entry.sourceCard() != null
-                || pieces.stream().anyMatch(p -> p.card() != null);
-        if (anyCard) {
-            return cardLine(entry, mine, pieces);
-        }
-        final Label l = new Label(entry.message());
-        l.getStyleClass().add("log-line");
-        l.getStyleClass().add(styleFor(entry.type()));
-        if (mine) {
-            l.getStyleClass().add("log-mine");
-        }
-        l.setWrapText(true);
-        l.setMaxWidth(Double.MAX_VALUE);
-        l.setMinHeight(Region.USE_PREF_SIZE);
-        return l;
-    }
-
-    /**
-     * Una linea con cartas: la miniatura de la suya delante, y el texto con los
-     * nombres subrayados. El color y la negrita son los de siempre
-     * ({@code .log-flow} en neo.css repite los de {@code .log-line}).
-     */
-    private Region cardLine(final GameLogEntry entry, final boolean mine,
-                            final List<forge.neo.match.LogCardLinks.Piece> pieces) {
+        // Todas las lineas iguales, lleven carta o no: las que no la llevaban
+        // iban sin sangria y con otro tamanyo de letra, y no habia columna que
+        // seguir (itch.io, 31-12-2026).
         final javafx.scene.text.TextFlow flow = new javafx.scene.text.TextFlow();
         flow.getStyleClass().addAll("log-flow", styleFor(entry.type()));
         if (mine) {
@@ -302,71 +305,78 @@ public class GameLogView extends VBox {
 
         final HBox row = new HBox(6);
         row.setAlignment(Pos.CENTER_LEFT);
+        // Cada cosa con su alto: si no, el texto se estira y se pega arriba.
+        row.setFillHeight(false);
         row.getStyleClass().add("log-row");
         final CardView source = entry.sourceCard();
         if (source != null) {
-            final forge.neo.card.CardNode thumb = new forge.neo.card.CardNode(UiScale.px(22));
-            thumb.setHoverEnabled(false);
-            thumb.setCard(source);
-            thumb.getStyleClass().add("log-thumb");
-            linkTo(thumb, source);
-            row.getChildren().add(thumb);
+            row.getChildren().add(artOf(source));
         } else {
             // Sin carta de la linea, un hueco del mismo ancho: el texto alineado.
             final Region gap = new Region();
-            gap.setMinWidth(UiScale.px(22));
+            gap.setMinWidth(UiScale.px(THUMB));
             row.getChildren().add(gap);
         }
         row.getChildren().add(flow);
         return row;
     }
 
+    /** Ancho de la miniatura de cada linea, en px de 1080p. */
+    private static final double THUMB = 28;
+
     /**
-     * Con el raton encima, la carta (no un texto: la imagen, a tamanyo de
-     * leer); con un clic, ampliada como en el resto del juego. El zoom va en su
-     * propia capa, encima del registro (principio 10: esto es consultar).
+     * La miniatura: solo la ilustracion, del alto de una linea. La carta entera
+     * a ese tamanyo hacia unas filas el doble de altas que otras, y no se
+     * distinguia ni el dibujo.
      */
-    private static void linkTo(final javafx.scene.Node node, final CardView card) {
+    private Region artOf(final CardView card) {
+        final double w = UiScale.px(THUMB);
+        final double full = w / 0.86;
+        final double h = full * 1.4 * 0.42;
+        final forge.neo.card.CardNode node = new forge.neo.card.CardNode(full);
+        node.setHoverEnabled(false);
+        node.setRotationEnabled(false);
+        node.setCard(card);
+        node.relocate(-full * 0.07, -full * 1.4 * 0.12);
+        final javafx.scene.layout.Pane art = new javafx.scene.layout.Pane(node);
+        art.setMinSize(w, h);
+        art.setPrefSize(w, h);
+        art.setMaxSize(w, h);
+        final javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(w, h);
+        clip.setArcWidth(UiScale.px(5));
+        clip.setArcHeight(UiScale.px(5));
+        art.setClip(clip);
+        linkTo(art, card);
+        return art;
+    }
+
+    /**
+     * Con el raton encima, la carta sale al lado y se queda; con un clic,
+     * ampliada como en el resto del juego. El zoom va en su propia capa, encima
+     * del registro (principio 10: esto es consultar).
+     */
+    private void linkTo(final javafx.scene.Node node, final CardView card) {
+        lastCard = card;
         node.setCursor(javafx.scene.Cursor.HAND);
-        final javafx.scene.control.Tooltip tip = new javafx.scene.control.Tooltip();
-        tip.getStyleClass().add("log-card-tip");
-        tip.setShowDelay(javafx.util.Duration.millis(150));
-        tip.setHideDelay(javafx.util.Duration.millis(50));
-        tip.setShowDuration(javafx.util.Duration.INDEFINITE);
-        tip.setOnShowing(e -> {
-            // Se fabrica al ensenyarla y no antes: un registro de 80 turnos son
-            // cientos de enlaces, y la mayoria no se miran nunca.
-            if (tip.getGraphic() == null) {
-                final forge.neo.card.CardNode big = new forge.neo.card.CardNode(UiScale.px(230));
-                big.setHoverEnabled(false);
-                big.setCard(card);
-                tip.setGraphic(big);
-            }
-        });
-        javafx.scene.control.Tooltip.install(node, tip);
-        // Para la maqueta: poder ensenyarla sin raton.
-        node.getProperties().put(LOG_TIP, tip);
+        node.setOnMouseEntered(e -> look(card));
         node.setOnMouseClicked(e -> {
-            tip.hide();
             CardZoom.show(node, card);
             e.consume();
         });
     }
 
-    static final String LOG_TIP = "neo.log.tip";
-
-    /** Solo pruebas ({@code -Dneo.log.hoverFirst=true}): la carta del primer nombre, como al pasar el raton. */
-    public void showFirstCardTip() {
-        final javafx.scene.Node first = lines.lookup(".log-card");
-        if (first == null) {
-            return;
+    private void look(final CardView card) {
+        preview.setVisible(card != null);
+        if (card != null && card != preview.getCard()) {
+            preview.setCard(card);
         }
-        final Object tip = first.getProperties().get(LOG_TIP);
-        if (tip instanceof javafx.scene.control.Tooltip t) {
-            final javafx.geometry.Bounds b = first.localToScreen(first.getBoundsInLocal());
-            if (b != null) {
-                t.show(first, b.getMaxX() + 12, b.getMinY());
-            }
+    }
+
+    /** Solo pruebas ({@code -Dneo.log.hoverFirst=true}): como pasar el raton por el primer nombre. */
+    public void hoverFirstCard() {
+        final javafx.scene.Node first = lines.lookup(".log-card");
+        if (first != null && first.getOnMouseEntered() != null) {
+            first.getOnMouseEntered().handle(null);
         }
     }
 

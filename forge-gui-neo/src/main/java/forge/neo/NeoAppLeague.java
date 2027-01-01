@@ -460,6 +460,10 @@ final class NeoAppLeague {
                 break;
             case "packs":
                 showPacks();
+                if (System.getProperty("neo.league.find") != null) {
+                    soon(() -> ((javafx.scene.control.TextField) app.scene.getRoot().lookup("#league-find"))
+                            .setText(System.getProperty("neo.league.find")));
+                }
                 break;
             case "peek":
                 showPacks();

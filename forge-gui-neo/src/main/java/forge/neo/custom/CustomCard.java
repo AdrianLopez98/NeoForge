@@ -108,7 +108,8 @@ public final class CustomCard {
                     out.add("S:Mode$ Continuous | " + p.action() + " | Description$ " + safe(p.text()));
                     break;
                 default:
-                    out.add("T:" + p.when.trigger + " | Execute$ NeoDo" + n + " | TriggerDescription$ " + safe(p.text()));
+                    out.add("T:" + p.when.trigger + (p.may ? " | OptionalDecider$ You" : "")
+                            + " | Execute$ NeoDo" + n + " | TriggerDescription$ " + safe(p.text()));
                     out.add("SVar:NeoDo" + n + ":DB$ " + p.action());
             }
         }

@@ -485,6 +485,18 @@ public final class NeoSettings {
         return getBool(DECK_LEFT, false);
     }
 
+    /**
+     * La cortina de "pasale el ordenador a X" con varias personas en el mismo
+     * aparato. Se puede quitar (Discord, 31-12-2026): quien prueba dos mazos juega
+     * por los dos, y le salia en cada cambio de turno. De fabrica, puesta: es lo que
+     * esconde la mano. La misma clave en Android.
+     */
+    public static final String HOT_SEAT_CURTAIN = "hotSeatCurtain";
+
+    public static boolean hotSeatCurtain() {
+        return getBool(HOT_SEAT_CURTAIN, true);
+    }
+
     public static boolean autoManaQuick() {
         return getBool(AUTO_MANA_QUICK, false);
     }

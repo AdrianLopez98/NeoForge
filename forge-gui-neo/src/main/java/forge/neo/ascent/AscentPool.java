@@ -722,6 +722,23 @@ public final class AscentPool {
     }
 
     /**
+     * Lo mismo para el mazo con el que EMPIEZAS (Quest y Liga): si el comandante es una carta
+     * creada, se queda, aunque no sea de ninguna de las expansiones. {@link #restrict} lo
+     * cambiaria por otro, y tiene que seguir haciendolo: de ahi salen los rivales de Ascenso.
+     */
+    public Deck restrictStarter(final Deck source, final AscentRun.Mode mode, final Random rnd) {
+        final CardPool chosen = source == null ? null : source.get(DeckSection.Commander);
+        if (isAll() || chosen == null || chosen.toFlatList().stream().noneMatch(forge.neo.custom.CustomCards::isMine)) {
+            return restrict(source, mode, rnd);
+        }
+        final Deck bare = new Deck(source, source.getName());
+        bare.get(DeckSection.Commander).clear();
+        final Deck out = restrict(bare, mode, rnd);
+        out.getOrCreate(DeckSection.Commander).addAll(chosen);
+        return out;
+    }
+
+    /**
      * Si el comandante no entra, otro del pozo. Devuelve la identidad con la
      * que hay que ajustar el mazo, o null si no hay seccion de comandante.
      */

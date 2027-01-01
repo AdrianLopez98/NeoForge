@@ -521,6 +521,11 @@ public final class NeoMain {
                 banner("Commander con cualquier expansion: draft, sellado y partidas");
                 forge.neo.draft.CommanderSetsCheck.run();
                 break;
+            case "roomwincheck":
+                // Ganar con Promising Stairs da su logro. Ver RoomWinAchievement.
+                banner("Logros: ganar con una habitacion");
+                forge.neo.match.RoomWinCheck.run();
+                break;
             case "copycheck":
                 // Una copia en la mesa dice que carta hay debajo. Ver CopyOf.
                 banner("Copias: la carta de verdad debajo");
@@ -553,6 +558,22 @@ public final class NeoMain {
                 break;
             case "leaguecheck":
                 forge.neo.league.LeagueCheck.run();
+                break;
+            case "lutecheck":
+                banner("L.U.T.E.: un torneo entero de cada estilo, con botines, apuestas y cambios");
+                forge.neo.lute.LuteCheck.run("SEALED,LOOT,RESERVE");
+                break;
+            case "luteantecheck":
+                banner("L.U.T.E.: los torneos con apuesta, carta a carta");
+                forge.neo.lute.LuteCheck.run("ANTE,ROYALE");
+                break;
+            case "luteformatcheck":
+                banner("L.U.T.E.: todos los formatos, de 4 a 32");
+                forge.neo.lute.LuteCheck.run("formats");
+                break;
+            case "luteseriescheck":
+                banner("L.U.T.E.: carreras de varios torneos seguidos");
+                forge.neo.lute.LuteCheck.run("series");
                 break;
             case "seriescheck":
                 banner("La serie expansion a expansion: una entera, otra perdiendo y una de cajas");

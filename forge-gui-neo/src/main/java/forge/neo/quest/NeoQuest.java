@@ -245,7 +245,7 @@ public final class NeoQuest {
                              final String worldName, final forge.neo.ascent.AscentPool pool) {
         Deck deck = startingDeck;
         if (pool != null && !pool.isAll() && deck != null) {
-            deck = pool.restrict(deck, modalidad == Modalidad.COMMANDER
+            deck = pool.restrictStarter(deck, modalidad == Modalidad.COMMANDER
                     ? forge.neo.ascent.AscentRun.Mode.COMMANDER : forge.neo.ascent.AscentRun.Mode.STANDARD,
                     new java.util.Random(name == null ? 0 : name.hashCode()));
         }

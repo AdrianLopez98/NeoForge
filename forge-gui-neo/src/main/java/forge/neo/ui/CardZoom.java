@@ -124,6 +124,17 @@ public final class CardZoom {
      */
     public static void show(final Node anchor, final int size, final int index,
                             final java.util.function.IntFunction<CardView> at) {
+        show(anchor, size, index, at, null);
+    }
+
+    /**
+     * Con {@code onArtist}, el nombre del ilustrador se puede clicar: cierra la
+     * ampliacion y se lo da. Solo la enciclopedia: en una partida te sacaria de
+     * la mesa, asi que alli se lee y ya.
+     */
+    public static void show(final Node anchor, final int size, final int index,
+                            final java.util.function.IntFunction<CardView> at,
+                            final java.util.function.Consumer<String> onArtist) {
         if (anchor == null || at == null || size <= 0 || index < 0 || index >= size) {
             return;
         }
@@ -133,6 +144,7 @@ public final class CardZoom {
         }
         final Parent root = scene.getRoot();
         final Layer layer = root instanceof Layer ? (Layer) root : new Layer(scene, root);
+        layer.onArtist = onArtist;
         layer.browse(size, index, at);
     }
 
@@ -337,7 +349,8 @@ public final class CardZoom {
                     || card.getDamage() > 0
                     || (card.getCounters() != null && !card.getCounters().isEmpty())
                     || (card.getAttachedCards() != null && !card.getAttachedCards().isEmpty())
-                    || !heldBy(card).isEmpty());
+                    || !heldBy(card).isEmpty()
+                    || !forge.neo.card.MutatePile.under(card).isEmpty());
     }
 
     /**
@@ -373,6 +386,19 @@ public final class CardZoom {
                     ? javafx.scene.text.TextAlignment.CENTER : javafx.scene.text.TextAlignment.RIGHT);
             name.setAlignment(centered ? Pos.CENTER : Pos.CENTER_RIGHT);
             box.getChildren().add(name);
+        }
+        if (p.artist != null) {
+            final Label by = new Label(NeoText.get("zoom.artist", p.artist));
+            by.setId("zoom-artist");
+            by.setUserData(p.artist);
+            by.getStyleClass().add("zoom-edition");
+            UiScale.fixedFont(by, 12);
+            by.setWrapText(true);
+            by.setMaxWidth(width);
+            by.setTextAlignment(align == Pos.CENTER
+                    ? javafx.scene.text.TextAlignment.CENTER : javafx.scene.text.TextAlignment.RIGHT);
+            by.setAlignment(align == Pos.CENTER ? Pos.CENTER : Pos.CENTER_RIGHT);
+            box.getChildren().add(by);
         }
         box.setAlignment(align);
         box.setMaxWidth(Double.MAX_VALUE);
@@ -504,7 +530,12 @@ public final class CardZoom {
             box.getChildren().add(keywords);
         }
 
-        final Region attached = attachedBlock(card, width);
+        final Region mutated = cardsBlock("zoom.mutated", forge.neo.card.MutatePile.under(card), width);
+        if (mutated != null) {
+            box.getChildren().add(mutated);
+        }
+
+        final Region attached = cardsBlock("zoom.attached", card.getAttachedCards(), width);
         if (attached != null) {
             box.getChildren().add(attached);
         }
@@ -1514,19 +1545,18 @@ public final class CardZoom {
     }
 
     /**
-     * Lo que lleva encima: auras, equipo, fortificaciones.
+     * Lo que lleva encima (auras, equipo, fortificaciones) o con lo que ha mutado.
      *
      * <p>Aqui se ven a tamanyo de LEER, que es lo que en la mesa no cabe. Da
      * igual de quien sean: el motor publica lo enganchado a una carta lo
      * controle quien lo controle.
      */
-    private static Region attachedBlock(final CardView card, final double width) {
-        final java.util.Collection<CardView> on = card.getAttachedCards();
+    private static Region cardsBlock(final String titleKey, final java.util.Collection<CardView> on, final double width) {
         if (on == null || on.isEmpty()) {
             return null;
         }
         final VBox box = new VBox(6);
-        final Label title = new Label(NeoText.get("zoom.attached"));
+        final Label title = new Label(NeoText.get(titleKey));
         title.getStyleClass().add("zoom-head");
         UiScale.fixedFont(title, 12);
         box.getChildren().add(title);
@@ -1630,6 +1660,24 @@ public final class CardZoom {
         return false;
     }
 
+    static Node findById(final Node n, final String id) {
+        if (id.equals(n.getId())) {
+            return n;
+        }
+        if (n instanceof javafx.scene.control.ScrollPane sp && sp.getContent() != null) {
+            return findById(sp.getContent(), id);
+        }
+        if (n instanceof Parent p) {
+            for (final Node child : p.getChildrenUnmodifiable()) {
+                final Node found = findById(child, id);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     public static boolean isInteractiveTarget(final Object target) {
         Node n = target instanceof Node ? (Node) target : null;
         while (n != null) {
@@ -1707,6 +1755,31 @@ public final class CardZoom {
             });
         }
 
+        private java.util.function.Consumer<String> onArtist;
+
+        /** El ilustrador de la carta que se ve, clicable si quien amplio sabe que hacer con el. */
+        private void linkArtist(final Region big) {
+            if (onArtist == null) {
+                return;
+            }
+            // Dentro de la ficha hay un ScrollPane, y lookup no entra en su
+            // contenido hasta que tiene piel.
+            final Node by = findById(big, "zoom-artist");
+            if (by == null) {
+                return;
+            }
+            by.getStyleClass().add("zoom-artist-link");
+            javafx.scene.control.Tooltip.install(by, new javafx.scene.control.Tooltip(NeoText.get("zoom.artist.all")));
+            by.setOnMouseClicked(e -> {
+                if (e.getButton() == MouseButton.PRIMARY) {
+                    e.consume();
+                    final java.util.function.Consumer<String> go = onArtist;
+                    close();
+                    go.accept((String) by.getUserData());
+                }
+            });
+        }
+
         private int size;
         private int index;
         private java.util.function.IntFunction<CardView> at;
@@ -1733,6 +1806,7 @@ public final class CardZoom {
             final CardView card = at.apply(index);
             final Region big = compose(card, widthFor(scene.getHeight() * (size > 1 ? 0.95 : 1)),
                     scene.getWidth(), null);
+            linkArtist(big);
             if (size <= 1) {
                 overlay.show(big);
                 return;

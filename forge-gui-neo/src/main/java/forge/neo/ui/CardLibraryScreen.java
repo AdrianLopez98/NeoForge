@@ -80,6 +80,8 @@ public class CardLibraryScreen extends StackPane {
     private final CardFilterBar filters = new CardFilterBar(this::refilter);
     private final ComboBox<SetChoice> set = new ComboBox<>();
     private final ComboBox<GameFormat> format = new ComboBox<>();
+    /** El ilustrador, de una lista (Discord, 31-12-2026); null = cualquiera. Se escribe para buscarlo (ComboSearch). */
+    private final ComboBox<String> artist = new ComboBox<>();
     private final ComboBox<CardLibrary.Sort> sort = new ComboBox<>();
     private final ComboBox<CardLibrary.Ownership> ownership = new ComboBox<>();
     private final ComboBox<String> questSave = new ComboBox<>();
@@ -284,6 +286,25 @@ public class CardLibraryScreen extends StackPane {
         format.getSelectionModel().select(0);
         format.setOnAction(e -> refilter());
 
+        artist.getItems().add(null);
+        artist.setVisibleRowCount(18);
+        artist.setPrefWidth(UiScale.px(200));
+        artist.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(final String name) {
+                return name == null ? NeoText.get("library.artist.any") : name;
+            }
+
+            @Override
+            public String fromString(final String s) {
+                return null;
+            }
+        });
+        artist.setButtonCell(artistCell());
+        artist.setCellFactory(l -> artistCell());
+        artist.getSelectionModel().select(0);
+        artist.setOnAction(e -> refilter());
+
         sort.getItems().addAll(CardLibrary.Sort.values());
         sort.setConverter(new StringConverter<>() {
             @Override
@@ -310,7 +331,8 @@ public class CardLibraryScreen extends StackPane {
 
         final HBox row2 = new HBox(10,
                 caption(NeoText.get("library.set")), set, latest,
-                caption(NeoText.get("library.format")), format);
+                caption(NeoText.get("library.format")), format,
+                caption(NeoText.get("library.artist")), artist);
         row2.setAlignment(Pos.CENTER_LEFT);
 
         // La coleccion: la de la Quest, que es la unica que hay. Sin partidas
@@ -379,6 +401,16 @@ public class CardLibraryScreen extends StackPane {
         final StackPane frame = new StackPane(content);
         frame.setPadding(new Insets(14, 24, 16, 24));
         return frame;
+    }
+
+    private static ListCell<String> artistCell() {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(final String name, final boolean empty) {
+                super.updateItem(name, empty);
+                setText(empty ? null : name == null ? NeoText.get("library.artist.any") : name);
+            }
+        };
     }
 
     private static ListCell<GameFormat> formatCell() {
@@ -540,6 +572,7 @@ public class CardLibraryScreen extends StackPane {
             set.getItems().add(new SetChoice(ed));
         }
         set.getSelectionModel().select(0);
+        artist.getItems().addAll(lib.artists());
         summary.setText(NeoText.get("library.summary", lib.size(), lib.editions().size()));
         applyStartupFlags();
         refilter();
@@ -550,6 +583,29 @@ public class CardLibraryScreen extends StackPane {
         selectSet(null);
         // Cada combo ya refiltra al cambiar.
         sort.getSelectionModel().select(CardLibrary.Sort.ADDED);
+    }
+
+    /**
+     * Todo lo de un ilustrador, al clicar su nombre en una carta ampliada. Los
+     * demas filtros se quitan: con una expansion puesta saldrian dos cartas de
+     * doscientas, y lo que se pide es ver las suyas.
+     */
+    private void showArtist(final String name) {
+        final boolean ready = library != null;
+        final CardLibrary lib = library;
+        library = null; // que no busque a cada filtro que se quita
+        search.clear();
+        filters.clear();
+        selectSet(null);
+        format.getSelectionModel().select(0);
+        if (!ownership.getItems().isEmpty()) {
+            ownership.getSelectionModel().select(CardLibrary.Ownership.ALL);
+        }
+        artist.setValue(CardLibrary.creditIn(lib, name));
+        library = lib;
+        if (ready) {
+            refilter();
+        }
     }
 
     private void selectSet(final CardEdition edition) {
@@ -579,6 +635,11 @@ public class CardLibraryScreen extends StackPane {
         }
         if (Boolean.getBoolean("neo.library.latest")) {
             showLatest();
+        }
+        // -Dneo.library.artist=Rebecca Guay: ese ilustrador, como al clicar su nombre.
+        final String by = System.getProperty("neo.library.artist");
+        if (by != null) {
+            showArtist(by);
         }
         // -Dneo.library.scroll=0.95: baja a ese punto de la lista (para ver
         // que se pinta lo de alli, y deprisa).
@@ -619,7 +680,25 @@ public class CardLibraryScreen extends StackPane {
                 final List<PaperCard> list = results;
                 if (rows != null && list != null && !list.isEmpty()) {
                     CardZoom.show(rows, list.size(), 0,
-                            i -> CardView.getCardForUi(shown(list, i)));
+                            i -> CardView.getCardForUi(shown(list, i)), this::showArtist);
+                }
+                // .zoomArtist=true: y el clic en su ilustrador (pulsar y soltar,
+                // que la capa de la ampliacion mira la pulsacion).
+                if (Boolean.getBoolean("neo.library.zoomArtist")) {
+                    final javafx.scene.Scene scene = getScene();
+                    Platform.runLater(() -> {
+                        final javafx.scene.Node line = CardZoom.findById(scene.getRoot(), "zoom-artist");
+                        System.out.println("[artista] clic en: " + (line == null ? null : line.getUserData()));
+                        for (final var type : List.of(javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+                                javafx.scene.input.MouseEvent.MOUSE_CLICKED)) {
+                            javafx.event.Event.fireEvent(line, new javafx.scene.input.MouseEvent(type, 0, 0, 0, 0,
+                                    javafx.scene.input.MouseButton.PRIMARY, 1, false, false, false, false,
+                                    true, false, false, true, false, true, null));
+                        }
+                        System.out.println("[artista] filtro: " + artist.getValue() + ", " + results.size()
+                                + " cartas, ampliacion cerrada: "
+                                + (CardZoom.findById(scene.getRoot(), "zoom-artist") == null));
+                    });
                 }
             }));
         }
@@ -688,6 +767,7 @@ public class CardLibraryScreen extends StackPane {
         final SetChoice sc = set.getValue();
         q.setCode = sc == null || sc.edition() == null ? null : sc.edition().getCode();
         q.format = format.getValue();
+        q.artist = artist.getValue();
         q.sort = sort.getValue();
         q.ownership = own;
         q.owned = owned;
@@ -767,7 +847,7 @@ public class CardLibraryScreen extends StackPane {
             if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) {
                 final List<PaperCard> list = results;
                 CardZoom.show(node, list.size(), index,
-                        i -> CardView.getCardForUi(shown(list, i)));
+                        i -> CardView.getCardForUi(shown(list, i)), this::showArtist);
             } else if (e.getButton() == javafx.scene.input.MouseButton.SECONDARY) {
                 showCardMenu(shown(index));
             }
@@ -810,8 +890,8 @@ public class CardLibraryScreen extends StackPane {
             return base;
         }
         final SetChoice filter = set.getValue();
-        return filter == null || filter.edition() == null
-                || filter.edition().getCode().equals(art.getEdition()) ? art : base;
+        return CardLibrary.artFits(art, filter == null || filter.edition() == null ? null : filter.edition().getCode(),
+                artist.getValue(), search.getText()) ? art : base;
     }
 
     /** Clic derecho: la carta en grande y lo que se puede hacer con ella. */

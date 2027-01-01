@@ -1,9 +1,7 @@
 package forge.neo.ui;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import forge.card.CardEdition;
@@ -11,8 +9,11 @@ import forge.item.BoosterPack;
 import forge.item.PaperCard;
 import forge.neo.NeoText;
 import forge.neo.league.League;
+import forge.neo.league.LeagueFinder;
 import forge.neo.quest.NeoQuestShop;
 import forge.neo.quest.PackContents;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
@@ -25,8 +26,12 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
-/** Los sobres de la Liga: los que tienes por abrir y comprar mas. La expansion se elige al abrir. */
+/**
+ * Los sobres de la Liga: los que tienes por abrir y comprar mas. La expansion se elige al abrir,
+ * y se busca por su nombre o por una carta que quieras: {@link LeagueFinder}.
+ */
 public class LeaguePacksScreen extends LeaguePage {
 
     public interface Actions {
@@ -46,10 +51,14 @@ public class LeaguePacksScreen extends LeaguePage {
     private final League league;
     private final Actions actions;
     private final List<CardEdition> all;
-    private List<CardEdition> shown;
+    private List<LeagueFinder.Hit> shown;
     private CardEdition picked;
 
     private final FlowPane grid = new FlowPane(10, 10);
+    private final Label nothing = label("", "cq-dim");
+    private final TextField search = new TextField();
+    /** Se busca al parar de escribir: mirar los sobres de todas son miles de cartas. */
+    private final PauseTransition settle = new PauseTransition(Duration.millis(220));
     private final Pager pager = new Pager(24, this::paint);
     private final VBox side = panel();
 
@@ -58,22 +67,24 @@ public class LeaguePacksScreen extends LeaguePage {
         this.league = league;
         this.actions = actions;
         all = league.boosterSets();
-        shown = all;
+        shown = LeagueFinder.byName(all, "");
         picked = last != null && all.contains(last) ? last : all.get(0);
         money(league);
 
-        final TextField search = new TextField();
-        search.setPromptText(NeoText.get("sealed.search"));
+        search.setPromptText(NeoText.get("league.packs.search"));
+        search.setId("league-find");
         search.getStyleClass().add("text-input");
         search.setMaxWidth(UiScale.px(420));
         search.textProperty().addListener((o, was, is) -> filter(is));
+        settle.setOnFinished(e -> findCards(search.getText()));
         final ScrollPane scroll = new ScrollPane(grid);
         scroll.getStyleClass().add("dialog-scroll");
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scroll, Priority.ALWAYS);
+        nothing.managedProperty().bind(nothing.textProperty().isNotEmpty());
         pager.fitTo(scroll, grid, UiScale.px(200), UiScale.px(50), 8);
-        final VBox left = new VBox(12, search, scroll, pager);
+        final VBox left = new VBox(12, search, nothing, scroll, pager);
         HBox.setHgrow(left, Priority.ALWAYS);
         side.setMinWidth(UiScale.px(330));
         side.setPrefWidth(UiScale.px(340));
@@ -88,14 +99,28 @@ public class LeaguePacksScreen extends LeaguePage {
     }
 
     private void filter(final String text) {
-        final String q = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
-        shown = new ArrayList<>();
-        for (final CardEdition e : all) {
-            if (q.isEmpty() || e.getName().toLowerCase(Locale.ROOT).contains(q)
-                    || e.getCode().toLowerCase(Locale.ROOT).contains(q)) {
-                shown.add(e);
-            }
-        }
+        show(LeagueFinder.byName(all, text));
+        nothing.setText("");
+        settle.playFromStart();
+    }
+
+    private void findCards(final String text) {
+        final Thread t = new Thread(() -> {
+            final List<LeagueFinder.Hit> hits = LeagueFinder.find(all, text);
+            Platform.runLater(() -> {
+                // Lo que se escribio mientras tanto manda.
+                if (text.equals(search.getText())) {
+                    show(hits);
+                    nothing.setText(hits.isEmpty() ? NeoText.get("shop.find.none", text.trim()) : "");
+                }
+            });
+        }, "neo-league-find");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void show(final List<LeagueFinder.Hit> hits) {
+        shown = hits;
         pager.reset();
         pager.setTotal(shown.size());
         paint();
@@ -104,12 +129,20 @@ public class LeaguePacksScreen extends LeaguePage {
     private void paint() {
         grid.getChildren().clear();
         for (int i = pager.from(); i < Math.min(shown.size(), pager.to()); i++) {
-            final CardEdition e = shown.get(i);
-            grid.getChildren().add(tile(e, e == picked, () -> {
-                picked = e;
+            final LeagueFinder.Hit h = shown.get(i);
+            final Region tile = tile(h.set(), h.set() == picked, () -> {
+                picked = h.set();
                 paint();
                 paintSide();
-            }));
+            });
+            if (h.card() != null) {
+                // Buscando una carta: cual sale en este y cada cuanto.
+                final Label card = label(forge.neo.card.CardText.nameOf(h.card()) + "  \u00b7  "
+                        + NeoText.get("shop.odds.oneIn", h.oneIn()), "lg-find");
+                card.setMaxWidth(UiScale.px(180));
+                ((VBox) tile).getChildren().add(card);
+            }
+            grid.getChildren().add(tile);
         }
     }
 

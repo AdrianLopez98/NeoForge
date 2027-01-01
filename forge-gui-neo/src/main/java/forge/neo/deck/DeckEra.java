@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -51,11 +50,22 @@ public final class DeckEra {
             NeoFormat.EXTENDED, NeoFormat.PREMODERN, NeoFormat.LEGACY, NeoFormat.VINTAGE, NeoFormat.OLD_SCHOOL,
             NeoFormat.PAUPER));
 
-    /** Tope de la cache: unas cuantas listas enteras de mazos. */
-    private static final int MAX_CACHED = 4000;
+    /**
+     * Por identidad y con claves debiles: un mazo que ya nadie usa se va solo.
+     * Antes tenian un tope de 4.000 y se vaciaban enteras al pasarlo: con la
+     * coleccion de EDHREC (6.858 mazos) no servian de nada, y la pantalla de
+     * mazos tardaba 7 segundos CADA VEZ que se volvia a ella (Discord,
+     * 01-01-2027: "Game is lagging to shit when I'm choosing decks").
+     */
+    private static final Map<Deck, CardEdition> ERAS = new com.google.common.collect.MapMaker().weakKeys().makeMap();
+    private static final Map<NeoFormat, Map<Deck, Boolean>> LEGAL = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static final Map<Deck, CardEdition> ERAS = new IdentityHashMap<>();
-    private static final Map<NeoFormat, Map<Deck, Boolean>> LEGAL = new LinkedHashMap<>();
+    /**
+     * De cada carta, su expansion original, o "" si Forge no la encuentra. Las
+     * mismas cartas salen en miles de mazos y buscarla recorre todas sus
+     * impresiones: era mas de la mitad de lo que tardaba la lista entera.
+     */
+    private static final Map<String, String> ORIGINAL = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Si el filtro de formato tiene sentido para la lista de ese formato: en
@@ -81,10 +91,9 @@ public final class DeckEra {
         if (deck == null) {
             return null;
         }
-        synchronized (ERAS) {
-            if (ERAS.containsKey(deck)) {
-                return ERAS.get(deck);
-            }
+        final CardEdition known = ERAS.get(deck);
+        if (known != null) {
+            return known == CardEdition.UNKNOWN ? null : known;
         }
         CardEdition era = preconEdition(deck);
         if (era == null) {
@@ -92,20 +101,38 @@ public final class DeckEra {
         }
         if (era == null) {
             try {
-                final CardEdition found = StaticData.instance().getEditions()
-                        .getTheLatestOfAllTheOriginalEditionsOfCardsIn(deck.getAllCardsInASinglePool());
+                final CardEdition found = latestOriginal(deck.getAllCardsInASinglePool());
                 era = found == null || found == CardEdition.UNKNOWN ? null : found;
             } catch (final RuntimeException e) {
                 era = null;
             }
         }
-        synchronized (ERAS) {
-            if (ERAS.size() > MAX_CACHED) {
-                ERAS.clear();
-            }
-            ERAS.put(deck, era);
-        }
+        ERAS.put(deck, era == null ? CardEdition.UNKNOWN : era);
         return era;
+    }
+
+    /**
+     * Lo mismo que {@code getTheLatestOfAllTheOriginalEditionsOfCardsIn} de
+     * Forge, carta por carta, pero acordandose de cada una. {@code deckcheck}
+     * compara las dos con todos los preconstruidos.
+     */
+    static CardEdition latestOriginal(final forge.deck.CardPool cards) {
+        final java.util.Set<String> codes = new java.util.HashSet<>();
+        for (final Map.Entry<forge.item.PaperCard, Integer> e : cards) {
+            final String code = ORIGINAL.computeIfAbsent(e.getKey().getName(), name -> {
+                final forge.item.PaperCard cp = StaticData.instance().getCommonCards().getCardFromEditions(name,
+                        forge.card.CardDb.CardArtPreference.ORIGINAL_ART_CORE_EXPANSIONS_REPRINT_ONLY);
+                return cp == null ? "" : cp.getEdition();
+            });
+            // La que no encuentra cuenta con la impresion que lleva ESE mazo.
+            codes.add(code.isEmpty() ? e.getKey().getEdition() : code);
+        }
+        for (final CardEdition ed : StaticData.instance().getEditions().getOrderedEditions()) {
+            if (codes.contains(ed.getCode())) {
+                return ed;
+            }
+        }
+        return CardEdition.UNKNOWN;
     }
 
     /** Los preconstruidos de Forge y la expansion que declaran. Se lee una vez. */
@@ -177,13 +204,11 @@ public final class DeckEra {
         if (deck == null || format == null) {
             return false;
         }
-        final Map<Deck, Boolean> cache;
-        synchronized (LEGAL) {
-            cache = LEGAL.computeIfAbsent(format, f -> new IdentityHashMap<>());
-            final Boolean known = cache.get(deck);
-            if (known != null) {
-                return known;
-            }
+        final Map<Deck, Boolean> cache = LEGAL.computeIfAbsent(format,
+                f -> new com.google.common.collect.MapMaker().weakKeys().makeMap());
+        final Boolean known = cache.get(deck);
+        if (known != null) {
+            return known;
         }
         boolean legal;
         try {
@@ -192,12 +217,7 @@ public final class DeckEra {
         } catch (final RuntimeException e) {
             legal = false;
         }
-        synchronized (LEGAL) {
-            if (cache.size() > MAX_CACHED) {
-                cache.clear();
-            }
-            cache.put(deck, legal);
-        }
+        cache.put(deck, legal);
         return legal;
     }
 

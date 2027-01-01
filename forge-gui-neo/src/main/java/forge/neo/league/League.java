@@ -112,6 +112,8 @@ public final class League {
     private final File dir;
 
     private int number;
+    /** El que le pones tu, o vacio: entonces es "Liga 3". */
+    private String name = "";
     private NeoFormat format;
     private AscentPool pool;
     /** La expansion que entra con la proxima temporada, o vacio ({@link #newSets}). */
@@ -188,7 +190,7 @@ public final class League {
     }
 
     /** Las expansiones de ese pozo que venden sobres, la mas nueva primero. */
-    private static List<CardEdition> boosterSets(final AscentPool pool) {
+    static List<CardEdition> boosterSets(final AscentPool pool) {
         final Set<String> codes = pool.isAll() ? null : pool.codes();
         final List<CardEdition> out = new ArrayList<>();
         for (final CardEdition e : NeoSealed.editions()) {
@@ -226,7 +228,7 @@ public final class League {
         Deck start = null;
         if (commander != null) {
             start = NeoCommanderDuels.starter(commander);
-            start = start == null ? null : pool.restrict(start, AscentRun.Mode.COMMANDER, new Random(l.seed));
+            start = start == null ? null : pool.restrictStarter(start, AscentRun.Mode.COMMANDER, new Random(l.seed));
             if (start == null || start.getMain().isEmpty()) {
                 return null;
             }
@@ -245,6 +247,36 @@ public final class League {
             l.save();
         }
         return l;
+    }
+
+    /** Lo mas largo que puede ser su nombre: cabe en una linea a 1080p y en un movil. */
+    public static final int MAX_NAME = 30;
+
+    /** El nombre que le has puesto, o su numero. Para "Borrar la liga X". */
+    public String label() {
+        return name.isEmpty() ? String.valueOf(number) : name;
+    }
+
+    /** Como se llama en la lista: tu nombre, o "Liga 3". */
+    public String title() {
+        return name.isEmpty() ? forge.neo.NeoText.get("league.name", number) : name;
+    }
+
+    /**
+     * Le pone nombre (Discord, 01-01-2027: <i>"an in-app feature to name league
+     * save files"</i>); vacio, vuelve a su numero. Solo cambia lo que se lee: la
+     * carpeta es la misma, y tampoco pasa a ser la ultima jugada.
+     */
+    public synchronized void rename(final String wanted) {
+        String n = wanted == null ? "" : wanted.replaceAll("\\p{Cntrl}", " ").strip();
+        if (n.codePointCount(0, n.length()) > MAX_NAME) {
+            n = n.substring(0, n.offsetByCodePoints(0, MAX_NAME)).strip();
+        }
+        name = n;
+        final File f = new File(dir, FILE);
+        final long played = f.lastModified();
+        save();
+        f.setLastModified(played);
     }
 
     /** La borra entera, con sus mazos. */
@@ -1344,6 +1376,7 @@ public final class League {
     synchronized void save() {
         final Map<String, String> m = new LinkedHashMap<>();
         m.put("number", String.valueOf(number));
+        m.put("name", name);
         m.put("format", format.name());
         m.put("pool", pool.serialize());
         m.put("nextSet", nextSet);
@@ -1427,6 +1460,7 @@ public final class League {
 
     private void read(final Map<String, String> m) {
         number = Integer.parseInt(m.get("number"));
+        name = m.getOrDefault("name", "");
         format = NeoFormat.valueOf(m.get("format"));
         pool = AscentPool.parse(m.get("pool"));
         nextSet = m.getOrDefault("nextSet", "");

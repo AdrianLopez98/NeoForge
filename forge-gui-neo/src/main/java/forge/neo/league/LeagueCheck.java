@@ -346,6 +346,13 @@ public final class LeagueCheck {
             names.add(l.nameOf(id));
         }
         check(names.size() == 48, "los 48 se llaman distinto");
+        final String before = l.title();
+        l.rename("  Mi = liga\n de prueba con un nombre larguisimo  ");
+        final League named = League.byId(l.id());
+        check(named != null && named.title().startsWith("Mi = liga") && named.title().length() <= League.MAX_NAME
+                && named.label().equals(named.title()) && named.day() == l.day(), "el nombre se guarda: " + l.title());
+        l.rename(" ");
+        check(l.title().equals(before) && League.byId(l.id()).title().equals(before), "vacio, vuelve a ser " + before);
         check(l.division() == 0 && l.day() == 0 && l.packs() == League.START_PACKS && l.deck() == null,
                 "empiezas en Bronce, con tus sobres y sin mazo");
         final CardEdition m10 = FModel.getMagicDb().getEditions().get("M10");
@@ -378,6 +385,7 @@ public final class LeagueCheck {
         craft(l);
         craftWithoutPacks(mine);
         printings(mine);
+        finding();
         final int first = playSeasons(l, WINS.length, new Random(11));
         System.out.println("  " + l.career().size() + " temporadas: " + l.career() + " | " + l);
         check(l.career().size() >= WINS.length && l.seasonNumber() == l.career().size() + 1, l.career().size() + " temporadas enteras");
@@ -494,6 +502,33 @@ public final class LeagueCheck {
         check(l.retired().isEmpty() && out != null && !l.isOut(out), "y al volver, sus cartas se juegan otra vez");
     }
 
+    /** La busqueda de los sobres dice lo mismo que el sobre, y no tarda una eternidad. */
+    private static void finding() {
+        final List<CardEdition> sets = League.boosterSets(AscentPool.ALL);
+        long t = System.nanoTime();
+        final List<LeagueFinder.Hit> bolt = LeagueFinder.find(sets, "lightning bolt");
+        final long first = (System.nanoTime() - t) / 1_000_000;
+        t = System.nanoTime();
+        LeagueFinder.find(sets, "dragon");
+        final long next = (System.nanoTime() - t) / 1_000_000;
+        final Set<String> here = new HashSet<>();
+        bolt.forEach(h -> here.add(h.set().getCode()));
+        final Set<String> want = new HashSet<>();
+        forge.neo.quest.PackContents.whereIs("Lightning Bolt", sets, null).forEach(s -> want.add(s.getEdition().getCode()));
+        check(want.size() > 5 && here.equals(want) && bolt.stream().allMatch(h -> h.card().getName().equals("Lightning Bolt")),
+                "Lightning Bolt sale en " + here.size() + " de " + sets.size() + " sobres (" + first + " ms, luego " + next + ")");
+        boolean sorted = true;
+        for (int i = 1; i < bolt.size(); i++) {
+            sorted &= bolt.get(i - 1).perPack() >= bolt.get(i).perPack();
+        }
+        check(sorted, "delante, donde sale mas: " + bolt.get(0).set().getName() + ", 1 de cada " + bolt.get(0).oneIn());
+        final List<LeagueFinder.Hit> both = LeagueFinder.find(sets, "innistrad");
+        check(both.get(0).card() == null && both.get(both.size() - 1).card() != null
+                && LeagueFinder.find(sets, "innistrad").stream().map(LeagueFinder.Hit::set).distinct().count() == both.size(),
+                "\"innistrad\": primero las expansiones, luego las cartas, y ninguna dos veces");
+        check(LeagueFinder.find(sets, "").size() == sets.size() && LeagueFinder.find(sets, "xqzw").isEmpty(), "sin texto, todas; sin nada, ninguna");
+    }
+
     private static void toSeasonEnd(final League l) {
         while (l.step() != League.Step.SEASON_OVER) {
             if (l.step() == League.Step.MATCH) {
@@ -549,6 +584,20 @@ public final class LeagueCheck {
         final List<PaperCard> can = LeagueCraft.craftable(l, "", null);
         check(can.size() > 400 && can.stream().allMatch(c -> l.pool().allows(c)), can.size() + " cartas que se pueden fabricar");
         ownedOnly(l);
+        int typed = 0;
+        for (final LeagueFinder.Kind k : LeagueFinder.Kind.values()) {
+            final int n = (int) can.stream().filter(k::is).count();
+            typed += k == LeagueFinder.Kind.ALL ? 0 : n;
+            check(n > 0 && n <= can.size(), k + ": " + n + " cartas");
+        }
+        check(typed >= can.stream().filter(c -> !c.getRules().getType().isBattle()).count(), "y ninguna se queda sin tipo");
+        int costed = 0;
+        for (int i = 0; i <= LeagueFinder.TOP_COST; i++) {
+            final int at = i;
+            costed += (int) can.stream().filter(c -> LeagueFinder.costs(c, at)).count();
+        }
+        final long lands = can.stream().filter(c -> c.getRules().getType().isLand() && c.getRules().getManaCost().isNoCost()).count();
+        check(costed == can.size() - lands, "por coste: " + costed + " cartas y " + lands + " tierras aparte");
         // Buscando, delante las que empiezan asi ("Opt" salia la duodecima).
         final List<String> names = LeagueCraft.craftable(l, "li", null).stream()
                 .map(c -> c.getName().toLowerCase(java.util.Locale.ROOT)).filter(n -> n.contains("li")).toList();

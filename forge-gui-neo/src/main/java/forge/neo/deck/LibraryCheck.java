@@ -309,6 +309,37 @@ public final class LibraryCheck {
         check("con expansion, solo sus artes de ahi (" + mmq.size() + ")", !mmq.isEmpty()
                 && mmq.stream().allMatch(c -> c.getEdition().equals("MMQ") && c.getArtist().contains("Guay")));
 
+        // Elegido de la lista: por el nombre entero, y con la impresion suya.
+        final List<String> all = lib.artists();
+        check("la lista de ilustradores: " + all.size() + ", en orden y sin repetir", all.size() > 1500
+                && all.contains("Rebecca Guay") && all.stream().noneMatch(a -> a.trim().isEmpty() || a.contains(" & "))
+                && all.stream().map(CardIndex::plain).distinct().count() == all.size());
+        final CardLibrary.Query one = new CardLibrary.Query();
+        one.artist = "Rebecca Guay";
+        final long t1 = System.nanoTime();
+        final List<PaperCard> hers = lib.find(one);
+        final long ms1 = (System.nanoTime() - t1) / 1_000_000;
+        check("elegida Rebecca Guay: " + hers.size() + " cartas suyas, en " + ms1 + " ms", hers.size() > 100
+                && ms1 < 1500 && hers.stream().allMatch(c -> CardLibrary.isBy(c, "Rebecca Guay")));
+        one.artist = "Phil Foglio";
+        check("las hechas a medias salen tambien por el segundo", lib.find(one).stream()
+                .anyMatch(c -> c.getArtist().equals("Kaja Foglio & Phil Foglio")));
+        check("y clicar ese credito lleva al primero", "Kaja Foglio".equals(CardLibrary.creditIn(lib, "Kaja Foglio & Phil Foglio"))
+                && CardLibrary.creditIn(lib, "Nadie de Nadie") == null);
+        int empty = 0;
+        for (final String a : List.of(all.get(0), all.get(all.size() / 2), all.get(all.size() - 1))) {
+            one.artist = a;
+            empty += lib.find(one).isEmpty() ? 1 : 0;
+        }
+        check("ninguno de la lista sale vacio (el primero, el de en medio y el ultimo)", empty == 0);
+        final PaperCard notGuay = lib.printingsOf(hers.get(0)).stream().filter(c -> !CardLibrary.isBy(c, "Rebecca Guay"))
+                .findFirst().orElse(null);
+        check("un arte elegido a mano de otro no se cuela en su filtro", notGuay == null
+                || !CardLibrary.artFits(notGuay, null, "Rebecca Guay", "") && CardLibrary.artFits(notGuay, null, null, ""));
+        final forge.neo.card.PrintingLabel label = forge.neo.card.PrintingLabel.of(hers.get(0).getImageKey(false));
+        check("y la carta ampliada dice quien la ilustro: " + (label == null ? null : label.artist),
+                label != null && label.artist != null && label.artist.contains("Rebecca Guay"));
+
         // En el editor: libre, ensenya el arte pedido; en una coleccion, solo lo que tienes.
         final DeckEditor free = new DeckEditor(forge.neo.match.NeoFormat.COMMANDER, new forge.deck.Deck("prueba-artista"));
         final PaperCard want = guay.get(0);

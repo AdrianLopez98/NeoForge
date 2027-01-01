@@ -663,6 +663,7 @@ public final class SafeActions {
                 y.setPref(FPref.YIELD_SKIP_RESOLVE_DELAY, "true");
             }
             List<SpellAbility> chosen;
+            replayPick = null;
             try {
                 chosen = super.chooseSpellAbilityToPlay();
             } catch (final RuntimeException e) {
@@ -674,12 +675,56 @@ public final class SafeActions {
                     y.setPref(FPref.YIELD_SKIP_RESOLVE_DELAY, null);
                 }
             }
+            final List<SpellAbility> lost = replayPick;
+            replayPick = null;
+            if (chosen == null && lost != null) {
+                System.out.println("[macro] el aviso borro lo que habia elegido la repeticion: se juega igual");
+                chosen = lost;
+                REPLAY_RESCUES.incrementAndGet();
+            }
             stoppedAndActed = hold == HoldPriority.Verdict.STOP && chosen != null;
             // Entre prioridad y prioridad, lo de siempre (lo mira InputLockUI).
             hold = HoldPriority.Verdict.NONE;
             // Lista vacia: ha deshecho, y la pila puede ser otra.
             topWhenStopped = stoppedAndActed && chosen.isEmpty() ? ANY_TOP : topOfStack();
             return chosen;
+        }
+
+        // ---------------------------------------------------------------
+        // Repitiendo acciones, que pintar el aviso no borre lo elegido
+        // (Discord, 01-01-2027: "repeating Basalt Monolith loop skips my main
+        // phase ... sometimes it taps my other mana sources")
+        // ---------------------------------------------------------------
+
+        /** Cuantas veces ha hecho falta (para {@link MacroLoopCheck}). */
+        static final java.util.concurrent.atomic.AtomicInteger REPLAY_RESCUES =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        /** Lo que la repeticion ha elegido en ESTA prioridad, o null. */
+        private volatile List<SpellAbility> replayPick;
+
+        /**
+         * Una carrera del motor: la repeticion elige desde su hilo y el aviso se
+         * pinta en el de interfaz, que acaba poniendo {@code chosenSa = null}
+         * ({@code InputPassPriority.showNormalPrompt}). Si cae entre la eleccion
+         * y que el hilo de la partida la lea, null es "paso": con la pila vacia
+         * se iba al combate, y el resto del bucle caia donde no era.
+         *
+         * <p>{@code InputSyncronizedBase.stop} pide esto lo primero, en el hilo
+         * que acaba de elegir: se apunta aqui y {@link #chooseSpellAbilityToPlay}
+         * lo devuelve si se ha perdido. Un clic no tiene el problema (elige en el
+         * mismo hilo que pinta) y pasar no deja nada apuntado.
+         */
+        @Override
+        public List<forge.trackable.TrackableObject> getKeptMarks() {
+            if (isMacroActive() && getInputQueue().getInput()
+                    instanceof forge.gamemodes.match.input.InputPassPriority in) {
+                final List<SpellAbility> picked = in.getChosenSa();
+                if (picked != null && !picked.isEmpty()) {
+                    replayPick = List.copyOf(picked);
+                }
+            }
+            return super.getKeptMarks();
         }
 
         // ---------------------------------------------------------------

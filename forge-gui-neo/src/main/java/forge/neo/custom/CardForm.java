@@ -49,13 +49,14 @@ public final class CardForm {
 
     /** Un efecto con otra eleccion: lo que ya no encaje pasa a lo primero que encaje. */
     public static CardPower fix(final CardPower.When when, final CardPower.What wanted, final int number,
-                                final String arg, final String mana, final boolean tap) {
+                                final String arg, final String mana, final boolean tap,
+                                final boolean may) {
         final List<CardPower.What> can = CardPower.whatFor(when);
         final CardPower.What what = can.contains(wanted) ? wanted : can.get(0);
         final List<String> args = args(what);
         final String a = args.isEmpty() ? "" : args.contains(arg) ? arg : args.get(0);
         final boolean pays = when == CardPower.When.PAY;
-        return new CardPower(when, what, number, a, pays ? mana : "", pays && (tap || mana.isBlank()));
+        return new CardPower(when, what, number, a, pays ? mana : "", pays && (tap || mana.isBlank()), may);
     }
 
     /** Las fichas o las habilidades entre las que elige ese efecto; vacia si no elige. */
@@ -83,7 +84,7 @@ public final class CardForm {
             final CardPower p = card.powers.get(i);
             final CardPower.When when = ok.contains(p.when) ? p.when : ok.get(0);
             final CardPower.What what = choices(card, when).contains(p.what) ? p.what : choices(card, when).get(0);
-            card.powers.set(i, fix(when, what, p.number, p.arg, p.mana, p.tap));
+            card.powers.set(i, fix(when, what, p.number, p.arg, p.mana, p.tap, p.may));
         }
     }
 

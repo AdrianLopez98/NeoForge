@@ -68,6 +68,10 @@ public class MainMenu extends BorderPane {
         default void league() {
         }
 
+        /** L.U.T.E.: torneos de sellado con el mazo cambiando de ronda en ronda. */
+        default void lute() {
+        }
+
         default void conquest() {
         }
 
@@ -285,6 +289,11 @@ public class MainMenu extends BorderPane {
         tile("sealed", modeCard(ModeArt.Mode.SEALED, NeoText.get("menu.sealed"),
                 NeoText.get("menu.sealed.desc"),
                 sealedNote(), true, actions::sealed));
+
+        // L.U.T.E. (1.0.88, el modo de Zero6288), detras del Sellado porque empieza igual:
+        // abres sobres y montas. Lo que cambia es todo lo que viene despues.
+        tile("lute", modeCard(ModeArt.Mode.LUTE, NeoText.get("menu.lute"),
+                NeoText.get("menu.lute.desc"), NeoText.get("menu.league.note"), true, actions::lute));
 
         // Brawl y Oathbreaker, DESPUES de aventura y torneo: se juegan menos
         // (decision del autor, misma fecha).

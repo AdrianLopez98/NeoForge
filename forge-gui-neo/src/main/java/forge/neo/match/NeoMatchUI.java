@@ -182,7 +182,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
          * Un partido de la Liga, el tuyo o el de otros dos que se mira. Un solo
          * boton, "volver a la liga": repetirlo seria volver a tirar.
          */
-        LEAGUE
+        LEAGUE,
+        /** Lo mismo en un torneo de L.U.T.E. */
+        LUTE
     }
 
     private volatile Ending ending = Ending.NORMAL;
@@ -4426,7 +4428,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         }
         // La cortina solo con varias personas: controlando el turno de otro
         // (Worst Fears) eres tu el que sigue delante. Ver manyPeople.
-        if (interactive() && manyPeople()) {
+        if (interactive() && manyPeople() && forge.neo.NeoSettings.hotSeatCurtain()) {
             final String name = nameOf(who);
             uiRunLater(() -> table.showCurtain(name));
         }
@@ -5599,6 +5601,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
 
     @Override
     public void finishGame() {
+        forge.localinstance.achievements.RoomWinAchievement.award(getOriginalGameControllers());
         finishGameCalled = true;
         finished.set(true);
         final DetailLog detailLog = detail;
@@ -5840,7 +5843,7 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         final TableScreen t = table;
         final UiDispatcher ui = uiDispatcher();
         final GameView gv = getGameView();
-        if (mode != Mode.OBSERVE || ending != Ending.NORMAL && ending != Ending.LEAGUE || t == null || ui == null
+        if (mode != Mode.OBSERVE || ending != Ending.NORMAL && ending != Ending.LEAGUE && ending != Ending.LUTE || t == null || ui == null
                 || gv == null || exitAction != null || Boolean.getBoolean("neo.watch.noEnd")) {
             return;
         }
@@ -6126,9 +6129,16 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
         });
     }
 
+    /** Solo pruebas ({@link MacroLoopCheck}): lo que tarda en pintarse un aviso, en ms, como en una mesa cargada. */
+    static volatile int promptLagForTest;
+
     @Override
     public void showPromptMessage(final PlayerView playerView, final String message, final CardView card) {
         trace("prompt[%s]: %s", nameOf(playerView), message);
+        final int lag = promptLagForTest;
+        if (lag > 0) {
+            java.util.concurrent.locks.LockSupport.parkNanos(lag * 1_000_000L);
+        }
         // Las cartas de la pregunta anterior no pasan a esta; si esta trae las
         // suyas, llegan justo despues (showAffectedCards).
         hideAffectedCards();
@@ -8412,6 +8422,9 @@ public class NeoMatchUI extends NetworkGuiGame implements OverlookedSink {
      */
     @Override
     public void setSelection(final forge.gamemodes.match.Selection selection) {
+        if (promptLagForTest > 0 && !forge.gui.FThreads.isGuiThread()) {
+            java.util.concurrent.locks.LockSupport.parkNanos(promptLagForTest * 1_000_000L);
+        }
         hostReplies.incrementAndGet();
         final forge.gamemodes.match.Selection prev = getSelection();
         super.setSelection(selection);
