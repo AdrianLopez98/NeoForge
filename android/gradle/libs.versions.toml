@@ -1,0 +1,28 @@
+# Versiones fijadas a proposito, no "la ultima".
+#
+# Las tres primeras estan YA en la cache de Gradle de esta maquina
+# (~/.gradle), asi que la primera compilacion no depende de descargarlas.
+[versions]
+agp             = "9.2.1"
+kotlin          = "2.3.21"
+composeBom      = "2026.09.00"
+coreKtx         = "1.19.0"
+activityCompose = "1.13.0"
+lifecycle       = "2.9.4"
+
+[libraries]
+androidx-core-ktx          = { group = "androidx.core",          name = "core-ktx",              version.ref = "coreKtx" }
+androidx-activity-compose  = { group = "androidx.activity",      name = "activity-compose",      version.ref = "activityCompose" }
+androidx-lifecycle-runtime = { group = "androidx.lifecycle",     name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+androidx-lifecycle-compose = { group = "androidx.lifecycle",     name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
+compose-bom                = { group = "androidx.compose",       name = "compose-bom",           version.ref = "composeBom" }
+compose-ui                 = { group = "androidx.compose.ui",    name = "ui" }
+compose-ui-graphics        = { group = "androidx.compose.ui",    name = "ui-graphics" }
+compose-ui-tooling         = { group = "androidx.compose.ui",    name = "ui-tooling" }
+compose-ui-tooling-preview = { group = "androidx.compose.ui",    name = "ui-tooling-preview" }
+compose-material3          = { group = "androidx.compose.material3", name = "material3" }
+
+[plugins]
+android-application = { id = "com.android.application",             version.ref = "agp" }
+kotlin-android      = { id = "org.jetbrains.kotlin.android",        version.ref = "kotlin" }
+kotlin-compose      = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

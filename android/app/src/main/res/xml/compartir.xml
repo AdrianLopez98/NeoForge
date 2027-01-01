@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lo que el FileProvider puede servir: solo las copias para compartir (decision 595). -->
+<paths>
+    <cache-path name="compartir" path="compartir/" />
+</paths>

@@ -244,6 +244,20 @@ family of checkers that run **headless** (`deckcheck`, `draftcheck`, `questcheck
 `tutorialcheck`, `lobbycheck`, `tournamentcheck`…), which is how a Forge rebase is verified
 not to have broken anything.
 
+### The Android app
+
+Its source is in [`android`](android): the screens, in Kotlin. The rules engine, the cards and
+most of the logic come from the desktop build above, so do that one first, with `NeoForge` and
+`forge` side by side. You also need the **Android SDK** and **Python 3** in the `PATH`. Then:
+
+```bash
+cd NeoForge/android
+./gradlew assembleDebug
+```
+
+The APK ends up in `app/build/outputs/apk/debug`. It installs next to the official one as a
+separate app, because only the official one carries my signing key.
+
 ---
 
 ## License

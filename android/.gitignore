@@ -1,0 +1,40 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Ruta del SDK de ESTA maquina: no se comparte
+local.properties
+
+# Android Studio
+.idea/
+*.iml
+captures/
+.cxx/
+
+# Nada de esto se versiona: los jares del motor se leen del proyecto de
+# escritorio (las notas de diseño, decision 3), nunca se copian aqui.
+libs/
+
+# Arte sin conexion (decision 93): ~3 GB, se regenera con tools/bajar-arte.py
+arte/
+
+# La clave de firma del APK publicado: contrasenyas.  NUNCA en git.
+keystore.properties
+*.jks
+*.keystore
+
+# Kotlin (cache del compilador)
+.kotlin/
+
+# Los APK publicados: se rehacen con publicar.cmd y pesan cientos de MB
+publicado/
+*.apk
+*.aab
+
+# Capturas de las auditorias de interfaz: se rehacen, y son ~270 MB
+tools/ui-audit/
+
+# Copias de emergencia sueltas
+*.recuperado-bak
+*.bak

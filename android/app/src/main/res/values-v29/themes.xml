@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El mismo de values/, y ademas: que el movil no recoloree la app en modo oscuro (decision 900).
+         Si se toca uno, se toca el otro. -->
+    <style name="Theme.NeoForge" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#12161C</item>
+        <item name="android:statusBarColor">#12161C</item>
+        <item name="android:navigationBarColor">#12161C</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

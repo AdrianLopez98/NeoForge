@@ -1,0 +1,5 @@
+# LO QUE ANDROID COMPILA POR ADELANTADO (decision 856).
+# Sin esto, tras cada version nuestro codigo se interpreta hasta que el movil lo
+# aprende solo.  Las librerias de Compose ya traen el suyo; aqui va lo nuestro.
+HSPLforge/neo/android/ui/**->**(**)**
+HSPLforge/neo/match/ArrowShape;->**(**)**

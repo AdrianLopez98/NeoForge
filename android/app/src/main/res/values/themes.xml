@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sin barra de sistema: la mesa ocupa la pantalla (seccion 6 del proyecto padre). -->
+    <style name="Theme.NeoForge" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#12161C</item>
+        <item name="android:statusBarColor">#12161C</item>
+        <item name="android:navigationBarColor">#12161C</item>
+    </style>
+</resources>

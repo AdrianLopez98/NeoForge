@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- LA PARTIDA EN RED, Y SIN ESTE PERMISO NO SE UNIA NADIE (27-09-2026).
+         Desde Android 17, una app con targetSdk 37 no puede hablar con
+         direcciones de la red local (192.168.x, 10.x...) sin el: la conexion
+         no falla, SE AGOTA, y Forge lo cuenta como "el servidor no responde".
+         Visto en el emulador: desde el shell el puerto contestaba y desde la
+         app no.  Es "peligroso": se pide al crear o unirse a una sala
+         (OnlineFlow), no al instalar. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <!-- LA AVENTURA VIBRA, Y SIN ESTE PERMISO SE CONGELABA (18-09-2026).
+         Al chocar con un enemigo en el mapa, el Adventure de Forge llama a
+         HapticEngine.vibrate.  Sin el permiso, Android lanza un
+         SecurityException EN EL HILO DE RENDER, el manejador de Forge se lo
+         traga y el hilo muere: mapa congelado, proceso vivo y ni una linea en
+         el registro.  Ver DECISIONES 96.
+         Es un permiso "normal": se concede al instalar, sin preguntar nada. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- BAJAR EL ARTE CON EL MOVIL BLOQUEADO (decision 127).  Un servicio en
+         primer plano de tipo dataSync, con su notificacion de progreso, y los
+         candados de CPU y wifi para que la pantalla apagada no lo duerma.
+         POST_NOTIFICATIONS se pide al pulsar "Empezar" (Android 13+): sin el la
+         descarga sigue igual, solo que la notificacion no se ve. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- La partida en curso (decision 757): que Android no la mate en segundo plano. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- LOS DATOS EN Documents/NeoForge, solo si el jugador lo elige en Ajustes
+         (decision 129).  Android 11+ lo llama "acceso a todos los archivos" y se
+         concede a mano en los ajustes del sistema; antes de Android 11 basta el
+         permiso de escribir de siempre (y en el 10, requestLegacyExternalStorage).
+         Google Play lo restringe, pero NeoForge se reparte por itch.io. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
+    <!-- Una tablet en horizontal es el objetivo (ver las notas de diseño, decision 2).
+         El movil no se prohibe, pero no es para quien se disenya. -->
+    <supports-screens
+        android:largeScreens="true"
+        android:xlargeScreens="true" />
+
+    <application
+        android:name=".NeoAplicacion"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:isGame="true"
+        android:appCategory="game"
+        android:largeHeap="true"
+        android:requestLegacyExternalStorage="true"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.NeoForge">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode|keyboard|navigation|touchscreen|fontScale|layoutDirection|locale|colorMode|mcc|mnc"
+            android:theme="@style/Theme.NeoForge">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- UNA REPETICION (.frp) DE OTRA APP (decision 613): "Compartir -> Neo
+             Forge" y "Abrir con".  Sin ventana: copia el fichero y se lo pasa a
+             MainActivity.  Solo application/octet-stream: con */* saldriamos en
+             el menu de compartir de CUALQUIER fichero.  Ver ReplayReceiverActivity. -->
+        <activity
+            android:name=".ReplayReceiverActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" />
+                <data android:scheme="file" android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+
+        <!-- EL MODO AVENTURA (el Adventure de Forge), que corre sobre libGDX.
+             Activity aparte porque libGDX trae su propio bucle de render y su
+             propio ciclo de vida: ver AventuraActivity y las notas de diseño 9.1.
+             No es exportada: solo se abre desde dentro de la aplicacion. -->
+        <activity
+            android:name=".aventura.AventuraActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode|keyboard|navigation|touchscreen|fontScale|layoutDirection|locale|colorMode|mcc|mnc"
+            android:theme="@style/Theme.NeoForge" />
+
+        <!-- COMPARTIR REPETICIONES (decision 595): el panel de compartir de
+             Android solo acepta content://, asi que se copian a cache/compartir
+             y se sirven de ahi.  Solo esa carpeta, y solo con permiso de
+             lectura por cada envio. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.compartir"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/compartir" />
+        </provider>
+
+        <service
+            android:name=".engine.ServicioDeArte"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Mientras hay una partida (decision 757).  Solo una notificacion:
+             no hace nada en segundo plano, solo evita que Android mate la app. -->
+        <service
+            android:name=".engine.ServicioDePartida"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps a card game match in progress alive while the player briefly checks another app." />
+        </service>
+    </application>
+</manifest>

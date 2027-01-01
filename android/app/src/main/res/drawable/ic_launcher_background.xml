@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    El fondo del icono: el MISMO azul de la placa del logo del escritorio.
+
+    No es un color inventado: sale de muestrear `forge/neo/logo/logo-512.png`
+    por sus cuatro cantos (#06141F en el borde, casi negro hacia las esquinas).
+    Tiene que coincidir porque la capa de delante es ese logo recortado en
+    redondo: si el fondo fuera otro azul, el recorte se veria como un disco
+    pegado encima en vez de como el borde de la propia placa.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M0,0 h108 v108 h-108 z" android:fillColor="#030A12" />
+    <path android:pathData="M0,0 h108 v108 h-108 z">
+        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="62"
+                android:startColor="#0B1B2B"
+                android:endColor="#030A12" />
+        </aapt:attr>
+    </path>
+</vector>

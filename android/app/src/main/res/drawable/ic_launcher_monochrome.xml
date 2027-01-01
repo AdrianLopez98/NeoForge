@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    La version de UN SOLO TONO, para el tema dinamico de Android 13+.  El
+    sistema la tinye el, asi que aqui solo importa la SILUETA: la rueda de cinco
+    rayos, que es lo que hace reconocible el icono tambien en blanco y negro.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M54,54 L54,28" android:strokeColor="#FFFFFF"
+        android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M54,54 L78.7,46.0" android:strokeColor="#FFFFFF"
+        android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M54,54 L69.3,75.0" android:strokeColor="#FFFFFF"
+        android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M54,54 L38.7,75.0" android:strokeColor="#FFFFFF"
+        android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M54,54 L29.3,46.0" android:strokeColor="#FFFFFF"
+        android:strokeWidth="6" android:strokeLineCap="round" />
+    <path android:pathData="M54,44 a10,10 0 1,0 0.1,0 z" android:fillColor="#FFFFFF" />
+</vector>
